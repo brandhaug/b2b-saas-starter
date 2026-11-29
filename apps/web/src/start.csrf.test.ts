@@ -1,3 +1,6 @@
+// @vitest-environment node
+// `createCsrfMiddleware` is a server-only isomorphic function, so it returns
+// undefined when Start compiles it for the jsdom (client) environment.
 import { describe, expect, it } from 'vite-plus/test'
 import { csrfSymbol } from '@tanstack/react-start'
 

@@ -23,6 +23,8 @@
     "validate": "pnpm run check && pnpm run build && pnpm run db:migrate:local && pnpm run db:seed && CI=1 E2E_PORT=${E2E_PORT:-3097} pnpm run test:e2e && CI=1 E2E_PORT=${E2E_PORT:-3097} DEV_API_PORT=${DEV_API_PORT:-8797} DEV_BACKGROUND_PORT=${DEV_BACKGROUND_PORT:-8798} pnpm run test:e2e:alchemy",
     "typecheck": "pnpm -C packages/i18n generate && vp run -r typecheck",
     "test": "pnpm -C packages/i18n generate && vp run -r test",
+    "test:affected": "pnpm -C packages/i18n generate && vp run --no-cache -r test --since-last-run --coverage.enabled=false",
+    "test:changed": "pnpm -C packages/i18n generate && vp run --no-cache -r test --changed origin/master --coverage.enabled=false",
     "test:e2e": "pnpm -C apps/web test:e2e",
     "test:e2e:alchemy": "E2E_SERVER=dev pnpm -C apps/web exec playwright test e2e/smoke.spec.ts e2e/assistant-conversations.spec.ts --workers=2",
     "lint": "effect-tsgo vp lint --type-aware --ignore-pattern '.context/**'",
