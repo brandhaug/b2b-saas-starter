@@ -19,9 +19,9 @@ runs:
         installer="$(mktemp)"
         trap 'rm -f "$installer"' EXIT
         # The public bootstrap changes independently of the pinned CLI release.
-        curl -fsSL https://raw.githubusercontent.com/voidzero-dev/vite-plus/a3f54d7130158cbebcb8352c6af05a0dfeb0ca0f/packages/cli/install.sh -o "$installer" # v1.7.0
+        curl -fsSL https://raw.githubusercontent.com/voidzero-dev/vite-plus/374262589fa191b7ff1bb047b763f7ef86991fad/packages/cli/install.sh -o "$installer" # v1.8.0
         echo '5d360005c321fedb48d5a6dafb4e22e6ffc8d5a03e1b3aa3d7ee1c88f9ced3a9  '"$installer" | shasum -a 256 -c -
-        VP_VERSION=1.7.0 VP_NODE_MANAGER=yes bash "$installer"
+        VP_VERSION=1.8.0 VP_NODE_MANAGER=yes bash "$installer"
         # Expose vp and its managed Node/pnpm shims to later steps. Vite+ 1.7
         # selects pnpm from package.json's packageManager without Corepack.
         echo "$HOME/.local/share/vite-plus/bin" >> "$GITHUB_PATH"

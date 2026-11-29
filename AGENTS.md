@@ -54,6 +54,7 @@ Read [code conventions](docs/agents/code-conventions.md) when writing or reviewi
 
 ## Testing
 
+- After a change, run `pnpm run test:affected` (Vitest `--since-last-run`). Before opening a PR, run `pnpm run test:changed` (tests affected by changes against `origin/master`). Run the full `pnpm run test` once before finishing; `pnpm run check` includes it.
 - NEVER write unit tests after you write code.
 - Highly prefer E2E tests as the sole testing mechanism. Use them to verify complex features work. At the end of E2E tests, produce a verifiable and repeatable artifact with the reproduction command and observed results.
 - If you must test a system in isolation, FIRST write all the ways it could fail, THEN write the code.
