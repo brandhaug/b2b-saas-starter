@@ -47,7 +47,8 @@ export const branchRules = {
   enforcement: 'active',
   target: 'branch',
   conditions: { include: ['~DEFAULT_BRANCH'], exclude: [] },
-  bypassActors: [],
+  // Repository admins (role id 5) may bypass the ruleset.
+  bypassActors: [{ actorType: 'RepositoryRole', actorId: 5, bypassMode: 'always' }],
   deletion: true,
   nonFastForward: true,
   pullRequest: {
