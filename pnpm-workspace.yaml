@@ -31,9 +31,9 @@ catalog:
   '@better-auth/utils': 0.5.1
   '@cloudflare/ai-chat': 0.12.3
   agents: 0.34.1
-  ai: 7.0.184
+  ai: 7.0.185
   '@cloudflare/workers-types': 5.20261129.1
-  '@cloudflare/vitest-plugin': 1.10.0
+  '@cloudflare/vitest-plugin': 1.10.1
   '@effect/platform-node': 4.1.7
   '@effect/sql-d1': 4.1.7
   '@effect/tsgo': 0.74.1
@@ -67,7 +67,7 @@ catalog:
   '@vitejs/plugin-react': 6.1.1
   '@vitest/coverage-v8': 5.1.1
   ws: 8.23.1
-  miniflare: 5.20261127.0-beta
+  miniflare: 5.20261127.1-beta
   esbuild: 0.28.2
   alchemy: 2.0.0-beta.87
   '@alchemy.run/cloudflare': 2.0.0-beta.87
@@ -112,7 +112,7 @@ catalog:
   tsrs: 7.1.0-beta.tsrs4
   vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
   vitest: 5.1.1
-  wrangler: 4.169.0
+  wrangler: 4.169.1
   vite-plus: 1.8.0
 
 minimumReleaseAgeExclude:
