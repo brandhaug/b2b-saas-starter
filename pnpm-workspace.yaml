@@ -21,7 +21,7 @@ catalog:
   '@tanstack/table-core': 9.3.1
   '@babel/core': 8.1.4
   '@base-ui/react': 1.9.0
-  '@inlang/paraglide-js': 3.3.0
+  '@inlang/paraglide-js': 3.5.0
   '@inlang/plugin-message-format': 4.6.2
   '@better-auth/cimd': 1.7.29
   '@better-auth/mcp': 1.7.29
