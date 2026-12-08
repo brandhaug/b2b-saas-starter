@@ -32,7 +32,7 @@ catalog:
   '@cloudflare/ai-chat': 0.12.3
   agents: 0.34.1
   ai: 7.1.0
-  '@cloudflare/workers-types': 5.20261202.1
+  '@cloudflare/workers-types': 5.20261203.1
   '@cloudflare/vitest-plugin': 1.10.3
   '@effect/platform-node': 4.2.0
   '@effect/sql-d1': 4.2.0
