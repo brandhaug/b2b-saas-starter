@@ -89,7 +89,7 @@ catalog:
   fallow: 3.49.0
   jsdom: 31.0.1
   js-yaml: 5.5.0
-  jose: 6.2.18
+  jose: 6.3.0
   lucide-react: 1.88.0
   oxlint-plugin-effect: 0.29.0
   oxlint-plugin-react-doctor: 0.9.12
