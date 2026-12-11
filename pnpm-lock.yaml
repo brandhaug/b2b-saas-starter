@@ -67,8 +67,8 @@ catalogs:
       specifier: 4.6.2
       version: 4.6.2
     '@marsidev/react-turnstile':
-      specifier: 1.6.3
-      version: 1.6.3
+      specifier: 1.7.0
+      version: 1.7.0
     '@mdx-js/mdx':
       specifier: 3.1.1
       version: 3.1.1
@@ -591,7 +591,7 @@ importers:
         version: 5.3.0
       '@marsidev/react-turnstile':
         specifier: 'catalog:'
-        version: 1.6.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 1.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@tanstack/react-form':
         specifier: 'catalog:'
         version: 1.33.6(@tanstack/react-start@1.170.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(esbuild@0.28.2)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(rolldown@1.2.16)(rollup@4.67.4)(supports-color@10.2.2))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2490,8 +2490,8 @@ packages:
   '@lix-js/sdk@0.20.1':
     resolution: {integrity: sha512-oscOFP8Cr1My6Wh2KVYC9+aJ1mHs+d7vnD+7PPJaA4L+Y1FR37Sm99SrFGfvUizaj/XtRi2GlDF2IOFt9iXMNQ==}
 
-  '@marsidev/react-turnstile@1.6.3':
-    resolution: {integrity: sha512-JdMMArjEVDMs5jnGMBeXl3y6dkMuIXPG4Tu88Uo2Rkf8ujEw/iJ2Yp/3n4kDF3BjJ+bJB9WC19LPWc5a7/4srA==}
+  '@marsidev/react-turnstile@1.7.0':
+    resolution: {integrity: sha512-UOXLSx1AE1VcceOs79VFJbXYNDWTrs+G4zg90UbbOMzyR+42pZXxvGEUI7uw+0N+WxBTbo8Hb6UHINpCRFD7rg==}
     peerDependencies:
       react: ^17.0.2 || ^18.0.0 || ^19.0
       react-dom: ^17.0.2 || ^18.0.0 || ^19.0
@@ -6781,10 +6781,6 @@ packages:
     peerDependencies:
       seroval: ^1.0
 
-  seroval@1.8.2:
-    resolution: {integrity: sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==}
-    engines: {node: '>=20'}
-
   seroval@1.9.0:
     resolution: {integrity: sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA==}
     engines: {node: '>=20'}
@@ -8522,7 +8518,7 @@ snapshots:
       binaryen: 130.0.0
       fflate: 0.8.3
 
-  '@marsidev/react-turnstile@1.6.3(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@marsidev/react-turnstile@1.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
@@ -9791,8 +9787,8 @@ snapshots:
     dependencies:
       '@tanstack/history': 1.162.5
       cookie-es: 3.1.1
-      seroval: 1.8.2
-      seroval-plugins: 1.7.7(seroval@1.8.2)
+      seroval: 1.9.0
+      seroval-plugins: 1.7.7(seroval@1.9.0)
 
   '@tanstack/router-devtools-core@1.168.5(@tanstack/router-core@1.172.0)(csstype@3.2.3)':
     dependencies:
@@ -9860,7 +9856,7 @@ snapshots:
       '@tanstack/router-core': 1.172.0
       '@tanstack/start-fn-stubs': 1.162.0
       '@tanstack/start-storage-context': 1.167.42
-      seroval: 1.8.2
+      seroval: 1.9.0
 
   '@tanstack/start-fn-stubs@1.162.0': {}
 
@@ -9879,7 +9875,7 @@ snapshots:
       lightningcss: 1.33.0
       pathe: 2.0.3
       picomatch: 4.0.7
-      seroval: 1.8.2
+      seroval: 1.9.0
       source-map: 0.7.6
       srvx: 1.0.8
       tinyglobby: 0.2.17
@@ -9910,7 +9906,7 @@ snapshots:
       '@tanstack/start-storage-context': 1.167.42
       cookie-es: 3.1.1
       fetchdts: 0.2.0
-      seroval: 1.8.2
+      seroval: 1.9.0
 
   '@tanstack/start-storage-context@1.167.42':
     dependencies:
@@ -12595,11 +12591,9 @@ snapshots:
 
   semver@7.8.6: {}
 
-  seroval-plugins@1.7.7(seroval@1.8.2):
+  seroval-plugins@1.7.7(seroval@1.9.0):
     dependencies:
-      seroval: 1.8.2
-
-  seroval@1.8.2: {}
+      seroval: 1.9.0
 
   seroval@1.9.0: {}
 
