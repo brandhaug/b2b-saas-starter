@@ -253,8 +253,8 @@ catalogs:
       specifier: 6.0.0
       version: 6.0.0
     seroval:
-      specifier: 1.8.2
-      version: 1.8.2
+      specifier: 1.9.0
+      version: 1.9.0
     sonner:
       specifier: 2.0.8
       version: 2.0.8
@@ -766,7 +766,7 @@ importers:
         version: 6.0.0
       seroval:
         specifier: 'catalog:'
-        version: 1.8.2
+        version: 1.9.0
       tailwindcss:
         specifier: 'catalog:'
         version: 4.3.5
@@ -6785,6 +6785,10 @@ packages:
     resolution: {integrity: sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==}
     engines: {node: '>=20'}
 
+  seroval@1.9.0:
+    resolution: {integrity: sha512-i/AC8EzI3LzDwAsFSZagNXviWzaOu3WXm9s740209cC1QMURLgfu0FCDhzgY2M6IExuMgjBJJDvd9IxLL5BSiA==}
+    engines: {node: '>=20'}
+
   set-cookie-parser@3.2.2:
     resolution: {integrity: sha512-df017qMeYuXo4emL09nlyMpi2i2MtEIKS/6jtXH3vmjFgIRsOi852/5RmhJ4EkvN3ZF8jXadM/EkTPXgc8yPIw==}
 
@@ -12596,6 +12600,8 @@ snapshots:
       seroval: 1.8.2
 
   seroval@1.8.2: {}
+
+  seroval@1.9.0: {}
 
   set-cookie-parser@3.2.2: {}
 
