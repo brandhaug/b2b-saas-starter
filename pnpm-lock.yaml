@@ -148,8 +148,8 @@ catalogs:
       specifier: 5.1.1
       version: 5.1.1
     agents:
-      specifier: 0.34.1
-      version: 0.34.1
+      specifier: 0.35.1
+      version: 0.35.1
     ai:
       specifier: 7.1.0
       version: 7.1.0
@@ -582,7 +582,7 @@ importers:
         version: 1.7.29(9566ec00ca7bb4649132779a5a3de647)
       '@cloudflare/ai-chat':
         specifier: 'catalog:'
-        version: 0.12.3(agents@0.34.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)
+        version: 0.12.3(agents@0.35.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)
       '@fontsource-variable/geist':
         specifier: 'catalog:'
         version: 5.3.0
@@ -615,7 +615,7 @@ importers:
         version: 9.3.1
       agents:
         specifier: 'catalog:'
-        version: 0.34.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7)
+        version: 0.35.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7)
       ai:
         specifier: 'catalog:'
         version: 7.1.0(zod@4.6.7)
@@ -1576,10 +1576,6 @@ packages:
   '@babel/traverse@7.29.12':
     resolution: {integrity: sha512-MscXe/NAZcOkYEsRajHZFt3ynsb22PUi6CTrp5U7+RYycR9By84mn9mFN54YgfITiqK4hFx3Ju3tZSyzfpS5ew==}
     engines: {node: '>=6.9.0'}
-
-  '@babel/traverse@8.1.3':
-    resolution: {integrity: sha512-Mil7E37zLel1sjGwcgAF0wn8tbTJp3LLVMb0fqgDxWJJm52NXBv3MJaqmNOp76qzInY/0uDH3rSZfl3BqCjHiw==}
-    engines: {node: ^22.18.0 || >=24.11.0}
 
   '@babel/traverse@8.1.4':
     resolution: {integrity: sha512-HMv5dlDElg36crW+z+GPQ8RRGFfD85sfaQoBnE7+iXix4H+m8a+mEkQkjWvJBTeVrHajRwUk5caX40GLb+OmTg==}
@@ -4854,22 +4850,23 @@ packages:
     resolution: {integrity: sha512-kja8j7PjmncONqaTsB8fQ+wE2mSU2DJ9D4XKoJ5PFWIdRMa6SLSN1ff4mOr4jCbfRSsxR4keIiySJU0N9T5hIQ==}
     engines: {node: '>= 8.0.0'}
 
-  agents@0.34.1:
-    resolution: {integrity: sha512-ogQPBFHZf4GSrJBxp/2gDOe+N94UnEUNbi9bYoRFRJ861VZovxNSnCDI3/dr/W6+75bgUlg6UJiF6EToMp1xoA==}
+  agents@0.35.1:
+    resolution: {integrity: sha512-nWVV+XtOv+RqLqjks7aKKvk2ABCwhhxaqfUiB89fmt2F/+vUUf+FC3chgjIZEgkb98bvFywQxaiDT8SU9hDtFQ==}
     hasBin: true
     peerDependencies:
-      '@ai-sdk/provider': ^4.0.0
+      '@ai-sdk/provider': ^4.0.22
       '@ai-sdk/react': ^3.0.0 || ^4.0.0
       '@cloudflare/codemode': '>=0.5.0'
-      '@earendil-works/chord': ~1.6.1
-      '@earendil-works/pi-ai': ~1.6.1
-      '@earendil-works/pi-durable': ~1.6.1
-      '@earendil-works/pi-schema': ~1.6.1
+      '@earendil-works/chord': ~1.8.0
+      '@earendil-works/pi-ai': ~1.8.0
+      '@earendil-works/pi-durable': ~1.8.0
+      '@earendil-works/pi-schema': ~1.8.0
+      '@earendil-works/pi-telemetry': ~1.8.0
       '@modelcontextprotocol/client': 2.4.0
       '@modelcontextprotocol/sdk': 1.32.2
       '@modelcontextprotocol/server': 2.4.0
-      '@opencode/plugin': ^2.0.24
-      '@opencode/sdk': ^2.0.24
+      '@opencode/plugin': ^2.2.3
+      '@opencode/sdk': ^2.2.3
       '@tanstack/ai': '>=0.10.2 <2.0.0'
       '@x402/core': ^2.0.0
       '@x402/evm': ^2.0.0
@@ -4893,6 +4890,8 @@ packages:
       '@earendil-works/pi-durable':
         optional: true
       '@earendil-works/pi-schema':
+        optional: true
+      '@earendil-works/pi-telemetry':
         optional: true
       '@modelcontextprotocol/sdk':
         optional: true
@@ -5323,6 +5322,9 @@ packages:
 
   devtools-protocol@0.0.1182435:
     resolution: {integrity: sha512-EmlkWb62wSbQNE1gRZZsi4KZYRaF5Skpp183LhRU7+sadKR06O1dHCjZmFSEG6Kv7P6S/UYLxcY3NlYwqKM99w==}
+
+  devtools-protocol@0.0.1752859:
+    resolution: {integrity: sha512-3W50vDp/n5eDCw6ibWNwGgzslPVoUp5/y4JZgf2e1X4nrEJCaa3tig9LcL50ZkMdVwtMWKKGGKt7cp8FO3DR8g==}
 
   diff@9.0.0:
     resolution: {integrity: sha512-svtcdpS8CgJyqAjEQIXdb3OjhFVVYjzGAPO8WGCmRbrml64SPw/jJD4GoE98aR7r25A0XcgrK3F02yw9R/vhQw==}
@@ -7641,7 +7643,7 @@ snapshots:
       '@babel/helper-optimise-call-expression': 8.0.0
       '@babel/helper-replace-supers': 8.0.1(@babel/core@8.1.4)
       '@babel/helper-skip-transparent-expression-wrappers': 8.1.0
-      '@babel/traverse': 8.1.3
+      '@babel/traverse': 8.1.4
       verkit: 0.5.0
 
   '@babel/helper-globals@7.29.7': {}
@@ -7778,16 +7780,6 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
     transitivePeerDependencies:
       - supports-color
-
-  '@babel/traverse@8.1.3':
-    dependencies:
-      '@babel/code-frame': 8.0.6
-      '@babel/generator': 8.1.4
-      '@babel/helper-globals': 8.0.6
-      '@babel/parser': 8.1.3
-      '@babel/template': 8.1.2
-      '@babel/types': 8.1.3
-      obug: 3.0.0
 
   '@babel/traverse@8.1.4':
     dependencies:
@@ -8001,9 +7993,9 @@ snapshots:
 
   '@cfworker/json-schema@4.1.4': {}
 
-  '@cloudflare/ai-chat@0.12.3(agents@0.34.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)':
+  '@cloudflare/ai-chat@0.12.3(agents@0.35.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)':
     dependencies:
-      agents: 0.34.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7)
+      agents: 0.35.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7)
       ai: 7.1.0(zod@4.6.7)
       nanoid: 5.1.16
     optionalDependencies:
@@ -10340,7 +10332,7 @@ snapshots:
     dependencies:
       humanize-ms: 1.2.1
 
-  agents@0.34.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7):
+  agents@0.35.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7):
     dependencies:
       '@babel/plugin-proposal-decorators': 8.0.2(@babel/core@8.1.4)
       '@cfworker/json-schema': 4.1.4
@@ -10349,6 +10341,7 @@ snapshots:
       '@rolldown/plugin-babel': 0.2.4(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1))(rolldown@1.2.16)
       capnweb: 0.12.0
       cron-schedule: 6.0.0
+      devtools-protocol: 0.0.1752859
       mimetext: 3.0.28
       nanoid: 5.1.16
       partysocket: 1.3.0(react@19.3.1)
@@ -10739,6 +10732,8 @@ snapshots:
       dequal: 2.0.3
 
   devtools-protocol@0.0.1182435: {}
+
+  devtools-protocol@0.0.1752859: {}
 
   diff@9.0.0: {}
 
