@@ -29,7 +29,7 @@ catalog:
   '@better-auth/passkey': 1.7.30
   '@better-auth/sso': 1.7.30
   '@better-auth/utils': 0.5.3
-  '@cloudflare/ai-chat': 0.12.7
+  '@cloudflare/ai-chat': 0.13.0
   agents: 0.37.1
   ai: 7.1.14
   '@cloudflare/workers-types': 5.20261217.1
@@ -73,8 +73,8 @@ catalog:
   '@alchemy.run/cloudflare': 2.0.0-beta.88
   '@alchemy.run/github': 2.0.0-beta.88
   '@alchemy.run/sql': 2.0.0-beta.88
-  '@distilled.cloud/cloudflare': 1.0.0-rc.24
-  '@distilled.cloud/github': 1.0.0-rc.24
+  '@distilled.cloud/cloudflare': 1.0.0-rc.23
+  '@distilled.cloud/github': 1.0.0-rc.23
   babel-plugin-react-compiler: 1.0.0
   better-auth: 1.7.30
   class-variance-authority: 0.7.1
@@ -166,6 +166,7 @@ minimumReleaseAgeExclude:
   - better-call@1.4.5
 
 overrides:
+  'socket.io-adapter>ws': 'catalog:'
   '@effect/sql-d1': 'catalog:'
   # Better Auth's optional drizzle-kit peer must match the migration generator.
   drizzle-kit: 'catalog:'
