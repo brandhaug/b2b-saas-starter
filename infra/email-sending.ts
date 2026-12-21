@@ -15,16 +15,8 @@ import {
 } from './email-sending/subscription-model.ts'
 
 export { discoverEmailEventsQueue } from './email-sending/queue-discovery.ts'
-export {
-  ensureSenderPrivacy,
-  type SenderPrivacyAttributes,
-  type SenderPrivacyProps
-} from './email-sending/sender-privacy.ts'
+export { ensureSenderPrivacy } from './email-sending/sender-privacy.ts'
 export { makeEmailSendingLifecycle } from './email-sending/subscription.ts'
-export type {
-  EmailSendingSubscriptionAttributes,
-  EmailSendingSubscriptionProps
-} from './email-sending/subscription-model.ts'
 
 export type EmailSendingSubscription = Resource<
   'Starter.EmailSendingSubscription',

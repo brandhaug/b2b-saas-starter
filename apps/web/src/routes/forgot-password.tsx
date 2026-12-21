@@ -21,8 +21,6 @@ import { authClient } from '@/lib/auth-client'
 import { getTurnstileSiteKey } from '@/lib/server/turnstile'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-export type { RequestPasswordReset } from '@/components/auth/auth-client-ports'
-
 export const Route = createFileRoute('/forgot-password')({
   // Server-only read, env-gated: with TURNSTILE unset the key is `null`, no
   // widget renders and the auth route's gate stays inactive.

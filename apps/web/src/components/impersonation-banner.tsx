@@ -11,8 +11,6 @@ import {
   type StopImpersonating
 } from '@/lib/impersonation'
 
-export { type StopImpersonating }
-
 /**
  * The visible impersonation state ADR 0024 asked for before impersonation
  * could ship: on every shell page, above the header, for as long as the
