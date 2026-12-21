@@ -591,9 +591,13 @@ it.live(
   120_000
 )
 
-for (const interruption of ['stop', 'authority']) {
+for (const [interruption, phase] of [
+  ['stop', 'before'],
+  ['authority', 'before'],
+  ['stop', 'after']
+]) {
   it.live(
-    `restores saved output to its original attempt after ${interruption} finalization loses its process`,
+    `restores saved output to its original attempt when ${interruption} loses its process ${phase} the transcript write`,
     () =>
       Effect.gen(function* () {
         const host = yield* provisionConversationHost(true)
@@ -611,12 +615,18 @@ for (const interruption of ['stop', 'authority']) {
           'terminal-recovery',
           'Saved before interruption'
         )
+        const streamedText = 'Saved before interruption..........'
+        yield* host.waitForText('terminal-recovery', streamedText)
         const attemptId = (yield* host.history('terminal-recovery')).items[0]
           ?.attempts[0]?.id
         if (attemptId === undefined) {
           return yield* Effect.die('Accepted attempt is absent.')
         }
-        yield* host.request('terminal-recovery', 'pause-persistence', {})
+        yield* host.request(
+          'terminal-recovery',
+          phase === 'after' ? 'pause-after-persistence' : 'pause-persistence',
+          {}
+        )
         if (interruption === 'stop') {
           yield* host
             .request('terminal-recovery', 'stop', { attemptId })
@@ -668,6 +678,11 @@ for (const interruption of ['stop', 'authority']) {
         expect(recovered.items[0]?.attempts[0]?.text).toContain(
           'Saved before interruption'
         )
+        if (phase === 'after') {
+          expect(recovered.items[0]?.attempts[0]?.text).toBe(
+            `${streamedText} saved tail`
+          )
+        }
         expect(recovered.items[0]?.attempts[1]).toMatchObject({
           status: 'Completed',
           text: 'Independent retry answer'

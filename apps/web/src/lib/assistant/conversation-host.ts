@@ -1,10 +1,11 @@
-import {
-  AIChatAgent,
-  type ChatRecoveryContext,
-  type OnChatMessageOptions
-} from '@cloudflare/ai-chat'
+import { AIChatAgent, type OnChatMessageOptions } from '@cloudflare/ai-chat'
 import { type AgentContext, type Connection } from 'agents'
-import { createUIMessageStream, createUIMessageStreamResponse } from 'ai'
+import { type SessionMessage } from 'agents/sessions'
+import {
+  createUIMessageStream,
+  createUIMessageStreamResponse,
+  type UIMessage
+} from 'ai'
 import { Effect, Layer, ManagedRuntime, Semaphore, Result } from 'effect'
 import {
   WideEventLoggerLive,
@@ -55,6 +56,13 @@ import {
 } from './conversation-protocol'
 
 const InvocationHeader = 'x-starter-assistant-context'
+
+function messageText(message: SessionMessage | UIMessage) {
+  return message.parts
+    .flatMap((part) => (part.type === 'text' ? [part.text] : []))
+    .join('')
+}
+
 type ConversationRun = {
   readonly attemptId: string
   readonly controller: AbortController
@@ -370,14 +378,7 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
     return attemptPromise({
       try: () => this.sessions.session().getMessage(id),
       narrow: conversationStorageFailure
-    }).pipe(
-      Effect.map(
-        (message) =>
-          message?.parts
-            .flatMap((part) => (part.type === 'text' ? [part.text ?? ''] : []))
-            .join('') ?? ''
-      )
-    )
+    }).pipe(Effect.map((message) => (message ? messageText(message) : '')))
   }
 
   private history(
@@ -590,19 +591,19 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
         settled: false
       }
       this.run = run
-      run.completion = this.saveMessages(
-        (messages) =>
-          messages.some((message) => message.id === question.id)
-            ? [...messages]
-            : [
-                ...messages,
-                {
-                  id: question.id,
-                  role: 'user',
-                  parts: [{ type: 'text', text: question.text }]
-                }
-              ],
-        { signal: run.controller.signal }
+      // Abort inference in onChatMessage. Cancelling the SDK turn here would
+      // discard its recovery task before interrupted output finishes saving.
+      run.completion = this.saveMessages((messages) =>
+        messages.some((message) => message.id === question.id)
+          ? [...messages]
+          : [
+              ...messages,
+              {
+                id: question.id,
+                role: 'user',
+                parts: [{ type: 'text', text: question.text }]
+              }
+            ]
       )
         .then(() => undefined)
         .catch(() =>
@@ -726,37 +727,35 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
     ]).then(() => this.runtime.runPromise(this.ledger.finishOutput(attempt.id)))
   }
 
-  protected override onChatRecovery(context: ChatRecoveryContext) {
+  protected override sanitizeMessageForPersistence(message: UIMessage) {
+    // A crash can leave the last transcript write ahead of the SDK's stream
+    // checkpoint. Replay must never shorten the answer for that attempt.
+    const saved = this.messages.at(-1)
+    if (message.role === 'assistant' && saved?.id === message.id) {
+      const text = messageText(message)
+      const previous = messageText(saved)
+      if (previous.length > text.length && previous.startsWith(text)) {
+        return saved
+      }
+    }
+    return message
+  }
+
+  protected override onChatRecovery() {
     return this.runtime.runPromise(
       Effect.gen({ self: this }, function* () {
         const attempt =
           this.recoveryAttemptId === undefined
             ? null
             : yield* this.ledger.attempt(this.recoveryAttemptId)
-        if (
-          attempt !== null &&
-          context.partialText.length > (yield* this.savedText(attempt.id)).length
-        ) {
-          yield* attemptPromise({
-            try: () =>
-              this.persistMessages([
-                ...this.messages.filter((message) => message.id !== attempt.id),
-                {
-                  id: attempt.id,
-                  role: 'assistant',
-                  parts: [{ type: 'text', text: context.partialText }]
-                }
-              ]),
-            narrow: conversationStorageFailure
-          })
-        }
+        // The SDK upserts the partial message before this hook. Keep it and
+        // leave any further inference to an explicit Retry.
         if (attempt !== null) {
           yield* this.ledger.finishOutput(attempt.id)
           yield* this.terminal(attempt, 'Interrupted', 'process')
         }
         this.publishSnapshot()
-        // Persist once through the SDK above; its orphan merger would otherwise append the same text part twice.
-        return { continue: false satisfies false, persist: false }
+        return { continue: false satisfies false }
       })
     )
   }

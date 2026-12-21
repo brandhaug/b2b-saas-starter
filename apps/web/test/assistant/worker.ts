@@ -24,6 +24,7 @@ export class WorkspaceAssistantConversation extends ConversationHost {
 
   private persistenceGate: Deferred.Deferred<boolean> | undefined
   private persistenceWaiting = false
+  private pauseAfterWrite = false
 
   constructor(ctx: AgentContext, env: Env) {
     super(ctx, env)
@@ -240,7 +241,8 @@ export class WorkspaceAssistantConversation extends ConversationHost {
           status: [...this.getConnections()].length > 0 ? 204 : 404
         })
       }
-      if (action === 'pause-persistence') {
+      if (action === 'pause-persistence' || action === 'pause-after-persistence') {
+        this.pauseAfterWrite = action === 'pause-after-persistence'
         this.persistenceGate = Deferred.makeUnsafe<boolean>()
         this.persistenceWaiting = false
         return new Response(null, { status: 204 })
@@ -265,12 +267,26 @@ export class WorkspaceAssistantConversation extends ConversationHost {
     ...args: Parameters<ConversationHost['persistMessages']>
   ) {
     const gate = this.persistenceGate
-    if (gate !== undefined && args[0].some((message) => message.role === 'assistant')) {
-      this.persistenceWaiting = true
-      // oxlint-disable-next-line starter/no-run-promise-in-tests -- bridges the SDK persistence Promise port
-      await Effect.runPromise(Deferred.await(gate))
+    const reply = args[0].at(-1)
+    if (gate === undefined || reply?.role !== 'assistant') {
+      return super.persistMessages(...args)
     }
-    return super.persistMessages(...args)
+    const afterWrite = this.pauseAfterWrite
+    if (afterWrite) {
+      // Model a transcript write ahead of replay even if the SDK flushes
+      // every stream chunk before the test can interrupt the object.
+      args[0] = [
+        ...args[0].slice(0, -1),
+        { ...reply, parts: [...reply.parts, { type: 'text', text: ' saved tail' }] }
+      ]
+      await super.persistMessages(...args)
+    }
+    this.persistenceWaiting = true
+    // oxlint-disable-next-line starter/no-run-promise-in-tests -- bridges the SDK persistence Promise port
+    await Effect.runPromise(Deferred.await(gate))
+    if (!afterWrite) {
+      await super.persistMessages(...args)
+    }
   }
 }
 
