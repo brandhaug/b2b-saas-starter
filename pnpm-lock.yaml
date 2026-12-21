@@ -34,8 +34,8 @@ catalogs:
       specifier: 1.7.29
       version: 1.7.29
     '@cloudflare/ai-chat':
-      specifier: 0.12.7
-      version: 0.12.7
+      specifier: 0.13.0
+      version: 0.13.0
     '@cloudflare/vitest-plugin':
       specifier: 1.13.0
       version: 1.13.0
@@ -582,7 +582,7 @@ importers:
         version: 1.7.29(e4a704665a475d0212b5e715a3140f55)
       '@cloudflare/ai-chat':
         specifier: 'catalog:'
-        version: 0.12.7(agents@0.37.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)
+        version: 0.13.0(agents@0.37.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)
       '@fontsource-variable/geist':
         specifier: 'catalog:'
         version: 5.3.0
@@ -1812,11 +1812,11 @@ packages:
   '@cfworker/json-schema@4.1.4':
     resolution: {integrity: sha512-20rPE8EX0dSg6JGOVe31HpqsLYZTDSlcFJZA5mpZqQxcZ71vh/SXCMX+UuHO1mMcZBDKeb752z+3L8IWa+0Svg==}
 
-  '@cloudflare/ai-chat@0.12.7':
-    resolution: {integrity: sha512-fJrtl1pkmVLNMz1q3U0pJkcSiivjHf4ly7xfWQHCRMdJBgxZvDoZLPq8B4mIhhvyCXlB3fVe/jFM7CDdE6hU1w==}
+  '@cloudflare/ai-chat@0.13.0':
+    resolution: {integrity: sha512-tbiknXFdtNT/KlbiTZ9qGQjJ8Gy2VbD+aGOY6eH+4XrTr12gCDY8BpXSMXQlGjlEbZJK76rxFYqtL8oNL7m6zw==}
     peerDependencies:
       '@ai-sdk/react': ^3.0.0 || ^4.0.0
-      agents: '>=0.36.3 <1.0.0'
+      agents: '>=0.37.0 <1.0.0'
       ai: ^6.0.0 || ^7.0.0
       react: ^19.0.0
     peerDependenciesMeta:
@@ -8006,7 +8006,7 @@ snapshots:
 
   '@cfworker/json-schema@4.1.4': {}
 
-  '@cloudflare/ai-chat@0.12.7(agents@0.37.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)':
+  '@cloudflare/ai-chat@0.13.0(agents@0.37.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7))(ai@7.1.0(zod@4.6.7))(react@19.3.1)':
     dependencies:
       agents: 0.37.1(@ai-sdk/provider@4.0.40)(@babel/core@8.1.4)(@babel/runtime@8.1.0)(@modelcontextprotocol/client@2.4.0)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(ai@7.1.0(zod@4.6.7))(react@19.3.1)(rolldown@1.2.16)(zod@4.6.7)
       ai: 7.1.0(zod@4.6.7)
