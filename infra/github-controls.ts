@@ -1,4 +1,6 @@
-import * as GitHub from '@distilled.cloud/github'
+import { type GithubOpContext } from '@distilled.cloud/github'
+import * as Actions from '@distilled.cloud/github/actions'
+import * as Repos from '@distilled.cloud/github/repos'
 import { isResolved } from 'alchemy/Diff'
 import * as Provider from 'alchemy/Provider'
 import { Resource } from 'alchemy/Resource'
@@ -46,10 +48,7 @@ class GitHubControlsError extends Schema.TaggedError<GitHubControlsError>()(
 ) {}
 
 /** Attach the failing operation's name to a distilled GitHub op's typed errors. */
-function op<A, E>(
-  operation: string,
-  effect: Effect.Effect<A, E, GitHub.GithubOpContext>
-) {
+function op<A, E>(operation: string, effect: Effect.Effect<A, E, GithubOpContext>) {
   return effect.pipe(
     Effect.mapError((cause) => new GitHubControlsError({ operation, cause }))
   )
@@ -63,21 +62,21 @@ export const readGitHubControls = Effect.fn('GitHubControls.read')(function* (
     [
       op(
         'read Actions permissions',
-        GitHub.actions.getGithubActionsPermissionsRepository(target)
+        Actions.getGithubActionsPermissionsRepository(target)
       ),
       op(
         'read workflow permissions',
-        GitHub.actions.getGithubActionsDefaultWorkflowPermissionsRepository(target)
+        Actions.getGithubActionsDefaultWorkflowPermissionsRepository(target)
       ),
       op(
         'read retention',
-        GitHub.actions.getArtifactAndLogRetentionSettingsRepository(target)
+        Actions.getArtifactAndLogRetentionSettingsRepository(target)
       ),
       op(
         'read fork approvals',
-        GitHub.actions.getForkPrContributorApprovalPermissionsRepository(target)
+        Actions.getForkPrContributorApprovalPermissionsRepository(target)
       ),
-      op('read repository controls', GitHub.repos.get(target))
+      op('read repository controls', Repos.get(target))
     ],
     { concurrency: 4 }
   )
@@ -118,7 +117,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
   if (!isDeepStrictEqual(current.repositoryPolicy, props.repositoryPolicy)) {
     yield* op(
       'write repository controls',
-      GitHub.repos.update({ ...target, ...props.repositoryPolicy })
+      Repos.update({ ...target, ...props.repositoryPolicy })
     )
   }
   if (
@@ -128,7 +127,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
   ) {
     yield* op(
       'write Actions permissions',
-      GitHub.actions.setGithubActionsPermissionsRepository({
+      Actions.setGithubActionsPermissionsRepository({
         ...target,
         ...props.actions
       })
@@ -142,7 +141,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
   ) {
     yield* op(
       'write workflow permissions',
-      GitHub.actions.setGithubActionsDefaultWorkflowPermissionsRepository({
+      Actions.setGithubActionsDefaultWorkflowPermissionsRepository({
         ...target,
         ...props.workflow
       })
@@ -151,7 +150,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
   if (current.retention.days !== props.retention.days) {
     yield* op(
       'write retention',
-      GitHub.actions.setArtifactAndLogRetentionSettingsRepository({
+      Actions.setArtifactAndLogRetentionSettingsRepository({
         ...target,
         ...props.retention
       })
@@ -160,7 +159,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
   if (current.forks.approval_policy !== props.forks.approval_policy) {
     yield* op(
       'write fork approvals',
-      GitHub.actions.setForkPrContributorApprovalPermissionsRepository({
+      Actions.setForkPrContributorApprovalPermissionsRepository({
         ...target,
         ...props.forks
       })
