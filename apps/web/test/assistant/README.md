@@ -10,7 +10,9 @@ The harness bundles the exported `WorkspaceAssistantConversation` with esbuild a
 
 The OpenAI-compatible adapter talks to a controlled local SSE fixture through Miniflare's outbound service. Tests decide when output starts and ends and count provider requests. No live provider credentials or inference are used.
 
-Recovery tests dispose the worker process and start another against the same persisted D1 and Durable Object SQLite files. Miniflare 5 requires `resourcePersistencePath` for D1 and `isolatedResourcePersistencePath` for Durable Objects; the legacy conversion drops its old per-product persistence options. The partial-output test waits until the SDK stream block contains the prefix before restarting. An unflushed displayed tail may disappear, while that saved prefix must recover once without starting inference again. Read-only SQLite inspection synchronizes this check; application behavior still goes through the real host.
+Recovery tests dispose the worker process and start another against the same persisted D1 and Durable Object SQLite files. Miniflare 5 requires `resourcePersistencePath` for D1 and `isolatedResourcePersistencePath` for Durable Objects. The partial-output test waits until the SDK stream block contains the prefix before restarting. An unflushed displayed tail may disappear, while that saved prefix must recover once without starting inference again. Read-only SQLite inspection synchronizes this check.
+
+The test Worker also gates finalization before and after the transcript write. If the process stops after that write, SDK replay must preserve the full saved answer even when its stream checkpoint contains only a prefix. An explicit Retry starts a separate attempt.
 
 The suite also covers durable acceptance, idempotency, shared admission limits, cancellation, disconnected SSE observations, snapshot fallback, native socket mutation refusal, current session and membership checks, stronger permission revisions, and deletion cleanup. Local workerd needs permission to bind localhost. Temporary storage is removed when each test scope closes.
 
