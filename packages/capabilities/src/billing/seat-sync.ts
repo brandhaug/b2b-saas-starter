@@ -3,11 +3,12 @@ import { Context, Effect, Layer, Schema } from 'effect'
 
 import { type ProcessProviderEventInput } from './billing.ts'
 
+import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
+import { bestEffort } from '../internal/best-effort.ts'
 import {
-  type CapabilityUnavailable,
-  tryPromiseOrUnavailable
-} from '@b2b-saas-starter/failure/capability'
-import { annotateWideEvent, currentTraceparent } from '@b2b-saas-starter/logger'
+  makeQueuePublisher,
+  type QueueSendBinding
+} from '../internal/queue-publisher.ts'
 
 /**
  * The seat-sync half of per-seat billing: the queue message, the producer
@@ -91,14 +92,8 @@ export const BillingQueueMessage = Schema.Union([
 ])
 export type BillingQueueMessage = typeof BillingQueueMessage.Type
 
-/**
- * Structural subset of Cloudflare's `Queue` binding so this package does not
- * depend on `@cloudflare/workers-types` — `send` only: seat sync enqueues one
- * message at a time, so there is no `sendBatch` to port.
- */
-export type SeatSyncQueueBinding = {
-  readonly send: (message: BillingQueueMessage) => Promise<void>
-}
+/** The one queue that carries seat syncs and Stripe provider events. */
+export type SeatSyncQueueBinding = QueueSendBinding<BillingQueueMessage>
 
 /**
  * Drops the keys an optional input left undefined, so the queue message
@@ -143,22 +138,12 @@ function providerEventMessage(
 }
 
 export const publishProviderEvent = Effect.fn('Billing.publishProviderEvent')(
-  function* (
-    queue: SeatSyncQueueBinding | undefined,
-    input: ProcessProviderEventInput
-  ) {
-    if (queue === undefined) {
-      return
-    }
-    let message = providerEventMessage(input)
-    const traceparent = yield* currentTraceparent
-    if (traceparent !== undefined) {
-      message = { ...message, traceparent }
-    }
-    yield* tryPromiseOrUnavailable('billing-provider-event-publisher', () =>
-      queue.send(message)
-    )
-  }
+  (queue: SeatSyncQueueBinding | undefined, input: ProcessProviderEventInput) =>
+    makeQueuePublisher<BillingQueueMessage, ProcessProviderEventInput>(
+      'billing-provider-event-publisher',
+      queue,
+      providerEventMessage
+    )(input)
 )
 
 type SeatSyncPublisherInterface = {
@@ -177,7 +162,7 @@ type SeatSyncPublisherInterface = {
 export class SeatSyncPublisher extends Context.Service<
   SeatSyncPublisher,
   SeatSyncPublisherInterface
->()('@b2b-saas-starter/billing/SeatSyncPublisher') {}
+>()('@b2b-saas-starter/capabilities/SeatSyncPublisher') {}
 
 /**
  * Best-effort seat-sync trigger: a queue outage annotates the wide event but
@@ -192,13 +177,11 @@ export function publishSeatSyncWith(
     readonly reason: SeatSyncReason
   }
 ): Effect.Effect<void> {
-  return publisher.publish(input).pipe(
-    Effect.catch((error) =>
-      annotateWideEvent({
-        seatSyncPublish: 'failed',
-        seatSyncPublishReason: error.reason
-      })
-    )
+  return Effect.asVoid(
+    bestEffort(publisher.publish(input), (failure) => ({
+      seatSyncPublish: 'failed',
+      seatSyncPublishReason: failure.reason
+    }))
   )
 }
 
@@ -206,20 +189,15 @@ export function LiveSeatSyncPublisher(
   queue?: SeatSyncQueueBinding
 ): Layer.Layer<SeatSyncPublisher> {
   return Layer.succeed(SeatSyncPublisher)({
-    publish: Effect.fn('SeatSyncPublisher.publish')(function* (input) {
-      if (queue === undefined) {
-        return
-      }
-      const traceparent = yield* currentTraceparent
-      let message: SeatSyncQueueMessage = {
+    publish: Effect.fn('SeatSyncPublisher.publish')(
+      makeQueuePublisher<
+        BillingQueueMessage,
+        { readonly workspaceId: WorkspaceId; readonly reason: SeatSyncReason }
+      >('seat-sync-publisher', queue, (input) => ({
         kind: 'billing.seat_sync',
         workspaceId: input.workspaceId,
         reason: input.reason
-      }
-      if (traceparent !== undefined) {
-        message = { ...message, traceparent }
-      }
-      yield* tryPromiseOrUnavailable('seat-sync-publisher', () => queue.send(message))
-    })
+      }))
+    )
   })
 }

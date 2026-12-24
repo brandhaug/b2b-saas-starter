@@ -6,9 +6,9 @@ import {
   Billing,
   type BillingLifecycle,
   type BillingSynchronizationStatus
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+import { ResourceEntitlements } from '@b2b-saas-starter/capabilities/billing/resource-entitlements'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
 import { seedMembers } from '@b2b-saas-starter/capabilities/seed-identity'
@@ -17,10 +17,10 @@ import { StrongAuthentication } from '@b2b-saas-starter/capabilities/governance/
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import {
-  testResolvedWorkspaceContext,
-  type WorkspaceContextInterface
+  type WorkspaceContextInterface,
+  WorkspaceContext
 } from '@b2b-saas-starter/capabilities/workspace-context'
-import { planById } from '@b2b-saas-starter/billing/plan-catalog'
+import { planById } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 
 type Role = 'owner' | 'admin' | 'member'
 type TestState = { role: Role; facts: Readonly<Record<string, unknown>> }
@@ -144,7 +144,7 @@ vi.mock('../capabilities', () => ({
           suspensionOperations.push(operation)
         })
     })
-    const contextLayer = testResolvedWorkspaceContext(context)
+    const contextLayer = Layer.succeed(WorkspaceContext)(context)
     // oxlint-disable-next-line starter/no-run-promise-in-tests -- this mock is the Promise boundary replacing runWorkspaceCapabilities
     return Effect.runPromise(
       Effect.scoped(

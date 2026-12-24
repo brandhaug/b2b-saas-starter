@@ -1,11 +1,11 @@
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { type WebhookPublisher } from '../developer-platform/webhook-publisher.ts'
 import {
-  type NotificationFeed,
-  WorkspaceContext,
   AuditEventLog,
-  type BillingWebhookPublisher,
   workspaceAuditAttribution
-} from './ports.ts'
+} from '../governance/audit-event-log.ts'
+import { type NotificationFeed } from '../notifications/notification-feed.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import {
   billingSynchronization,
   billingCheckoutClaims,
@@ -63,7 +63,7 @@ export function LiveBilling(
   | RawD1
   | AuditEventLog
   | NotificationFeed
-  | BillingWebhookPublisher
+  | WebhookPublisher
   | HttpClient.HttpClient
 > {
   return Layer.effect(Billing)(

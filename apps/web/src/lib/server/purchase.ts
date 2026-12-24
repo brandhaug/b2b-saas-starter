@@ -1,6 +1,6 @@
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
-import { type DisplayedPlan } from '@b2b-saas-starter/billing/billing'
+import { type DisplayedPlan } from '@b2b-saas-starter/capabilities/billing/billing'
 
 const PurchaseInput = Schema.Struct({ planId: Schema.Literal('team') })
 const PurchaseCheckoutInput = Schema.Struct({

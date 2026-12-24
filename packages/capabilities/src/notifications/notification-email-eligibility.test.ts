@@ -1,6 +1,6 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
+import { LiveEmailDelivery } from '../email-delivery/email-delivery.live.ts'
 import { expect, layer } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 

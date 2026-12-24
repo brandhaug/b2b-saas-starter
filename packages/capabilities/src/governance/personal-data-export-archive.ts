@@ -1,7 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { ExportedConversation } from '../assistant/lifecycle.ts'
 import { Schema } from 'effect'
-import { EmailDeliveryRecord } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDeliveryRecord } from '../email-delivery/email-delivery.ts'
 import { WorkspaceWithMembership } from './workspace-membership.ts'
 import { AccountPreferences } from './account-preferences.ts'
 import { NotificationPreference } from '../notifications/notification-preferences.ts'

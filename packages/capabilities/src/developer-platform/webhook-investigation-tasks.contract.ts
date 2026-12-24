@@ -5,7 +5,7 @@ import {
 } from '@b2b-saas-starter/db/ids'
 import { Effect, Exit } from 'effect'
 
-import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
+import { type PlanLimitExceeded } from '../billing/errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { expect } from '@effect/vitest'
 import { failureTag } from '../internal/failure-tag.ts'

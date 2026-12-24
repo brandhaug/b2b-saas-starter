@@ -10,10 +10,7 @@ import { and, desc, eq, sql } from 'drizzle-orm'
 import { MembershipChangeRejected } from '../errors.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { WorkspaceContext } from '../workspace-context.ts'
-import {
-  publishSeatSyncWith,
-  SeatSyncPublisher
-} from '@b2b-saas-starter/billing/seat-sync'
+import { publishSeatSyncWith, SeatSyncPublisher } from '../billing/seat-sync.ts'
 import {
   AuditEventLog,
   recordCompletedMutationAudit,

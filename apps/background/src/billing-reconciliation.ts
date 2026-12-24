@@ -1,8 +1,8 @@
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   billingConfigured,
   billingOptionsFromEnv
-} from '@b2b-saas-starter/billing/billing-config'
+} from '@b2b-saas-starter/capabilities/billing/billing-config'
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { Effect } from 'effect'
 

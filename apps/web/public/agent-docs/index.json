@@ -224,7 +224,7 @@
       "canonicalUrl": "/en/docs/integrations/stripe-billing",
       "markdownUrl": "/agent-docs/integrations/stripe-billing.md",
       "sourcePath": "apps/web/content/docs/integrations/stripe-billing.mdx",
-      "digest": "sha256:0cfce85c1c6cdc8fb1acde60242a2526a94862db5f840dd1d037d39fced8bf87"
+      "digest": "sha256:a48d8123b0d700b68ffbe8e523a4d7c2b68a0128ccf7ba606d2600eccd895de8"
     },
     {
       "id": "docs/operations/audit-events",

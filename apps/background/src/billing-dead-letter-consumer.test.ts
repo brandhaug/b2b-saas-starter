@@ -1,5 +1,5 @@
-import { Billing } from '@b2b-saas-starter/billing/billing'
-import { BillingQueueMessage } from '@b2b-saas-starter/billing/seat-sync'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
+import { BillingQueueMessage } from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import { Effect, Layer, Logger } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 

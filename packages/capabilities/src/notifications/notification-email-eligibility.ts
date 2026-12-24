@@ -1,5 +1,5 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { Context, Effect, Layer, Result } from 'effect'
 

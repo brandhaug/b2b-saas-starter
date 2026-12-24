@@ -1,5 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { WorkspaceContext, testResolvedWorkspaceContext } from '../workspace-context.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { WebhookEndpoints } from '../developer-platform/webhook-endpoints.ts'
 import { Deferred, Effect, Layer, Ref, Redacted } from 'effect'
 import { expect, layer } from '@effect/vitest'
@@ -22,7 +22,7 @@ import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { LiveApiTokenRegistry } from '../developer-platform/api-token-registry.live.ts'
 import { ApiTokenRegistry } from '../developer-platform/api-token-registry.ts'
 import { failureTag } from '../internal/failure-tag.ts'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+import { ResourceEntitlements } from './resource-entitlements.ts'
 import {
   resourceEntitlementsContract,
   resourceAdmissionContract,
@@ -147,10 +147,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             }
             const foreignToken = yield* tokens
               .create({ name: 'foreign credential', scopes: ['read'] })
-              .pipe(Effect.provide(testResolvedWorkspaceContext(foreignContext)))
+              .pipe(Effect.provideService(WorkspaceContext, foreignContext))
             const foreignEndpoint = yield* endpoints
               .create({ url: 'https://example.com/foreign', events: [] })
-              .pipe(Effect.provide(testResolvedWorkspaceContext(foreignContext)))
+              .pipe(Effect.provideService(WorkspaceContext, foreignContext))
             expect(
               failureTag(
                 yield* Effect.exit(
@@ -184,9 +184,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                   Effect.gen(function* () {
                     const sent = yield* endpoints
                       .sendTestEvent({ endpointId: foreignEndpoint.endpoint.id })
-                      .pipe(
-                        Effect.provide(testResolvedWorkspaceContext(foreignContext))
-                      )
+                      .pipe(Effect.provideService(WorkspaceContext, foreignContext))
                     return yield* dispatch.getDispatchTarget(
                       foreignEndpoint.endpoint.id,
                       WorkspaceId.make('wrk_other'),

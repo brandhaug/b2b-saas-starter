@@ -4,11 +4,11 @@ import {
   billingSynchronization,
   workspaceSubscriptions
 } from '@b2b-saas-starter/db/schema/billing'
-import { type AuditAttribution } from './ports.ts'
+import { type AuditAttribution } from '../governance/audit-event-log.ts'
 import { DateTime, Effect, type Redacted } from 'effect'
 import { eq, sql } from 'drizzle-orm'
 
-import { newCapabilityId } from './internal/ids.ts'
+import { newCapabilityId } from '../internal/ids.ts'
 import { type BillingLease } from './billing-lease.ts'
 import { type makeBillingSyncStore } from './billing-sync-store.ts'
 import {

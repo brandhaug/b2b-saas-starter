@@ -11,9 +11,9 @@ import {
   WorkspaceSuspensionUnauthorized,
   WorkspaceNotFound
 } from '@b2b-saas-starter/capabilities/errors'
-import { PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
+import { PlanLimitExceeded } from '@b2b-saas-starter/capabilities/billing/errors'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { billingOptionsFromEnv } from '@b2b-saas-starter/billing/billing-config'
+import { billingOptionsFromEnv } from '@b2b-saas-starter/capabilities/billing/billing-config'
 import {
   selectCapabilitiesLayer,
   selectWorkspaceLayer,
@@ -21,8 +21,7 @@ import {
 } from '@b2b-saas-starter/capabilities/runtime'
 import {
   WorkspaceContext,
-  type WorkspaceCaller,
-  type WorkspaceServices
+  type WorkspaceCaller
 } from '@b2b-saas-starter/capabilities/workspace-context'
 import { type CapabilityServices } from '@b2b-saas-starter/capabilities/layers'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
@@ -181,7 +180,7 @@ function rethrowCapabilityFailure(cause: Cause.Cause<unknown>): never {
  */
 export async function runWorkspaceCapabilities<A, E>(
   workspaceSlug: string,
-  effect: Effect.Effect<A, E, CapabilityServices | WorkspaceServices | Scope.Scope>,
+  effect: Effect.Effect<A, E, CapabilityServices | WorkspaceContext | Scope.Scope>,
   caller: WorkspaceCaller,
   bindings?: CapabilityBindings
 ): Promise<A> {

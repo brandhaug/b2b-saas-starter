@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { type ResourceEntitlement } from '@b2b-saas-starter/billing/plan-catalog'
+import { type ResourceEntitlement } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { useServerAction } from '@/hooks/use-server-action'
 import { Panel } from '@/components/page/panel'

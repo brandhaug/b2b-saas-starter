@@ -1,9 +1,9 @@
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   billingOptionsFromEnv,
   type BillingOptions
-} from '@b2b-saas-starter/billing/billing-config'
-import { type StripeProviderEventQueueMessage } from '@b2b-saas-starter/billing/seat-sync'
+} from '@b2b-saas-starter/capabilities/billing/billing-config'
+import { type StripeProviderEventQueueMessage } from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import { starterEnv, type StarterEnv } from '@b2b-saas-starter/capabilities/runtime'
 import { Effect } from 'effect'
 

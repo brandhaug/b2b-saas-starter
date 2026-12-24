@@ -9,11 +9,8 @@ import {
   EMPTY_RESOURCE_SELECTION,
   seatUsage,
   STARTER_PLAN
-} from '@b2b-saas-starter/billing/plan-catalog'
-import {
-  subscriptionLinkForStripeEvent,
-  verifyStripeSignature
-} from '@b2b-saas-starter/billing/stripe'
+} from './plan-catalog.ts'
+import { subscriptionLinkForStripeEvent, verifyStripeSignature } from './stripe.ts'
 
 describe('plan catalog', () => {
   it('resolves known plans and falls back to Starter', () => {

@@ -3,6 +3,18 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./billing/billing": "./src/billing/billing.ts",
+    "./billing/billing-config": "./src/billing/billing-config.ts",
+    "./billing/billing-state": "./src/billing/billing-state.ts",
+    "./billing/errors": "./src/billing/errors.ts",
+    "./billing/plan-catalog": "./src/billing/plan-catalog.ts",
+    "./billing/resource-entitlements": "./src/billing/resource-entitlements.ts",
+    "./billing/seat-sync": "./src/billing/seat-sync.ts",
+    "./billing/stripe": "./src/billing/stripe.ts",
+    "./email-delivery/delivery-transitions": "./src/email-delivery/delivery-transitions.ts",
+    "./email-delivery/email-delivery": "./src/email-delivery/email-delivery.ts",
+    "./email-delivery/email-delivery.contract": "./src/email-delivery/email-delivery.contract.ts",
+    "./email-delivery/email-delivery.live": "./src/email-delivery/email-delivery.live.ts",
     "./developer-platform/*": "./src/developer-platform/*.ts",
     "./governance/*": "./src/governance/*.ts",
     "./internal/keyset-cursor": "./src/internal/keyset-cursor.ts",
@@ -20,7 +32,6 @@
     "./testing/seed-workspace": "./src/testing/seed-workspace.ts",
     "./workspace-context": "./src/workspace-context.ts",
     "./workspace-projections": "./src/workspace-projections.ts",
-    "./billing-adapters": "./src/billing-adapters.ts",
     "./assistant/*": "./src/assistant/*.ts",
     "./internal/ids": "./src/internal/ids.ts"
   },
@@ -32,15 +43,15 @@
   "dependencies": {
     "@b2b-saas-starter/ai": "workspace:*",
     "@b2b-saas-starter/authz": "workspace:*",
-    "@b2b-saas-starter/billing": "workspace:*",
     "@b2b-saas-starter/db": "workspace:*",
-    "@b2b-saas-starter/email-delivery": "workspace:*",
+    "@b2b-saas-starter/env": "workspace:*",
     "@b2b-saas-starter/failure": "workspace:*",
     "@b2b-saas-starter/i18n": "workspace:*",
     "@b2b-saas-starter/logger": "workspace:*",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
-    "ipaddr.js": "catalog:"
+    "ipaddr.js": "catalog:",
+    "stripe": "catalog:"
   },
   "devDependencies": {
     "@effect/vitest": "catalog:",

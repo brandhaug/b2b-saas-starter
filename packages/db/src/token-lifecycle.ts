@@ -1,8 +1,8 @@
 /**
  * The owner of the `api_tokens` lifecycle predicates (ADR 0077): the named
  * live/rotated/revoked/expired decisions over the rotation columns, kept
- * drizzle-free like `enums.ts` so both `packages/billing` and
- * `packages/capabilities` consume one vocabulary. A token row is a live
+ * drizzle-free like `enums.ts` so billing and the token registry consume one
+ * vocabulary. A token row is a live
  * leaf while it is neither revoked (`revoked_at`), rotated
  * (`replaced_by_token_id` points at its replacement) nor expired
  * (`expires_at` in the past); rotation chains resolve to exactly one leaf.
@@ -13,10 +13,10 @@
  *   min(revoked_at, expires_at) END` (migration
  *   `20260907195706_organic_mercury`).
  * - `activeLeafTokenWhere` / `eligibleTokenWhere` in
- *   `packages/billing/src/resource-admission.ts` admit and count leaves in
+ *   `packages/capabilities/src/billing/resource-admission.ts` admit and count leaves in
  *   SQL.
  * - the rotation-chain recursive CTE in
- *   `packages/billing/src/resource-entitlements.live.ts` resolves selected
+ *   `packages/capabilities/src/billing/resource-entitlements.live.ts` resolves selected
  *   parents to their current leaf at commit time.
  */
 

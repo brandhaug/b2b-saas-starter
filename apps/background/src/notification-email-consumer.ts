@@ -15,8 +15,8 @@ import {
 } from '@b2b-saas-starter/email'
 import { notificationEmailFor } from '@b2b-saas-starter/email/notification-emails'
 import { dispatchTrackedEmail } from '@b2b-saas-starter/email/tracked'
-import { deliveryRetryDelayMs } from '@b2b-saas-starter/email-delivery/delivery-transitions'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { deliveryRetryDelayMs } from '@b2b-saas-starter/capabilities/email-delivery/delivery-transitions'
+import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
 import { Effect, Layer, Random, type Scope } from 'effect'
 
 import { appUrlFrom, openUrlFor, preferencesUrl } from './notification-links.ts'

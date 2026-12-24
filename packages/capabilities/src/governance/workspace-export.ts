@@ -3,7 +3,7 @@ import { workspaceExportStatuses } from '@b2b-saas-starter/db/enums'
 import { Context, DateTime, Effect, Option, Schema } from 'effect'
 
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type AuditAttribution } from '@b2b-saas-starter/billing/ports'
+import { type AuditAttribution } from './audit-event-log.ts'
 import { type WorkspaceSuspended } from '../errors.ts'
 import { hmacSha256Hex } from '../crypto.ts'
 import { type WorkspaceContext } from '../workspace-context.ts'

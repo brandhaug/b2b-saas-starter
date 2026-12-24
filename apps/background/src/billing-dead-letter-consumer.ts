@@ -1,5 +1,5 @@
-import { BillingQueueMessage } from '@b2b-saas-starter/billing/seat-sync'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { BillingQueueMessage } from '@b2b-saas-starter/capabilities/billing/seat-sync'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { Effect, type Scope } from 'effect'

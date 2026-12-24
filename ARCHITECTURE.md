@@ -11,22 +11,22 @@ All three Workers ──> packages/capabilities ────┤
 
 ## Components
 
-| Area                                                | Responsibility                                                                                                                      |
-| --------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| [Web Worker](apps/web/AGENTS.md)                    | Public content, authenticated UI, server functions, and Better Auth endpoints. Calls capabilities in-process.                       |
-| [API Worker](apps/api/AGENTS.md)                    | REST, OpenAPI/Scalar reference, and stateful streamable-HTTP MCP. Both interfaces dispatch through the workspace operation catalog. |
-| [Background Worker](apps/background/AGENTS.md)      | Webhook delivery, workspace exports, billing reconciliation, notification email and fenced conversation cleanup.                    |
-| [Capabilities](packages/capabilities/AGENTS.md)     | Business use cases as Effect services, each with one D1-backed adapter.                                                             |
-| [Billing](packages/billing/AGENTS.md)               | Stripe projections, checkout recovery, subscription lifecycle, and resource entitlements.                                           |
-| [Database](packages/db/AGENTS.md)                   | Drizzle schema and migrations for shared D1 persistence.                                                                            |
-| [Auth](packages/auth/AGENTS.md)                     | Better Auth configuration and structural callback ports.                                                                            |
-| [Authorization](packages/authz/AGENTS.md)           | Permissions, workspace/system roles, token scope mapping, and guards. No database or auth-instance dependency.                      |
-| [Email](packages/email/AGENTS.md)                   | Templates and the outbound sending boundary.                                                                                        |
-| [Email delivery](packages/email-delivery/AGENTS.md) | Send claims and sanitized delivery evidence for auth, invitations, and notifications.                                               |
-| [HTTP contract](packages/api/AGENTS.md)             | The `StarterApi` Effect HTTP contract every REST and MCP surface derives from.                                                      |
-| [Environment](packages/env/AGENTS.md)               | `ServerEnv` as the one env schema, plus the pure required-env and transport-security audits.                                        |
-| [Observability](packages/logger/AGENTS.md)          | Wide events, traces, RED metrics, and per-invocation OTLP export for all three Workers.                                             |
-| [Localization](packages/i18n/AGENTS.md)             | Message catalogs, Paraglide compilation, and locale resolution for the web app and emails.                                          |
+| Area                                                                 | Responsibility                                                                                                                      |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| [Web Worker](apps/web/AGENTS.md)                                     | Public content, authenticated UI, server functions, and Better Auth endpoints. Calls capabilities in-process.                       |
+| [API Worker](apps/api/AGENTS.md)                                     | REST, OpenAPI/Scalar reference, and stateful streamable-HTTP MCP. Both interfaces dispatch through the workspace operation catalog. |
+| [Background Worker](apps/background/AGENTS.md)                       | Webhook delivery, workspace exports, billing reconciliation, notification email and fenced conversation cleanup.                    |
+| [Capabilities](packages/capabilities/AGENTS.md)                      | Business use cases as Effect services, each with one D1-backed adapter.                                                             |
+| [Billing](packages/capabilities/src/billing/AGENTS.md)               | Stripe projections, checkout recovery, subscription lifecycle, and resource entitlements.                                           |
+| [Database](packages/db/AGENTS.md)                                    | Drizzle schema and migrations for shared D1 persistence.                                                                            |
+| [Auth](packages/auth/AGENTS.md)                                      | Better Auth configuration and structural callback ports.                                                                            |
+| [Authorization](packages/authz/AGENTS.md)                            | Permissions, workspace/system roles, token scope mapping, and guards. No database or auth-instance dependency.                      |
+| [Email](packages/email/AGENTS.md)                                    | Templates and the outbound sending boundary.                                                                                        |
+| [Email delivery](packages/capabilities/src/email-delivery/AGENTS.md) | Send claims and sanitized delivery evidence for auth, invitations, and notifications.                                               |
+| [HTTP contract](packages/api/AGENTS.md)                              | The `StarterApi` Effect HTTP contract every REST and MCP surface derives from.                                                      |
+| [Environment](packages/env/AGENTS.md)                                | `ServerEnv` as the one env schema, plus the pure required-env and transport-security audits.                                        |
+| [Observability](packages/logger/AGENTS.md)                           | Wide events, traces, RED metrics, and per-invocation OTLP export for all three Workers.                                             |
+| [Localization](packages/i18n/AGENTS.md)                              | Message catalogs, Paraglide compilation, and locale resolution for the web app and emails.                                          |
 
 Auth and capabilities are siblings; neither imports the other. Apps provide structural bindings to plugin-backed capabilities. Route handlers and components gate access and adapt transport data; business behavior belongs in capabilities.
 

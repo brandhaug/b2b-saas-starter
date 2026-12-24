@@ -21,9 +21,9 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { fixedJitter } from '@b2b-saas-starter/email-delivery/email-delivery.contract'
+import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
+import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
+import { fixedJitter } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.contract'
 import {
   EmailDispatcher,
   type EmailDeliveryResult,

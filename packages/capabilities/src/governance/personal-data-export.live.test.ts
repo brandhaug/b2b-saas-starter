@@ -1,8 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import {
-  EmailDelivery,
-  EmailDeliveryRecord
-} from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDelivery, EmailDeliveryRecord } from '../email-delivery/email-delivery.ts'
 import * as TestClock from 'effect/testing/TestClock'
 import { AccountLifecycle } from './account-lifecycle.ts'
 import { describe, expect, layer } from '@effect/vitest'

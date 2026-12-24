@@ -13,8 +13,12 @@ import { DateTime, Effect } from 'effect'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 
-import { AuditEventLog, BillingWebhookPublisher } from './ports.ts'
-import { newCapabilityId } from './internal/ids.ts'
+import {
+  publishWebhookEventForWorkspaceWith,
+  WebhookPublisher
+} from '../developer-platform/webhook-publisher.ts'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
+import { newCapabilityId } from '../internal/ids.ts'
 import { makeBillingLease, type BillingLease } from './billing-lease.ts'
 import {
   attemptProviderEventStatus,
@@ -65,7 +69,7 @@ export function providerEventRowIn(
 export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function* () {
   const db = yield* Database
   const audit = yield* AuditEventLog
-  const webhookPublisher = yield* BillingWebhookPublisher
+  const webhookPublisher = yield* WebhookPublisher
   const leases = yield* makeBillingLease()
   const notices = yield* makeBillingNotices()
   const unavailable = billingStoreUnavailable
@@ -398,10 +402,9 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
     statements.push(...(yield* notices.prepare(lease.workspaceId, previous, next, now)))
     yield* leases.fencedBatch(lease, statements)
     if (before.planId !== effectivePlanId) {
-      yield* webhookPublisher.publishPlanChanged({
-        workspaceId: lease.workspaceId,
-        planId: effectivePlanId,
-        previousPlanId: before.planId
+      yield* publishWebhookEventForWorkspaceWith(webhookPublisher, lease.workspaceId, {
+        eventType: 'billing.plan_changed',
+        payload: { planId: effectivePlanId, previousPlanId: before.planId }
       })
     }
     return drift

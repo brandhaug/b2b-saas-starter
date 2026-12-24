@@ -1,7 +1,7 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { Billing } from '@b2b-saas-starter/billing/billing'
-import { STARTER_PLAN } from '@b2b-saas-starter/billing/plan-catalog'
+import { Billing } from './billing/billing.ts'
+import { STARTER_PLAN } from './billing/plan-catalog.ts'
 import { ApiTokenRegistry } from './developer-platform/api-token-registry.ts'
 import { WebhookEndpoints } from './developer-platform/webhook-endpoints.ts'
 import { type Workspace } from './governance/workspace-identity.ts'
@@ -12,7 +12,7 @@ import {
   type Notification
 } from './notifications/notification-feed.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { WorkspaceContext, type WorkspaceServices } from './workspace-context.ts'
+import { WorkspaceContext } from './workspace-context.ts'
 
 /**
  * Named read projections over the per-capability services.
@@ -151,7 +151,7 @@ export const workspaceProgress = Effect.fn('WorkspaceProjection.progress')(funct
 ): Effect.fn.Return<
   WorkspaceProgressProjection,
   CapabilityUnavailable,
-  | WorkspaceServices
+  | WorkspaceContext
   | WorkspaceMembership
   | ApiTokenRegistry
   | WebhookEndpoints

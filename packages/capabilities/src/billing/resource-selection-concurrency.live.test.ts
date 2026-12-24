@@ -1,5 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { WorkspaceContext, testResolvedWorkspaceContext } from '../workspace-context.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { Array, Effect, Layer, Redacted } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { Database } from '@b2b-saas-starter/db/service'
@@ -13,9 +13,8 @@ import {
 import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { ApiTokenRegistry } from '../developer-platform/api-token-registry.ts'
 import { LiveApiTokenRegistry } from '../developer-platform/api-token-registry.live.ts'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
-import { LiveResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements.live'
-import { BillingAuditLayer } from '../billing-adapters.ts'
+import { ResourceEntitlements } from './resource-entitlements.ts'
+import { LiveResourceEntitlements } from './resource-entitlements.live.ts'
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'selection and rotation contention',
@@ -53,10 +52,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                       })
                     }
                     return yield* audit.prepareRecord(input)
-                  }).pipe(
-                    Effect.provide(testResolvedWorkspaceContext(ctx)),
-                    Effect.orDie
-                  )
+                  }).pipe(Effect.provideService(WorkspaceContext, ctx), Effect.orDie)
               })
             )
             yield* Effect.gen(function* () {
@@ -74,7 +70,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             expect(new Set((yield* selection.getSelection).apiTokenIds)).toEqual(
               new Set([b.id, c.id])
             )
-          }).pipe(Effect.provide(BillingAuditLayer)),
+          }),
           { userId: UserId.make('usr_owner') }
         )
     )
@@ -111,10 +107,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                       })
                     }
                     return yield* audit.prepareRecord(input)
-                  }).pipe(
-                    Effect.provide(testResolvedWorkspaceContext(ctx)),
-                    Effect.orDie
-                  )
+                  }).pipe(Effect.provideService(WorkspaceContext, ctx), Effect.orDie)
               })
             )
             const saved = yield* Effect.gen(function* () {
@@ -142,7 +135,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             expect(new Set((yield* selection.getSelection).apiTokenIds)).toEqual(
               new Set([replacement.id, c.id])
             )
-          }).pipe(Effect.provide(BillingAuditLayer)),
+          }),
           { userId: UserId.make('usr_owner') }
         )
     )

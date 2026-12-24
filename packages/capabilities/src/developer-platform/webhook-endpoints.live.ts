@@ -5,13 +5,12 @@ import { webhookEndpoints } from '@b2b-saas-starter/db/schema/developer-platform
 import { DateTime, Effect, Layer, Redacted } from 'effect'
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm'
 
+import { Billing } from '../billing/billing.ts'
+import { prepareResourceAdmission } from '../billing/resource-admission.ts'
 import {
-  WorkspaceContext as BillingWorkspaceContext,
+  type AuditEventLog,
   workspaceAuditAttribution
-} from '@b2b-saas-starter/billing/ports'
-import { Billing } from '@b2b-saas-starter/billing/billing'
-import { prepareResourceAdmission } from '@b2b-saas-starter/billing/resource-admission'
-import { type AuditEventLog } from '../governance/audit-event-log.ts'
+} from '../governance/audit-event-log.ts'
 import { planPendingDispatch, planSecretRotation } from './webhook-delivery-plan.ts'
 import {
   ensureValidWebhookUrl,
@@ -97,8 +96,7 @@ export const LiveWebhookEndpoints: Layer.Layer<
         yield* ensureValidWebhookUrl(input.url)
         const ctx = yield* WorkspaceContext
         const admission = yield* prepareResourceAdmission('webhook_endpoint').pipe(
-          Effect.provideService(Billing, billing),
-          Effect.provideService(BillingWorkspaceContext, ctx)
+          Effect.provideService(Billing, billing)
         )
         const signingSecret = randomWebhookSecret()
         const createdAt = yield* DateTime.now

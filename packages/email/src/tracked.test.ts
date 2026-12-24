@@ -5,8 +5,8 @@ import { provisionTestD1 } from '@b2b-saas-starter/db/testing'
 import {
   EmailDelivery,
   type ClaimEmail
-} from '@b2b-saas-starter/email-delivery/email-delivery'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+} from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
+import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
 import { expect, layer, vi } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 

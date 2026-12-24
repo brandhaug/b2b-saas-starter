@@ -1,6 +1,6 @@
 import { Effect } from 'effect'
 import { env } from 'cloudflare:workers'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
 import { authorize, memberPrincipal } from '@b2b-saas-starter/authz/client'
 import { requireEmailVerification } from '@b2b-saas-starter/env/server'

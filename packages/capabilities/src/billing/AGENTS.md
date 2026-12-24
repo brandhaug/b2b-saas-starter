@@ -2,7 +2,7 @@
 
 ## Purpose & Scope
 
-Stripe lifecycle, checkout recovery, seat billing, and resource entitlements (ADR 0060). `ports.ts` owns the request-context, audit, and notification interfaces supplied by `capabilities/src/billing-adapters.ts` and its workspace-context layers. The package has no dependency on capabilities. `ports.ts` also owns audit attribution for capabilities (`AuditAttribution`, `workspaceAuditAttribution`): billing cannot import capabilities, and the capabilities `WorkspaceContext` satisfies this request-context contract structurally, so the lower package holds the one derivation both sides use. Provider setup and operator policy live in [the runbook](../../docs/billing-operator-runbook.md).
+Stripe lifecycle, checkout recovery, seat billing, and resource entitlements (ADR 0060). Other packages import only the modules that `packages/capabilities/package.json` exports; leases, checkout claims and synchronization stay internal. Provider setup and operator policy live in [the runbook](../../../../docs/billing-operator-runbook.md).
 
 ## Entry Points & Contracts
 
@@ -23,4 +23,4 @@ Stripe lifecycle, checkout recovery, seat billing, and resource entitlements (AD
 - Cancellation retains the customer for invoice history. Restricting product access must preserve authorized billing recovery.
 - `workspaceDeletionAllowed` refuses nonterminal subscriptions, pending/created checkout claims, unresolved synchronization or held leases, and unresolved provider events, even when Stripe is unconfigured. Local checkout expiry alone is not provider evidence. D1 deletion-fence triggers serialize this decision with billing claims and leases; keep their predicates aligned with the Live gate.
 
-Resource selection invariants live in [resource-entitlements](src/resource-entitlements.AGENTS.md). Package tests cover provider and pure decision logic; capabilities retains D1 and application-composition tests.
+Resource selection invariants live in [resource-entitlements](resource-entitlements.AGENTS.md). `*.live.test.ts` suites run on D1; the other tests cover provider calls and pure decisions.

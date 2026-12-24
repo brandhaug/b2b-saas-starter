@@ -1,4 +1,4 @@
-import { type ProcessProviderEventInput } from '@b2b-saas-starter/billing/billing'
+import { type ProcessProviderEventInput } from '@b2b-saas-starter/capabilities/billing/billing'
 import { Effect } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 

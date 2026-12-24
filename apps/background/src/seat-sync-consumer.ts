@@ -1,12 +1,12 @@
 import {
   Billing,
   type ReconcileWorkspaceInput
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   BillingQueueMessage,
   type SeatSyncQueueReason,
   type SeatSyncRecoveryEvidence
-} from '@b2b-saas-starter/billing/seat-sync'
+} from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'

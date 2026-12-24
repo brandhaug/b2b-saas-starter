@@ -7,7 +7,7 @@ import {
   type EntitlementResource,
   type ResourceEntitlement
 } from './plan-catalog.ts'
-import { type WorkspaceContext } from './ports.ts'
+import { type WorkspaceContext } from '../workspace-context.ts'
 
 export type ResourceEntitlementInput = {
   readonly resource: EntitlementResource
@@ -46,7 +46,7 @@ export type ResourceEntitlementsInterface = {
 export class ResourceEntitlements extends Context.Service<
   ResourceEntitlements,
   ResourceEntitlementsInterface
->()('@b2b-saas-starter/billing/ResourceEntitlements') {}
+>()('@b2b-saas-starter/capabilities/ResourceEntitlements') {}
 import {
   type ApiTokenId,
   type WebhookEndpointId,

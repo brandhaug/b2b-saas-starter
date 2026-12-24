@@ -5,7 +5,7 @@ import { type JsonObject } from '@b2b-saas-starter/db/schema/json'
 import { Context, DateTime, Schema, type Effect } from 'effect'
 
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type WorkspaceContext } from './ports.ts'
+import { type WorkspaceContext } from '../workspace-context.ts'
 import { type Plan, type BillingInterval } from './plan-catalog.ts'
 
 /** Maps billing storage failures to a stable public reason. */
@@ -298,5 +298,5 @@ export type BillingInterface = {
 }
 
 export class Billing extends Context.Service<Billing, BillingInterface>()(
-  '@b2b-saas-starter/billing/Billing'
+  '@b2b-saas-starter/capabilities/Billing'
 ) {}

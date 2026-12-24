@@ -17,7 +17,7 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
 import {
   WorkspaceSuspended,
   WorkspaceSuspensionService
