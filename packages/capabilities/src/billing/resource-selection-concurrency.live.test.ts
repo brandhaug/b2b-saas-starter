@@ -1,5 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { WorkspaceContext, testResolvedWorkspaceContext } from '../workspace-context.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { Array, Effect, Layer, Redacted } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { Database } from '@b2b-saas-starter/db/service'
@@ -52,10 +52,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                       })
                     }
                     return yield* audit.prepareRecord(input)
-                  }).pipe(
-                    Effect.provide(testResolvedWorkspaceContext(ctx)),
-                    Effect.orDie
-                  )
+                  }).pipe(Effect.provideService(WorkspaceContext, ctx), Effect.orDie)
               })
             )
             yield* Effect.gen(function* () {
@@ -110,10 +107,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                       })
                     }
                     return yield* audit.prepareRecord(input)
-                  }).pipe(
-                    Effect.provide(testResolvedWorkspaceContext(ctx)),
-                    Effect.orDie
-                  )
+                  }).pipe(Effect.provideService(WorkspaceContext, ctx), Effect.orDie)
               })
             )
             const saved = yield* Effect.gen(function* () {

@@ -22,7 +22,7 @@ describe('root runtime boundary policy', () => {
     for (const filename of [
       'packages/capabilities/src/governance/new-service.ts',
       'packages/db/src/new-repository.ts',
-      'packages/billing/src/service.ts',
+      'packages/capabilities/src/billing/new-service.ts',
       'apps/web/src/lib/new-feature-runtime.ts',
       'apps/api/src/new-service.ts'
     ]) {

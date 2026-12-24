@@ -46,7 +46,7 @@ export type ResourceEntitlementsInterface = {
 export class ResourceEntitlements extends Context.Service<
   ResourceEntitlements,
   ResourceEntitlementsInterface
->()('./ResourceEntitlements.ts') {}
+>()('@b2b-saas-starter/capabilities/ResourceEntitlements') {}
 import {
   type ApiTokenId,
   type WebhookEndpointId,

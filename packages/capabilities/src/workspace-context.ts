@@ -144,18 +144,15 @@ export function testWorkspaceContext(
   caller: Actor | ActorlessWorkspaceCaller = WorkspaceCaller.system
 ): Layer.Layer<WorkspaceContext> {
   if ('actorType' in caller) {
-    return testResolvedWorkspaceContext({
+    return Layer.succeed(WorkspaceContext)({
       workspace,
       actor: null,
       actorType: caller.actorType
     })
   }
-  return testResolvedWorkspaceContext({ workspace, actor: caller, actorType: 'user' })
-}
-
-/** Test injection of a whole resolved context, e.g. one read back and re-scoped. */
-export function testResolvedWorkspaceContext(
-  context: WorkspaceContextInterface
-): Layer.Layer<WorkspaceContext> {
-  return Layer.succeed(WorkspaceContext)(context)
+  return Layer.succeed(WorkspaceContext)({
+    workspace,
+    actor: caller,
+    actorType: 'user'
+  })
 }

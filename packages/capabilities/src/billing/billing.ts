@@ -298,5 +298,5 @@ export type BillingInterface = {
 }
 
 export class Billing extends Context.Service<Billing, BillingInterface>()(
-  './Billing.ts'
+  '@b2b-saas-starter/capabilities/Billing'
 ) {}

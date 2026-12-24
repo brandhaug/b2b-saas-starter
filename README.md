@@ -20,7 +20,7 @@ Open <http://localhost:3071>. The first start migrates and seeds a local D1, so 
 
 ## Architecture
 
-Three Workers share the business-use-case layer in [packages/capabilities](packages/capabilities), with billing and email-delivery infrastructure in their dedicated packages:
+Three Workers share the business-use-case layer in [packages/capabilities](packages/capabilities):
 
 - `apps/web`: public content, authenticated UI, server functions, and Better Auth.
 - `apps/api`: REST and MCP interfaces over the same workspace operations.

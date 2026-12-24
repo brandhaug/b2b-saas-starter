@@ -17,8 +17,8 @@ import { StrongAuthentication } from '@b2b-saas-starter/capabilities/governance/
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import {
-  testResolvedWorkspaceContext,
-  type WorkspaceContextInterface
+  type WorkspaceContextInterface,
+  WorkspaceContext
 } from '@b2b-saas-starter/capabilities/workspace-context'
 import { planById } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 
@@ -144,7 +144,7 @@ vi.mock('../capabilities', () => ({
           suspensionOperations.push(operation)
         })
     })
-    const contextLayer = testResolvedWorkspaceContext(context)
+    const contextLayer = Layer.succeed(WorkspaceContext)(context)
     // oxlint-disable-next-line starter/no-run-promise-in-tests -- this mock is the Promise boundary replacing runWorkspaceCapabilities
     return Effect.runPromise(
       Effect.scoped(
