@@ -16,9 +16,9 @@ type CoreQueueKey =
 
 export type MonitoringQueueKey =
   | CoreQueueKey
-  // #region feature:exports
+  // #region feature:workspace-exports
   | 'workspaceExportQueue'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 export type MonitoringConfig =
   | { readonly enabled: false }
@@ -77,9 +77,9 @@ export function monitoringQueueTargets(stage: string, queues: MonitoringQueues) 
     'webhookDeadLetterQueue',
     'billingQueue',
     'billingDeadLetterQueue',
-    // #region feature:exports
+    // #region feature:workspace-exports
     'workspaceExportQueue',
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     'notificationEmailQueue',
     'emailEventsQueue'
   ]

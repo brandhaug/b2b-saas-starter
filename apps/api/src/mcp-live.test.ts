@@ -10,9 +10,9 @@ import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { RateLimiter } from '@b2b-saas-starter/api'
 import { expect, layer } from '@effect/vitest'
 import {
-  // #region feature:exports
+  // #region feature:workspace-exports
   DateTime,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   Effect,
   Layer,
   Schema
@@ -35,11 +35,11 @@ const envelope = Schema.Struct({
 const decodeRecord = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
 )
-// #region feature:exports
+// #region feature:workspace-exports
 const decodeDownload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ url: Schema.String, expiresAt: Schema.String }))
 )
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 function call(
   client: ReturnType<typeof mcpClient>,
   name: string,
@@ -319,7 +319,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
         ).toBe(true)
       })
   )
-  // #region feature:exports
+  // #region feature:workspace-exports
   it.effect(
     'exports preserve pending, failed, foreign, and expired refusals and cap URL lifetime',
     () =>
@@ -388,5 +388,5 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
         ).toBe('workspace export not downloadable')
       })
   )
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })

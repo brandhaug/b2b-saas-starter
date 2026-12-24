@@ -18,7 +18,8 @@ import {
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { buildWebHandler } from './http.ts'
-import { exportStorage, jsonBody } from './test-utils.ts'
+import { exportStorage } from './export-test-utils.ts'
+import { jsonBody } from './test-utils.ts'
 
 const DownloadLink = Schema.Struct({ url: Schema.String })
 const allow = { limit: () => Promise.resolve({ success: true }) }

@@ -71,11 +71,11 @@ const starterEnv: StarterEnv = {
   ASSISTANT_RESOURCE_URL: cloudflareEnv.ASSISTANT_RESOURCE_URL,
   WEBHOOK_QUEUE: cloudflareEnv.WEBHOOK_QUEUE,
   BILLING_QUEUE: cloudflareEnv.BILLING_QUEUE,
-  // #region feature:exports
+  // #region feature:workspace-exports
   // Absent under the shim and in a deploy that did not provision them.
   WORKSPACE_EXPORT_QUEUE: cloudflareEnv.WORKSPACE_EXPORT_QUEUE,
   WORKSPACE_EXPORT_BUCKET: cloudflareEnv.WORKSPACE_EXPORT_BUCKET,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   NOTIFICATION_EMAIL_QUEUE: cloudflareEnv.NOTIFICATION_EMAIL_QUEUE,
   billing: billingOptionsFromEnv(cloudflareEnv)
 }

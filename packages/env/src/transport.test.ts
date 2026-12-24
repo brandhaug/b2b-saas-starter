@@ -75,9 +75,9 @@ describe('transport security gates', () => {
   const insecureEndpoints = [
     ['BETTER_AUTH_URL', 'http://auth.example.test'],
     ['BETTER_AUTH_TRUSTED_ORIGINS', 'http://*.trusted.example.test'],
-    // #region feature:exports
+    // #region feature:workspace-exports
     ['API_PUBLIC_URL', 'http://api.example.test'],
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     ['MCP_RESOURCE_URL', 'http://api.example.test/mcp'],
     ['MCP_OAUTH_ISSUER', 'http://auth.example.test/api/auth'],
     ['OTEL_EXPORTER_OTLP_ENDPOINT', 'http://telemetry.example.test/v1'],

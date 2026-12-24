@@ -9,15 +9,15 @@ import {
   ApiTokenApi,
   WebhookApi,
   WorkspaceApi,
-  // #region feature:exports
+  // #region feature:workspace-exports
   WorkspaceExportApi,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   type QueuedDeliveryResponse,
   type DeletedResponse
 } from '@b2b-saas-starter/api'
-// #region feature:exports
+// #region feature:workspace-exports
 import { WorkspaceExportNotDownloadable } from '@b2b-saas-starter/api/errors'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type Principal, type PermissionRequest } from '@b2b-saas-starter/authz/client'
 import { type AuthorizationDenied } from '@b2b-saas-starter/authz/errors'
 import {
@@ -38,12 +38,12 @@ import {
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
 import { type InvalidWebhookUrl } from '@b2b-saas-starter/capabilities/developer-platform/webhook-url'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   WorkspaceExports,
   type WorkspaceExportRecipient
 } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import {
@@ -56,9 +56,9 @@ import { type WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-
 import {
   Context,
   Effect,
-  // #region feature:exports
+  // #region feature:workspace-exports
   Option,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   type Schema,
   type Scope
 } from 'effect'
@@ -306,9 +306,9 @@ export type CapabilityMutationError =
   | WebhookEndpointNotFound
   | WebhookDeliveryNotFound
   | WebhookDispatchRejected
-  // #region feature:exports
+  // #region feature:workspace-exports
   | WorkspaceExportNotDownloadable
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /** Stable services, separate from the request's workspace, actor and scope. */
 export const capabilityMutationServices = [
@@ -316,9 +316,9 @@ export const capabilityMutationServices = [
   ApiTokenRegistry,
   WebhookEndpoints,
   WebhookDeliveries,
-  // #region feature:exports
+  // #region feature:workspace-exports
   WorkspaceExports,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   StrongAuthentication
 ] as const
 export type CapabilityMutationServices = Context.Service.Identifier<
@@ -348,9 +348,9 @@ type WorkspaceMutationOperation = {
     | WorkspaceContext
     | OperationOrigin
     | OperationPrincipal
-    // #region feature:exports
+    // #region feature:workspace-exports
     | OperationExportRecipient
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     | Scope.Scope
   >
 }
@@ -372,12 +372,12 @@ export class OperationPrincipal extends Context.Service<
   Principal
 >()('@b2b-saas-starter/api/OperationPrincipal') {}
 
-// #region feature:exports
+// #region feature:workspace-exports
 export class OperationExportRecipient extends Context.Service<
   OperationExportRecipient,
   WorkspaceExportRecipient
 >()('@b2b-saas-starter/api/OperationExportRecipient') {}
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /** Response literals checked against the contract without assertions. */
 const TOKEN_REVOKED = { status: 'revoked' } satisfies { readonly status: 'revoked' }
@@ -551,7 +551,7 @@ export const MUTATION_OPERATIONS = {
         } satisfies QueuedDeliveryResponse
       })
   },
-  // #region feature:exports
+  // #region feature:workspace-exports
   'workspace-exports.request': {
     endpoint: WorkspaceExportApi.endpoints.request,
     permission: { workspaceExport: ['request'] },
@@ -592,7 +592,7 @@ export const MUTATION_OPERATIONS = {
         }
       })
   }
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } satisfies Record<string, WorkspaceMutationOperation>
 
 /**

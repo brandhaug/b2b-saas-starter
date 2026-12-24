@@ -48,10 +48,10 @@ const PERMISSIONS = [
   { label: 'assistant:read', request: { assistant: ['read'] } },
   { label: 'mcp:read', request: { mcp: ['read'] } },
   { label: 'onboarding:dismiss', request: { onboarding: ['dismiss'] } },
-  // #region feature:exports
+  // #region feature:workspace-exports
   { label: 'workspaceExport:request', request: { workspaceExport: ['request'] } },
   { label: 'workspaceExport:download', request: { workspaceExport: ['download'] } },
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   { label: 'sso:list', request: { sso: ['list'] } },
   { label: 'sso:create', request: { sso: ['create'] } },
   { label: 'sso:update', request: { sso: ['update'] } },
@@ -90,10 +90,10 @@ const READ_ONLY = [
 /** What an admin never holds: each hands over the whole workspace. */
 const OWNER_ONLY = new Set([
   'organization:delete',
-  // #region feature:exports
+  // #region feature:workspace-exports
   'workspaceExport:request',
   'workspaceExport:download'
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 ])
 
 const GRANTS: ReadonlyArray<{

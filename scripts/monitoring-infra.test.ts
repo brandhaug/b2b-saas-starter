@@ -173,7 +173,7 @@ test('an empty inventory permits creation but cannot satisfy explicit adoption',
   )
 })
 
-test('queue monitoring includes the export queue only when that optional feature is deployed', () => {
+test('queue monitoring includes an optional queue only when it is deployed', () => {
   const queues = {
     webhookQueue: '1'.repeat(32),
     webhookDeadLetterQueue: '2'.repeat(32),
@@ -183,13 +183,13 @@ test('queue monitoring includes the export queue only when that optional feature
     emailEventsQueue: '6'.repeat(32)
   }
   assert.equal(monitoringQueueTargets('prod', queues).length, 6)
-  // #region feature:exports
+  // #region feature:workspace-exports
   assert.equal(
     monitoringQueueTargets('prod', { ...queues, workspaceExportQueue: '7'.repeat(32) })
       .length,
     7
   )
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })
 
 test('prepared rules can remain disabled with explicit verified query evidence', () => {

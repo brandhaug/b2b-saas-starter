@@ -4,6 +4,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  rmSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -13,6 +14,9 @@ import { expect, it } from 'vite-plus/test'
 // Ways removal could go wrong, written before the command:
 // - an unclosed, crossed or misspelled region deletes code to the end of a file
 // - a refusal leaves the tree half edited
+// - a marker sharing a line with code, or a mistyped one, loses or keeps code silently
+// - an untracked file in the feature's folder survives and imports deleted modules
+// - a doc keeps linking to a file that is gone
 // - uncommitted work is mixed into, or lost by, the removal
 // - a renamed file leaves a manifest path that silently matches nothing
 // - another feature's files or regions disappear too
@@ -101,7 +105,16 @@ it.each([
   ['an unclosed region', [open('alpha'), 'a', '']],
   ['a close without an open', ['a', close('alpha'), '']],
   ['crossed regions', [open('alpha'), open('beta'), close('alpha'), close('beta'), '']],
-  ['an unknown feature in a region', [open('alhpa'), 'a', close('alhpa'), '']]
+  ['an unknown feature in a region', [open('alhpa'), 'a', close('alhpa'), '']],
+  [
+    'a name that only starts with a feature',
+    [open('alpha2'), 'a', close('alpha2'), '']
+  ],
+  [
+    'a mistyped marker',
+    ['// #region feature: alpha', 'a', '// #endregion feature: alpha', '']
+  ],
+  ['a marker after code', [`a() ${open('alpha')}`, `b() ${close('alpha')}`, '']]
 ])('refuses %s without touching the tree', (_name, lines) => {
   const repo = repository({ 'src/shared.ts': lines.join('\n') })
   const result = repo.remove('alpha')
@@ -110,9 +123,9 @@ it.each([
   expect(repo.status()).toBe('')
 })
 
-it('refuses an unknown feature and names the known ones', () => {
+it.each(['gamma', 'constructor'])('refuses unknown feature %s', (feature) => {
   const repo = repository({})
-  const result = repo.remove('gamma')
+  const result = repo.remove(feature)
   expect(result.status).toBe(1)
   expect(result.stderr).toContain('alpha, beta')
   expect(repo.status()).toBe('')
@@ -125,6 +138,29 @@ it('refuses to run over uncommitted changes', () => {
   expect(result.status).toBe(1)
   expect(existsSync(join(repo.root, 'src/alpha/one.ts'))).toBe(true)
   expect(repo.read('src/beta.ts')).toContain('2')
+})
+
+it('refuses an untracked file in the feature, but not elsewhere', () => {
+  const repo = repository({})
+  writeFileSync(join(repo.root, 'notes.txt'), 'mine')
+  writeFileSync(join(repo.root, 'src/alpha/draft.ts'), 'export const draft = 1\n')
+  const refused = repo.remove('alpha')
+  expect(refused.status).toBe(1)
+  expect(refused.stderr).toContain('src/alpha/draft.ts')
+  expect(existsSync(join(repo.root, 'src/alpha/one.ts'))).toBe(true)
+  rmSync(join(repo.root, 'src/alpha/draft.ts'))
+  expect(repo.remove('alpha').status).toBe(0)
+  expect(repo.read('notes.txt')).toBe('mine')
+})
+
+it('names the docs that link to a deleted file', () => {
+  const repo = repository({
+    'docs/a.md': '[one](../src/alpha/one.ts#start)',
+    'docs/b.md': '[beta](../src/beta.ts)'
+  })
+  const { stdout } = repo.remove('alpha')
+  expect(stdout).toContain('docs/a.md')
+  expect(stdout).not.toContain('docs/b.md')
 })
 
 it('refuses a manifest path that matches no file', () => {

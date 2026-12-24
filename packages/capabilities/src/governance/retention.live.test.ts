@@ -566,7 +566,7 @@ describe('retention on D1', { timeout: 30_000 }, () => {
       )
   )
 
-  it.effect('expired secrets clear without deleting the rows that held them', () =>
+  it.effect('an expired webhook secret clears without deleting its endpoint', () =>
     withDatabase((d1) =>
       Effect.gen(function* () {
         yield* insert(d1, 'webhook_endpoints', {
@@ -579,7 +579,29 @@ describe('retention on D1', { timeout: 30_000 }, () => {
           previous_secret_expires_at: isoNow,
           events: '[]'
         })
-        // #region feature:exports
+        const result = yield* run('execute')
+        expect(result.deleted.webhook_secrets).toBe(1)
+        const endpoints = yield* Effect.promise(() =>
+          d1
+            .prepare(
+              'SELECT signing_secret, previous_signing_secret FROM webhook_endpoints'
+            )
+            .all()
+        )
+        expect(endpoints.results).toEqual([
+          {
+            signing_secret: 'current-secret',
+            previous_signing_secret: null
+          }
+        ])
+      })
+    )
+  )
+
+  // #region feature:workspace-exports
+  it.effect('expired export secrets clear without deleting unresolved exports', () =>
+    withDatabase((d1) =>
+      Effect.gen(function* () {
         const job = {
           workspace_id: 'retention-one',
           download_secret: 'download-secret',
@@ -609,35 +631,16 @@ describe('retention on D1', { timeout: 30_000 }, () => {
           completed_at: '2026-08-31T12:00:00.000Z',
           expires_at: isoNow
         })
-        expect((yield* run('preview')).recovery.exports).toBe(1)
-        // #endregion feature:exports
+        const preview = yield* run('preview')
+        expect(preview.recovery.exports).toBe(1)
         const result = yield* run('execute')
-        // #region feature:exports
         expect(result.deleted.exports).toBe(1)
         expect(result.deleted.export_secrets).toBe(2)
-        // #endregion feature:exports
-        expect(result.deleted.webhook_secrets).toBe(1)
-        // #region feature:exports
         expect(yield* ids(d1, 'workspace_exports')).toEqual([
           'pending',
           'ready-expired',
           'recent-failed'
         ])
-        // #endregion feature:exports
-        const endpoints = yield* Effect.promise(() =>
-          d1
-            .prepare(
-              'SELECT signing_secret, previous_signing_secret FROM webhook_endpoints'
-            )
-            .all()
-        )
-        expect(endpoints.results).toEqual([
-          {
-            signing_secret: 'current-secret',
-            previous_signing_secret: null
-          }
-        ])
-        // #region feature:exports
         const jobs = yield* Effect.promise(() =>
           d1
             .prepare('SELECT id, download_secret FROM workspace_exports ORDER BY id')
@@ -648,10 +651,10 @@ describe('retention on D1', { timeout: 30_000 }, () => {
           { id: 'ready-expired', download_secret: '' },
           { id: 'recent-failed', download_secret: '' }
         ])
-        // #endregion feature:exports
       })
     )
   )
+  // #endregion feature:workspace-exports
 
   it.effect('token replacement and OAuth replay evidence survive generic expiry', () =>
     withDatabase((d1) =>

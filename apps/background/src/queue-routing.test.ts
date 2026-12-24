@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import { productionStage, stageResourceNames } from '@b2b-saas-starter/infra'
-// #region feature:exports
+// #region feature:workspace-exports
 import { buildWorkspaceExport } from './export-consumer.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { sendNotificationEmail } from './notification-email-consumer.ts'
 import { consumeEmailEvent } from './email-events-consumer.ts'
 import { deliverSeatSync } from './seat-sync-consumer.ts'
@@ -14,7 +14,7 @@ import { queueConsumerFor } from './queue-routing.ts'
 /**
  * The deploy binds this worker to the names `stageResourceNames` builds, and
  * every stage but production prefixes them. The routing table is what keeps a
- * preview stage's export or billing message from reaching the webhook
+ * preview stage's message from reaching the webhook
  * consumer, so it is checked against both name shapes.
  */
 function expected(
@@ -25,9 +25,9 @@ function expected(
     [names.webhookDeadLetterQueue, recordDeadLetter],
     [names.billingQueue, deliverSeatSync],
     [names.billingDeadLetterQueue, recoverBillingDeadLetter],
-    // #region feature:exports
+    // #region feature:workspace-exports
     [names.workspaceExportQueue, buildWorkspaceExport],
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     [names.notificationEmailQueue, sendNotificationEmail],
     [names.emailEventsQueue, consumeEmailEvent]
   ]
@@ -43,6 +43,9 @@ describe('queueConsumerFor', () => {
   it('routes the prefixed queues of a preview stage to the same consumers', () => {
     const names = stageResourceNames('pr-1')
     // The prefix is what the old equality branch missed.
+    // #region feature:workspace-exports
+    expect(names.workspaceExportQueue).toBe('b2b-saas-starter-pr-1-workspace-exports')
+    // #endregion feature:workspace-exports
     expect(names.billingDeadLetterQueue).toBe('b2b-saas-starter-pr-1-billing-dlq')
     for (const [queue, consumer] of expected(names)) {
       expect(queueConsumerFor(queue)).toBe(consumer)

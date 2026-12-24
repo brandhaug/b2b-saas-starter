@@ -1,25 +1,7 @@
 import { ApiTokenId, UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-// #region feature:exports
-import { gunzipSync } from 'node:zlib'
-// #endregion feature:exports
 import { expect, layer } from '@effect/vitest'
-import {
-  Deferred,
-  Effect,
-  Fiber,
-  Layer,
-  // #region feature:exports
-  Option,
-  // #endregion feature:exports
-  Result,
-  Schema
-} from 'effect'
+import { Deferred, Effect, Fiber, Layer, Result, Schema } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
-import { Database } from '@b2b-saas-starter/db/service'
-import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
-// #region feature:exports
-import { eq } from 'drizzle-orm'
-// #endregion feature:exports
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
 import {
   WebhookPublisher,
@@ -28,14 +10,6 @@ import {
   type WebhookQueueBinding,
   type WebhookQueueMessage
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-// #region feature:exports
-import {
-  WorkspaceExports,
-  type WorkspaceExportBucketBinding,
-  type WorkspaceExportQueueBinding,
-  type WorkspaceExportQueueMessage
-} from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import {
@@ -44,9 +18,7 @@ import {
   TestD1,
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
-// #region feature:exports
-import { buildWorkspaceExport } from './export-consumer.ts'
-// #endregion feature:exports
+import { envelope, queued, twoWorkspaces } from './test/isolation.ts'
 import { deliverWebhook, recordDeadLetter } from './webhook-consumer.ts'
 import { WebhookDeliveries } from '@b2b-saas-starter/capabilities/developer-platform/webhook-deliveries'
 
@@ -61,16 +33,7 @@ function queuePorts(batch?: {
   readonly confirmation: Effect.Effect<void, Error>
 }) {
   const webhooks: Array<WebhookQueueMessage> = []
-  // #region feature:exports
-  const exports: Array<WorkspaceExportQueueMessage> = []
-  const objects = new Map<string, Uint8Array>()
-  // #endregion feature:exports
-  const failures = {
-    // #region feature:exports
-    put: false,
-    // #endregion feature:exports
-    batch: false
-  }
+  const failures = { batch: false }
   const webhookQueue: WebhookQueueBinding = {
     send: (message) => {
       webhooks.push(message)
@@ -89,55 +52,11 @@ function queuePorts(batch?: {
       return Promise.resolve()
     }
   }
-  // #region feature:exports
-  const exportQueue: WorkspaceExportQueueBinding = {
-    send: (message) => {
-      exports.push(message)
-      return Promise.resolve()
-    }
-  }
-  const bucket: WorkspaceExportBucketBinding = {
-    put: (key, value) => {
-      if (failures.put) {
-        return Promise.reject(new Error('test R2 outage'))
-      }
-      objects.set(key, new Uint8Array(value))
-      return Promise.resolve()
-    },
-    get: (key) => {
-      const bytes = objects.get(key)
-      if (!bytes) {
-        return Promise.resolve(null)
-      }
-      const copy = new ArrayBuffer(bytes.length)
-      new Uint8Array(copy).set(bytes)
-      return Promise.resolve({
-        size: bytes.length,
-        arrayBuffer: () => Promise.resolve(copy)
-      })
-    }
-  }
-  // #endregion feature:exports
   return {
     webhooks,
-    // #region feature:exports
-    exports,
-    objects,
-    // #endregion feature:exports
     failures,
-    bindings: {
-      webhookQueue,
-      // #region feature:exports
-      workspaceExports: { queue: exportQueue, bucket }
-      // #endregion feature:exports
-    },
-    env: {
-      WEBHOOK_QUEUE: webhookQueue,
-      // #region feature:exports
-      WORKSPACE_EXPORT_QUEUE: exportQueue,
-      WORKSPACE_EXPORT_BUCKET: bucket
-      // #endregion feature:exports
-    }
+    bindings: { webhookQueue },
+    env: { WEBHOOK_QUEUE: webhookQueue }
   }
 }
 
@@ -162,49 +81,6 @@ function receiver() {
     })
   )
   return { requests, response, http }
-}
-
-function twoWorkspaces(name: string) {
-  return Effect.gen(function* () {
-    const db = yield* Database
-    const a = {
-      id: WorkspaceId.make(`wrk_${name}_a`),
-      slug: `${name}-a`,
-      userId: UserId.make('usr_owner')
-    }
-    const b = {
-      id: WorkspaceId.make(`wrk_${name}_b`),
-      slug: `${name}-b`,
-      userId: UserId.make('usr_outsider')
-    }
-    for (const workspace of [a, b]) {
-      yield* db.insert(workspaces).values({
-        id: workspace.id,
-        slug: workspace.slug,
-        name: workspace.slug,
-        planId: 'team'
-      })
-      yield* db.insert(workspaceMembers).values({
-        id: `mem_${workspace.id}`,
-        workspaceId: workspace.id,
-        userId: workspace.userId,
-        role: 'owner'
-      })
-    }
-    return { a, b }
-  })
-}
-
-function envelope(body: unknown, attempts = 1) {
-  return { id: 'queue-isolation', body, attempts }
-}
-
-function queued<T>(messages: ReadonlyArray<T>, index = 0): T {
-  const message = messages[index]
-  if (message === undefined) {
-    throw new Error('expected a producer to enqueue work')
-  }
-  return message
 }
 
 function publishWebhook(
@@ -737,193 +613,5 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(sink.requests[0]?.url).toBe('https://example.com/suppress-b')
         })
     )
-
-    // #region feature:exports
-    it.effect(
-      'exports retain their Workspace through R2 retry and duplicate execution',
-      () =>
-        Effect.gen(function* () {
-          const { a, b } = yield* twoWorkspaces('archive')
-          const ports = queuePorts()
-          const DB = yield* TestD1
-          const env = { DB, ...ports.env }
-          for (const workspace of [a, b]) {
-            yield* inWorkspace(
-              workspace.slug,
-              Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-              { userId: UserId.make(workspace.userId) },
-              ports.bindings
-            )
-          }
-          const messageA = queued(ports.exports, 0)
-          const messageB = queued(ports.exports, 1)
-          expect(
-            yield* buildWorkspaceExport(
-              envelope({ ...messageA, workspaceId: b.id, workspaceSlug: b.slug }),
-              env
-            )
-          ).toBe('ack')
-          expect(ports.objects.size).toBe(0)
-          ports.failures.put = true
-          expect(yield* buildWorkspaceExport(envelope(messageA), env)).toBe('retry')
-          ports.failures.put = false
-          expect(yield* buildWorkspaceExport(envelope(messageA, 2), env)).toBe('ack')
-          expect(yield* buildWorkspaceExport(envelope(messageB), env)).toBe('ack')
-          const archiveA = queued([...ports.objects.values()], 0)
-          const archiveB = queued([...ports.objects.values()], 1)
-          const textA = new TextDecoder().decode(gunzipSync(archiveA))
-          const textB = new TextDecoder().decode(gunzipSync(archiveB))
-          expect(decodeJson(textA)).toMatchObject({
-            workspace: { id: a.id },
-            members: [{ email: 'owner@live.test' }]
-          })
-          expect(decodeJson(textB)).toMatchObject({
-            workspace: { id: b.id },
-            members: [{ email: 'outsider@live.test' }]
-          })
-          expect(textA).not.toContain('outsider@live.test')
-          expect(textA).not.toContain(b.id)
-          expect(textB).not.toContain('owner@live.test')
-          expect(textB).not.toContain(a.id)
-          const db = yield* Database
-          yield* db
-            .update(workspaces)
-            .set({ name: 'Changed after export' })
-            .where(eq(workspaces.id, WorkspaceId.make(a.id)))
-          expect(yield* buildWorkspaceExport(envelope(messageA, 3), env)).toBe('ack')
-          expect([...ports.objects.values()]).toEqual([archiveA, archiveB])
-        })
-    )
-
-    it.effect(
-      'requester removal preserves scheduled export authority but prevents new member access',
-      () =>
-        Effect.gen(function* () {
-          const { a, b } = yield* twoWorkspaces('requester-removed')
-          const db = yield* Database
-          yield* db.insert(workspaceMembers).values({
-            id: 'mem_export_remaining_owner',
-            workspaceId: a.id,
-            userId: UserId.make('usr_bystander'),
-            role: 'owner'
-          })
-          const ports = queuePorts()
-          const DB = yield* TestD1
-          const env = { DB, ...ports.env }
-          const job = yield* inWorkspace(
-            a.slug,
-            Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-            { userId: UserId.make(a.userId) },
-            ports.bindings
-          )
-          yield* db
-            .delete(workspaceMembers)
-            .where(eq(workspaceMembers.id, `mem_${a.id}`))
-          expect(
-            yield* buildWorkspaceExport(envelope(queued(ports.exports)), env)
-          ).toBe('ack')
-          const archive = queued([...ports.objects.values()])
-          const text = new TextDecoder().decode(gunzipSync(archive))
-          expect(decodeJson(text)).toMatchObject({
-            exportId: job.id,
-            workspace: { id: a.id },
-            members: [{ id: UserId.make('usr_bystander'), role: 'owner' }]
-          })
-          expect(text).not.toContain('outsider@live.test')
-          const denied = yield* inWorkspace(
-            a.slug,
-            Effect.flatMap(WorkspaceExports, (exports) =>
-              exports.issueDownloadLink({
-                recipient: { type: 'api_token' },
-                exportId: job.id
-              })
-            ),
-            { userId: UserId.make(a.userId) },
-            ports.bindings
-          ).pipe(Effect.flip)
-          expect(denied._tag).toBe('WorkspaceNotFound')
-          const other = yield* inWorkspace(
-            b.slug,
-            Effect.flatMap(WorkspaceExports, (exports) => exports.list),
-            { userId: UserId.make(b.userId) },
-            ports.bindings
-          )
-          expect(other).toEqual([])
-        })
-    )
-
-    it.effect(
-      'suspended and reassigned-slug exports never become downloadable after recovery',
-      () =>
-        Effect.gen(function* () {
-          const { a, b } = yield* twoWorkspaces('export-suppression')
-          const ports = queuePorts()
-          const DB = yield* TestD1
-          const env = { DB, ...ports.env }
-          for (const workspace of [a, b]) {
-            yield* inWorkspace(
-              workspace.slug,
-              Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-              { userId: UserId.make(workspace.userId) },
-              ports.bindings
-            )
-          }
-          const messageA = queued(ports.exports, 0)
-          const messageB = queued(ports.exports, 1)
-          for (const action of suspensionActions) {
-            yield* inWorkspace(
-              a.slug,
-              Effect.flatMap(WorkspaceSuspensionService, (suspension) =>
-                suspension.transition({
-                  workspaceId: WorkspaceId.make(a.id),
-                  action,
-                  actor: { userId: UserId.make('usr_sysadmin') },
-                  internalReason: 'Isolation test',
-                  customerExplanation: 'Test workspace paused'
-                })
-              ),
-              undefined,
-              ports.bindings
-            )
-            expect(yield* buildWorkspaceExport(envelope(messageA), env)).toBe('ack')
-          }
-          const db = yield* Database
-          yield* db
-            .update(workspaces)
-            .set({ slug: `${b.slug}-renamed` })
-            .where(eq(workspaces.id, WorkspaceId.make(b.id)))
-          yield* db
-            .update(workspaces)
-            .set({ slug: b.slug })
-            .where(eq(workspaces.id, WorkspaceId.make(a.id)))
-          expect(yield* buildWorkspaceExport(envelope(messageB), env)).toBe('ack')
-          expect(ports.objects.size).toBe(0)
-          for (const { slug, message } of [
-            { slug: b.slug, message: messageA },
-            { slug: `${b.slug}-renamed`, message: messageB }
-          ]) {
-            const status = yield* inWorkspace(
-              slug,
-              Effect.flatMap(WorkspaceExports, (exports) => exports.list),
-              undefined,
-              ports.bindings
-            )
-            expect(status).toMatchObject([{ id: message.exportId, status: 'failed' }])
-            const link = yield* inWorkspace(
-              slug,
-              Effect.flatMap(WorkspaceExports, (exports) =>
-                exports.issueDownloadLink({
-                  recipient: { type: 'api_token' },
-                  exportId: message.exportId
-                })
-              ),
-              undefined,
-              ports.bindings
-            )
-            expect(Option.isNone(link)).toBe(true)
-          }
-        })
-    )
-    // #endregion feature:exports
   }
 )

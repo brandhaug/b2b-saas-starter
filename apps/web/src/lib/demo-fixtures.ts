@@ -315,9 +315,9 @@ export type DemoRecords = {
   readonly deliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt>
   readonly auditDetails: ReadonlyArray<DemoAuditDetail>
   readonly ssoConnections: NonNullable<WorkspaceSettingsPayload['ssoConnections']>
-  // #region feature:exports
+  // #region feature:workspace-exports
   readonly exports: NonNullable<WorkspaceSettingsPayload['exports']>['exports']
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 }
 
 export type DemoDataset = ReturnType<typeof demoDataset>
@@ -453,9 +453,9 @@ export function demoDataset(records: DemoRecords) {
       workspaceName: records.workspace.name,
       unreadCount,
       ssoConnections: records.ssoConnections,
-      // #region feature:exports
+      // #region feature:workspace-exports
       exports: { availability: { available: true }, exports: records.exports }
-      // #endregion feature:exports
+      // #endregion feature:workspace-exports
     } satisfies WorkspaceSettingsPayload,
     // Both providers read as inactive, the provider-light default the landing
     // page promises: an unset key leaves the surface honest instead of faking
@@ -514,7 +514,7 @@ export const defaultDemoDataset = demoDataset({
       createdAt: '2026-05-15T09:30:00.000Z'
     }
   ],
-  // #region feature:exports
+  // #region feature:workspace-exports
   exports: [
     {
       id: 'exp_ready',
@@ -526,7 +526,7 @@ export const defaultDemoDataset = demoDataset({
       failureReason: null
     }
   ]
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })
 
 /**

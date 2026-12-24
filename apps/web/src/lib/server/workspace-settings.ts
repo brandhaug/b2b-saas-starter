@@ -2,9 +2,9 @@ import { type SsoConnection } from '@b2b-saas-starter/capabilities/governance/wo
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 
-// #region feature:exports
+// #region feature:workspace-exports
 import { type WorkspaceExportsSegment } from './workspace-exports'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type WorkspacePagePayload } from '@/lib/workspace-frame'
 
 /**
@@ -31,7 +31,7 @@ export type WorkspaceSettingsPayload = WorkspacePagePayload<{
   readonly workspaceName: string
   /** `null` for an actor without `sso:list`: the read never ran. */
   readonly ssoConnections: ReadonlyArray<SsoConnection> | null
-  // #region feature:exports
+  // #region feature:workspace-exports
   /**
    * Workspace data export (ADR 0055): owner-only, so `null` for every other
    * role — the card is absent, not disabled. Present, it carries whether this
@@ -39,7 +39,7 @@ export type WorkspaceSettingsPayload = WorkspacePagePayload<{
    * unconfigured bucket instead of offering a button that fails.
    */
   readonly exports: WorkspaceExportsSegment | null
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 }>
 
 const WorkspaceSettingsInput = Schema.Struct({

@@ -92,13 +92,13 @@ import {
   type PlatformUserAdminBinding
 } from './governance/platform-user-admin.ts'
 import { LivePlatformUserAdmin } from './governance/platform-user-admin.live.ts'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   LiveWorkspaceExports,
   type LiveWorkspaceExportsOptions
 } from './exports/workspace-export.live.ts'
 import { type WorkspaceExports } from './exports/workspace-export.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type PersonalDataExports } from './governance/personal-data-export.ts'
 import { LivePersonalDataExports } from './governance/personal-data-export.live.ts'
 import { type WorkspaceSuspensionService } from './governance/workspace-suspension.ts'
@@ -162,9 +162,9 @@ export type CapabilityServices =
   | WebhookDispatch
   | WebhookEndpoints
   | WebhookPublisher
-  // #region feature:exports
+  // #region feature:workspace-exports
   | WorkspaceExports
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   | PersonalDataExports
   | Retention
   | WorkspaceInvitations
@@ -246,13 +246,13 @@ export type CapabilityBindings = {
    * `CapabilityUnavailable`.
    */
   readonly accountLifecycleBinding?: AccountLifecycleBinding | undefined
-  // #region feature:exports
+  // #region feature:workspace-exports
   /**
    * The export queue and R2 bucket (ADR 0055). Absent, `WorkspaceExports`
    * reports unavailable and the settings page explains why — provider-light.
    */
   readonly workspaceExports?: LiveWorkspaceExportsOptions | undefined
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   /**
    * Adapter onto the `sso` plugin's register/update/delete endpoints (ADR
    * 0055). Absent, connection reads and domain routing still work and the
@@ -360,9 +360,9 @@ export function makeLiveCapabilitiesLayer(
     LivePlatformUserAdmin(options.userAdminBinding, options.securityEvidence),
     LiveWorkspaceOnboarding,
     LiveStrongAuthentication,
-    // #region feature:exports
+    // #region feature:workspace-exports
     LiveWorkspaceExports(options.workspaceExports).pipe(Layer.provide(suspension)),
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     LivePersonalDataExports.pipe(
       Layer.provide(LiveEmailDelivery),
       Layer.provide(preferences),

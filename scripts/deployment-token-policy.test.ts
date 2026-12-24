@@ -41,12 +41,12 @@ test('default deployment policy is restricted to the required account APIs', asy
   ])
   assert.equal(config.owner, 'example')
   assert.equal(config.repository, 'starter')
-  // #region feature:exports
+  // #region feature:workspace-exports
   assert.equal(config.workspaceExportsEnabled, false)
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })
 
-// #region feature:exports
+// #region feature:workspace-exports
 test('exports adds only R2 administration in the same account', async () => {
   const disabled = await readConfig({ WORKSPACE_EXPORTS_ENABLED: 'false' })
   const enabled = await readConfig({ WORKSPACE_EXPORTS_ENABLED: 'true' })
@@ -62,7 +62,7 @@ test('exports adds only R2 administration in the same account', async () => {
     }
   ])
 })
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 test('invalid account scopes and repository destinations fail before provisioning', async () => {
   for (const value of [
@@ -77,7 +77,7 @@ test('invalid account scopes and repository destinations fail before provisionin
   for (const value of ['', 'owner', 'owner/repo/extra', '*/repo', 'owner/..']) {
     await assert.rejects(readConfig({ BOOTSTRAP_GITHUB_REPOSITORY: value }))
   }
-  // #region feature:exports
+  // #region feature:workspace-exports
   await assert.rejects(readConfig({ WORKSPACE_EXPORTS_ENABLED: 'yes' }))
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })

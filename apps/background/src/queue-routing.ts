@@ -1,9 +1,9 @@
 import { type Effect } from 'effect'
 import { type HttpClient } from 'effect/http'
 
-// #region feature:exports
+// #region feature:workspace-exports
 import { buildWorkspaceExport } from './export-consumer.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { sendNotificationEmail } from './notification-email-consumer.ts'
 import { consumeEmailEvent } from './email-events-consumer.ts'
 import { deliverSeatSync } from './seat-sync-consumer.ts'
@@ -31,10 +31,10 @@ const queueConsumers: ReadonlyArray<readonly [string, QueueConsumer]> = [
   ['-billing-dlq', recoverBillingDeadLetter],
   ['-webhooks', deliverWebhook],
   ['-billing', deliverSeatSync],
-  // #region feature:exports
+  // #region feature:workspace-exports
   // Workspace export jobs (ADR 0055): build the archive into R2.
   ['-workspace-exports', buildWorkspaceExport],
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   ['-notification-emails', sendNotificationEmail],
   ['-email-events', consumeEmailEvent]
 ]

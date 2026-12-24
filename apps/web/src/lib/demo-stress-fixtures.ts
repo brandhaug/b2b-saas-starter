@@ -326,7 +326,7 @@ const worstSso = [
   }
 ] satisfies DemoRecords['ssoConnections']
 
-// #region feature:exports
+// #region feature:workspace-exports
 const worstExports = [
   {
     id: 'exp_failed',
@@ -356,7 +356,7 @@ const worstExports = [
     failureReason: null
   }
 ] satisfies DemoRecords['exports']
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 const worstRecords: DemoRecords = {
   workspace: longWorkspace,
@@ -369,9 +369,9 @@ const worstRecords: DemoRecords = {
   deliveryAttempts: worstAttempts,
   auditDetails: worstAudit,
   ssoConnections: worstSso,
-  // #region feature:exports
+  // #region feature:workspace-exports
   exports: worstExports
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 }
 
 const emptyRecords: DemoRecords = {
@@ -385,9 +385,9 @@ const emptyRecords: DemoRecords = {
   deliveryAttempts: [],
   auditDetails: [],
   ssoConnections: [],
-  // #region feature:exports
+  // #region feature:workspace-exports
   exports: []
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 }
 
 const oneRecords: DemoRecords = {
@@ -401,9 +401,9 @@ const oneRecords: DemoRecords = {
   deliveryAttempts: worstAttempts.slice(0, 1),
   auditDetails: worstAudit.slice(0, 1),
   ssoConnections: worstSso,
-  // #region feature:exports
+  // #region feature:workspace-exports
   exports: worstExports.slice(2)
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 }
 
 const firstNames = ['Ingrid', 'Ola', 'Aisha', 'Mateo', 'Yuki', 'Siobhán', 'Thảo', 'Jo']

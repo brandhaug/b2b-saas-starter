@@ -183,14 +183,14 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
         'create_webhook',
         'delete_api_token',
         'delete_webhook',
-        // #region feature:exports
+        // #region feature:workspace-exports
         'get_workspace_export_download_link',
-        // #endregion feature:exports
+        // #endregion feature:workspace-exports
         'replace_api_token',
         'replay_webhook_delivery',
-        // #region feature:exports
+        // #region feature:workspace-exports
         'request_workspace_export',
-        // #endregion feature:exports
+        // #endregion feature:workspace-exports
         'rotate_webhook_secret',
         'send_webhook_test_event',
         'update_webhook'

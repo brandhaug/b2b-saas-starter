@@ -9,12 +9,12 @@ import {
   type DeleteWorkspace,
   type RenameWorkspace
 } from '@/components/workspace-general-settings'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   WorkspaceExportPanel,
   type RequestWorkspaceExport
 } from '@/components/workspace-export-panel'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { viewerCan } from '@/lib/permissions'
 import { type WorkspaceSettingsPayload } from '@/lib/server/workspace-settings'
 import { m } from '@b2b-saas-starter/i18n/messages'
@@ -46,18 +46,18 @@ export function WorkspaceSettingsPage({
   readonly ports?: {
     readonly renameWorkspace?: RenameWorkspace
     readonly deleteWorkspace?: DeleteWorkspace
-    // #region feature:exports
+    // #region feature:workspace-exports
     readonly requestExport?: RequestWorkspaceExport
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   }
 }) {
   const {
     viewer,
     workspaceName,
     ssoConnections,
-    // #region feature:exports
+    // #region feature:workspace-exports
     exports
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   } = data
   // Rename and delete are gated per action, not per page: an admin may rename
   // but never delete, a member sees neither. The server functions enforce the
@@ -125,7 +125,7 @@ export function WorkspaceSettingsPage({
                   )
                 }
               ]),
-          // #region feature:exports
+          // #region feature:workspace-exports
           ...(exports === null
             ? []
             : [
@@ -145,7 +145,7 @@ export function WorkspaceSettingsPage({
                   )
                 }
               ])
-          // #endregion feature:exports
+          // #endregion feature:workspace-exports
         ]}
       />
     </WorkspaceShell>

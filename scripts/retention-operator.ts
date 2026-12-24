@@ -206,9 +206,9 @@ function previewPolicy(environment: Environment, target: Target) {
         notificationDays: configured.notificationDays,
         invitationDays: configured.invitationDays,
         tokenDays: configured.tokenDays,
-        // #region feature:exports
+        // #region feature:workspace-exports
         exportDays: configured.exportDays,
-        // #endregion feature:exports
+        // #endregion feature:workspace-exports
         billingDays: configured.billingDays,
         emailDays: configured.emailDays,
         unresolvedEmailDays: configured.unresolvedEmailDays,
@@ -337,9 +337,9 @@ function environmentForPolicy(policy: RetentionPolicyType) {
     RETENTION_NOTIFICATION_DAYS: String(policy.notificationDays),
     RETENTION_INVITATION_DAYS: String(policy.invitationDays),
     RETENTION_TOKEN_DAYS: String(policy.tokenDays),
-    // #region feature:exports
+    // #region feature:workspace-exports
     RETENTION_EXPORT_DAYS: String(policy.exportDays),
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     RETENTION_BILLING_DAYS: String(policy.billingDays),
     RETENTION_EMAIL_DAYS: String(policy.emailDays),
     RETENTION_UNRESOLVED_EMAIL_DAYS: String(policy.unresolvedEmailDays),

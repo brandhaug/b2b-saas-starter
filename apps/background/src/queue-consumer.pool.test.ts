@@ -5,9 +5,9 @@ import {
   notificationEmailQueueName,
   webhookDeadLetterQueueName,
   webhookQueueName,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExportQueueName
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } from '@b2b-saas-starter/infra'
 import { Effect } from 'effect'
 import { beforeAll, expect, it } from 'vite-plus/test'
@@ -22,9 +22,9 @@ it.each([
   webhookDeadLetterQueueName,
   billingQueueName,
   billingDeadLetterQueueName,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExportQueueName,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   notificationEmailQueueName,
   emailEventsQueueName
 ])('acks malformed bodies on %s without persistent side effects', (queue) =>
@@ -59,9 +59,9 @@ it.each([
       for (const table of [
         'webhook_deliveries',
         'webhook_delivery_attempts',
-        // #region feature:exports
+        // #region feature:workspace-exports
         'workspace_exports',
-        // #endregion feature:exports
+        // #endregion feature:workspace-exports
         'billing_provider_events',
         'email_deliveries',
         'audit_events',

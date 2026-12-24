@@ -1,11 +1,11 @@
 import { starterEnv as capabilityStarterEnv } from '@b2b-saas-starter/capabilities/runtime'
 import { type WebhookQueueBinding } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
 } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type NotificationEmailQueueBinding } from '@b2b-saas-starter/capabilities/notifications/notification-email-queue'
 import { type ServerEnv } from '@b2b-saas-starter/env/server'
 import { type WorkersAIBinding } from '@b2b-saas-starter/ai'
@@ -31,12 +31,12 @@ type ApiBindingTypes = {
   readonly AI: WorkersAIBinding
   readonly WEBHOOK_QUEUE: WebhookQueueBinding
   readonly NOTIFICATION_EMAIL_QUEUE: NotificationEmailQueueBinding
-  // #region feature:exports
+  // #region feature:workspace-exports
   // Workspace export (ADR 0055): the queue to request one and the bucket to
   // serve signed downloads from. Both absent when unconfigured.
   readonly WORKSPACE_EXPORT_QUEUE: WorkspaceExportQueueBinding
   readonly WORKSPACE_EXPORT_BUCKET: WorkspaceExportBucketBinding
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } & Readonly<Record<ApiRateLimitBindingName, CloudflareRateLimit>>
 
 // The worker's Cloudflare bindings + redacted env: the keys come from infra

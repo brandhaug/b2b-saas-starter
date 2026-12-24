@@ -55,13 +55,13 @@ export const AUDIT_EVENT_TYPES = [
   'workspace.suspended',
   'workspace.unsuspended',
   'workspace.onboarding_dismissed',
-  // #region feature:exports
+  // #region feature:workspace-exports
   // governance — workspace data export (ADR 0055)
   'workspace.export_requested',
   'workspace.export_completed',
   'workspace.export_failed',
   'workspace.export_downloaded',
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   'auth.personal_data_exported',
   // governance — membership
   'workspace_member.added',
@@ -172,9 +172,9 @@ const AUDIT_TARGET_TYPES = [
   'workspace',
   'workspace_member',
   'workspace_invitation',
-  // #region feature:exports
+  // #region feature:workspace-exports
   'workspace_export',
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   'workspace_sso_connection'
 ] as const
 

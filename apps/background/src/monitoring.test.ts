@@ -15,9 +15,22 @@ describe('queue exhaustion policy', () => {
   })
 
   it('recognizes isolated stages, exhausted queues and dead letters', () => {
+    // Each limit differs from the webhook policy an unmatched queue falls back to.
     expect(
-      exhaustedQueueDelivery('b2b-saas-starter-recovery-drill-webhooks', 7, true)
+      exhaustedQueueDelivery('b2b-saas-starter-recovery-drill-email-events', 7, true)
+    ).toBe(false)
+    expect(
+      exhaustedQueueDelivery('b2b-saas-starter-recovery-drill-email-events', 13, true)
     ).toBe(true)
+    // #region feature:workspace-exports
+    expect(
+      exhaustedQueueDelivery(
+        'b2b-saas-starter-recovery-drill-workspace-exports',
+        4,
+        true
+      )
+    ).toBe(true)
+    // #endregion feature:workspace-exports
     expect(exhaustedQueueDelivery('b2b-saas-starter-billing-dlq', 1, false)).toBe(true)
     expect(exhaustedQueueDelivery('b2b-saas-starter-webhooks', 7, false)).toBe(false)
   })

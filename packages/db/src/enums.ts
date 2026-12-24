@@ -100,7 +100,7 @@ export const webhookInvestigationTaskStatuses = [
 export type WebhookInvestigationTaskStatus =
   (typeof webhookInvestigationTaskStatuses)[number]
 
-// #region feature:exports
+// #region feature:workspace-exports
 /**
  * The workspace export job lifecycle written by `WorkspaceExports`: `pending`
  * from the request until the background worker picks it up, then `ready` with
@@ -108,7 +108,7 @@ export type WebhookInvestigationTaskStatus =
  */
 export const workspaceExportStatuses = ['pending', 'ready', 'failed'] as const
 export type WorkspaceExportStatus = (typeof workspaceExportStatuses)[number]
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /** Durable workspace suspension state. */
 export const workspaceSuspensionStatuses = ['active', 'suspended'] as const

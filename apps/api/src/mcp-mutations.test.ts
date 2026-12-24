@@ -1,6 +1,3 @@
-// #region feature:exports
-import { gzipSync } from 'node:zlib'
-// #endregion feature:exports
 import { WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import {
   SEED_API_TOKEN,
@@ -12,33 +9,17 @@ import { describe, expect, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import {
   acceptingWebhookQueue,
-  // #region feature:exports
-  completeExport,
-  exportStorage,
-  // #endregion feature:exports
   jsonBody,
   mcpClient,
-  // #region feature:exports
-  readyExport,
-  // #endregion feature:exports
   seededWebHandler
 } from './test-utils.ts'
 
 const allow = { limit: () => Promise.resolve({ success: true }) }
-// #region feature:exports
-const storage = exportStorage()
-// #endregion feature:exports
 const env = {
   RATE_LIMITER_MCP: allow,
   RATE_LIMITER_REST_WRITE: allow,
-  WEBHOOK_QUEUE: acceptingWebhookQueue,
-  // #region feature:exports
-  ...storage.env
-  // #endregion feature:exports
+  WEBHOOK_QUEUE: acceptingWebhookQueue
 }
-// #region feature:exports
-const archive = new Uint8Array(gzipSync('workspace export'))
-// #endregion feature:exports
 
 const envelope = Schema.Struct({
   result: Schema.Struct({
@@ -59,9 +40,6 @@ const queued = Schema.Struct({
   deliveryId: WebhookDeliveryId
 })
 const secret = Schema.Struct({ signingSecret: Schema.String })
-// #region feature:exports
-const link = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
-// #endregion feature:exports
 
 function call(
   client: ReturnType<typeof mcpClient>,
@@ -111,16 +89,14 @@ const writes = [
   { name: 'rotate_webhook_secret', args: { endpointId: 'foreign-endpoint' } },
   { name: 'send_webhook_test_event', args: { endpointId: 'foreign-endpoint' } },
   { name: 'replay_webhook_delivery', args: { deliveryId: 'foreign-delivery' } },
-  // #region feature:exports
+  // #region feature:workspace-exports
   { name: 'request_workspace_export', args: {} },
   { name: 'get_workspace_export_download_link', args: { exportId: 'foreign-export' } }
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 ] satisfies ReadonlyArray<{ name: string; args: Schema.Json }>
 
-// Exports expire against the wall clock the worker handler reads.
 layer(SeedWorkspaceDatabase, {
-  timeout: LIVE_SUITE_TIMEOUT,
-  excludeTestServices: true
+  timeout: LIVE_SUITE_TIMEOUT
 })((it) => {
   describe('MCP workspace mutations over streamable HTTP', () => {
     it.effect('advertises every typed tool with honest annotations', () =>
@@ -234,7 +210,7 @@ layer(SeedWorkspaceDatabase, {
     )
 
     it.effect(
-      'executes all eleven mutations and exposes each permitted secret once',
+      'executes every token and webhook mutation and exposes each permitted secret once',
       () =>
         Effect.gen(function* () {
           const handler = yield* seededWebHandler(env)
@@ -343,25 +319,6 @@ layer(SeedWorkspaceDatabase, {
             (yield* call(client, 'rotate_webhook_secret', { endpointId: webhook.id }))
               .content[0]?.text
           ).toContain('not found')
-          // #region feature:exports
-          const exported = yield* success(
-            client,
-            'request_workspace_export',
-            {},
-            record
-          )
-          yield* completeExport(storage, exported.id, archive)
-          const download = yield* success(
-            client,
-            'get_workspace_export_download_link',
-            { exportId: exported.id },
-            link
-          )
-          expect(new URL(download.url).origin).toBe('https://api.test')
-          expect(
-            (yield* Effect.promise(() => handler(new Request(download.url)))).status
-          ).toBe(200)
-          // #endregion feature:exports
           yield* success(
             client,
             'delete_api_token',
@@ -377,9 +334,6 @@ layer(SeedWorkspaceDatabase, {
           expect(audit.content[0]?.text).not.toContain(token.token)
           expect(audit.content[0]?.text).not.toContain(replacement.token)
           expect(audit.content[0]?.text).not.toContain(rotated.signingSecret)
-          // #region feature:exports
-          expect(audit.content[0]?.text).not.toContain(download.url)
-          // #endregion feature:exports
         })
     )
 
@@ -399,13 +353,6 @@ layer(SeedWorkspaceDatabase, {
             expect(failure.isError).toBe(true)
             expect(failure.content[0]?.text).toContain('not found')
           }
-          // #region feature:exports
-          expect(
-            (yield* call(client, 'get_workspace_export_download_link', {
-              exportId: 'foreign-export'
-            })).content[0]?.text
-          ).toBe('workspace export not downloadable')
-          // #endregion feature:exports
           expect(
             (yield* call(client, 'create_webhook', {
               url: 'http://127.0.0.1/internal',
@@ -434,26 +381,6 @@ layer(SeedWorkspaceDatabase, {
     )
   })
 
-  // #region feature:exports
-  it.effect('export links use each invocation origin on the same worker', () =>
-    Effect.gen(function* () {
-      const handler = yield* seededWebHandler(env)
-      const exportId = yield* readyExport(storage, archive)
-      for (const origin of ['https://first.example', 'https://second.example']) {
-        const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`, origin)
-        yield* Effect.promise(() => client.initialize())
-        const download = yield* success(
-          client,
-          'get_workspace_export_download_link',
-          { exportId },
-          link
-        )
-        expect(new URL(download.url).origin).toBe(origin)
-      }
-    })
-  )
-  // #endregion feature:exports
-
   it.effect('malformed write JSON is rejected without changing the audit trail', () =>
     Effect.gen(function* () {
       const client = mcpClient(yield* seededWebHandler(env), `Bearer ${SEED_API_TOKEN}`)
@@ -467,9 +394,9 @@ layer(SeedWorkspaceDatabase, {
           { endpointId: WebhookEndpointId.make('wh_release'), enabled: 'false' }
         ],
         ['rotate_webhook_secret', {}],
-        // #region feature:exports
+        // #region feature:workspace-exports
         ['get_workspace_export_download_link', { exportId: 123 }]
-        // #endregion feature:exports
+        // #endregion feature:workspace-exports
       ] satisfies ReadonlyArray<[string, Schema.Json]>) {
         const refusal = yield* call(client, name, args)
         expect(refusal.isError).toBe(true)

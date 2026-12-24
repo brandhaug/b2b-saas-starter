@@ -1,7 +1,7 @@
 import { type WebhookQueueMessage } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-// #region feature:exports
+// #region feature:workspace-exports
 import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { TestD1 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
 import { Database } from '@b2b-saas-starter/db/service'
@@ -11,7 +11,7 @@ import { afterAll } from 'vite-plus/test'
 
 /**
  * A provisioned Worker `env` for suites that drive server handlers: `DB` holds
- * the Seed Workspace on a local D1, and the webhook and export queues record
+ * the Seed Workspace on a local D1, and its queues record
  * what they are sent. Import it above the handler imports, because
  * `lib/capabilities.ts` reads its bindings once, at module scope. In a suite
  * that also imports `./qualified-session`, that import comes first: this one
@@ -27,9 +27,9 @@ export const { d1: seededD1, db: seededDatabase } = await runtime.runPromise(
 )
 
 export const webhookQueueMessages: Array<WebhookQueueMessage> = []
-// #region feature:exports
+// #region feature:workspace-exports
 export const exportQueueMessages: Array<WorkspaceExportQueueMessage> = []
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 Object.assign(env, {
   DB: seededD1,
@@ -41,7 +41,7 @@ Object.assign(env, {
       webhookQueueMessages.push(...Array.from(messages, ({ body }) => body))
     }
   },
-  // #region feature:exports
+  // #region feature:workspace-exports
   WORKSPACE_EXPORT_QUEUE: {
     send: async (message: WorkspaceExportQueueMessage) => {
       exportQueueMessages.push(message)
@@ -50,7 +50,7 @@ Object.assign(env, {
   // No suite here builds an archive; the binding only has to be present for
   // exports to report themselves available.
   WORKSPACE_EXPORT_BUCKET: { put: async () => {}, get: async () => null }
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })
 
 afterAll(() => runtime.dispose())

@@ -1,7 +1,7 @@
 import { type Invitation } from '@b2b-saas-starter/capabilities/governance/workspace-invitations'
-// #region feature:exports
+// #region feature:workspace-exports
 import { type WorkspaceExport } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type WorkspaceRole } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 import { type Badge } from '@/components/ui/badge'
 
@@ -54,7 +54,7 @@ export function webhookDeliveryStatusVariant(status: string): BadgeVariant {
   return 'outline'
 }
 
-// #region feature:exports
+// #region feature:workspace-exports
 /** Export job status → badge variant: pending needs attention, ready is done, failed is destructive. */
 export function workspaceExportStatusVariant(
   status: WorkspaceExport['status']
@@ -67,7 +67,7 @@ export function workspaceExportStatusVariant(
   }
   return 'destructive'
 }
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /**
  * Audit actor type → badge variant. Like a role, an actor type is identity,

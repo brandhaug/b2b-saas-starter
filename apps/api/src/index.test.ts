@@ -1,6 +1,3 @@
-// #region feature:exports
-import { gzipSync } from 'node:zlib'
-// #endregion feature:exports
 import {
   ApiTokenId,
   WebhookDeliveryId,
@@ -17,18 +14,7 @@ import { FetchHttpClient } from 'effect/http'
 import { HttpApiClient } from 'effect/http-api'
 import { type ApiEnv } from './env.ts'
 import { buildWebHandler } from './http.ts'
-import {
-  acceptingWebhookQueue,
-  ApiHandler,
-  // #region feature:exports
-  exportStorage,
-  // #endregion feature:exports
-  jsonBody,
-  // #region feature:exports
-  readyExport,
-  // #endregion feature:exports
-  seededApi
-} from './test-utils.ts'
+import { acceptingWebhookQueue, ApiHandler, jsonBody, seededApi } from './test-utils.ts'
 
 // Response bodies are decoded at the boundary rather than cast: a contract
 // shape change fails the decode, which is exactly what these tests assert.
@@ -83,10 +69,6 @@ const AssistantAnswerBody = Schema.Struct({
   assistantConfigured: Schema.Boolean
 })
 const McpDiscoveryBody = Schema.Struct({ name: Schema.String })
-// #region feature:exports
-const ExportBody = Schema.Struct({ id: Schema.String, status: Schema.String })
-const DownloadLinkBody = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
-// #endregion feature:exports
 
 // Request payloads leave through the same JSON codec the contract decodes.
 const encodeJsonBody = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
@@ -125,11 +107,6 @@ function sendWith(env: ApiEnv, request: Request): Effect.Effect<Response> {
   return Effect.promise(() => buildWebHandler(env).handler(request))
 }
 
-// #region feature:exports
-const storage = exportStorage()
-const archive = new Uint8Array(gzipSync('workspace export'))
-// #endregion feature:exports
-
 /**
  * The one canonical line per request, as `Logger.consoleJson` prints it. The
  * shape is decoded rather than cast, so a logger format change fails here
@@ -147,17 +124,8 @@ const encodeWideEventLines = Schema.encodeSync(
   Schema.fromJsonString(Schema.Array(WideEventLine))
 )
 
-const apiEnv = {
-  WEBHOOK_QUEUE: acceptingWebhookQueue,
-  // #region feature:exports
-  ...storage.env
-  // #endregion feature:exports
-}
-
-// Exports expire against the wall clock the worker handler reads.
-layer(seededApi(apiEnv), {
-  timeout: LIVE_SUITE_TIMEOUT,
-  excludeTestServices: true
+layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue }), {
+  timeout: LIVE_SUITE_TIMEOUT
 })((it) => {
   describe('contract-served routes', () => {
     it.effect(
@@ -841,94 +809,4 @@ layer(seededApi(apiEnv), {
       }
     )
   })
-
-  // #region feature:exports
-  describe('workspace exports (ADR 0055)', () => {
-    it.effect(
-      'POST /workspaces/:slug/exports requests an export with the owner-set token',
-      () =>
-        Effect.gen(function* () {
-          const res = yield* send(post('/workspaces/starter-lab/exports', {}, bearer))
-          expect(res.status).toBe(202)
-          const body = yield* jsonBody(res, ExportBody)
-          // 202 with a `pending` row: the request commits the row and leaves the
-          // archive to the background worker.
-          expect(body.status).toBe('pending')
-        })
-    )
-
-    it.effect(
-      'POST …/exports/:exportId/download-link mints a link on this origin',
-      () =>
-        Effect.gen(function* () {
-          const exportId = yield* readyExport(storage, archive)
-          const res = yield* send(
-            post(
-              `/workspaces/starter-lab/exports/${exportId}/download-link`,
-              {},
-              bearer
-            )
-          )
-          expect(res.status).toBe(200)
-          const body = yield* jsonBody(res, DownloadLinkBody)
-          const link = new URL(body.url)
-          expect(`${link.origin}${link.pathname}`).toBe(
-            `https://api.test/exports/${exportId}/download`
-          )
-          expect(link.search).toMatch(/^\?expires=\d+&signature=[0-9a-f]{64}$/)
-          // The public route honours the minted link.
-          const download = yield* send(new Request(body.url))
-          expect(download.status).toBe(200)
-          expect(download.headers.get('content-type')).toContain('application/gzip')
-          expect(download.headers.get('content-disposition')).toContain(
-            `starter-lab-export-${exportId}.json.gz`
-          )
-          const bytes = new Uint8Array(
-            yield* Effect.promise(() => download.arrayBuffer())
-          )
-          expect(bytes).toEqual(archive)
-        })
-    )
-
-    it.effect('download-link resolves origin per request on the same handler', () =>
-      Effect.gen(function* () {
-        const exportId = yield* readyExport(storage, archive)
-        for (const origin of ['https://first.api.test', 'https://second.api.test']) {
-          const response = yield* send(
-            new Request(
-              `${origin}/workspaces/starter-lab/exports/${exportId}/download-link`,
-              { method: 'POST', headers: bearer }
-            )
-          )
-          expect(response.status).toBe(200)
-          const link = yield* jsonBody(response, DownloadLinkBody)
-          expect(new URL(link.url).origin).toBe(origin)
-        }
-      })
-    )
-
-    it.effect(
-      'download-link answers 404 for an export this workspace cannot hand out',
-      () =>
-        Effect.gen(function* () {
-          const res = yield* send(
-            post('/workspaces/starter-lab/exports/exp_nope/download-link', {}, bearer)
-          )
-          expect(res.status).toBe(404)
-          expect((yield* jsonBody(res, ErrorBody))._tag).toBe(
-            'WorkspaceExportNotDownloadable'
-          )
-        })
-    )
-
-    it.effect('the signed download route is not advertised by the contract', () =>
-      Effect.gen(function* () {
-        const res = yield* send(get('/openapi.json'))
-        const doc = yield* jsonBody(res, OpenApiBody)
-        expect(doc.paths['/exports/{exportId}/download']).toBeUndefined()
-        expect(doc.paths['/workspaces/{slug}/exports']).toBeDefined()
-      })
-    )
-  })
-  // #endregion feature:exports
 })

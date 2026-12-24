@@ -1,8 +1,8 @@
 import * as m from '@b2b-saas-starter/i18n/messages'
 import { DEFAULT_LOCALE, type Locale } from '@b2b-saas-starter/i18n/locale'
-// #region feature:exports
+// #region feature:workspace-exports
 import { formatDateTime } from '@b2b-saas-starter/i18n/format'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { Schema } from 'effect'
 import {
   isSecurityNotificationKind,
@@ -41,13 +41,13 @@ const AccountImpersonatedEvent = Schema.Struct({
   adminName: Schema.String,
   minutes: Schema.Finite
 })
-// #region feature:exports
+// #region feature:workspace-exports
 const WorkspaceExportReadyEvent = Schema.Struct({
   type: Schema.Literal('workspace.export_ready'),
   workspaceName: Schema.String,
   expiresAt: Schema.String
 })
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 const BillingPlanChangedEvent = Schema.Struct({
   type: Schema.Literal('billing.plan_changed'),
   planName: Schema.String
@@ -83,9 +83,9 @@ export const NotificationEventSchema = Schema.Union([
   WebhookLadderThresholdEvent,
   WebhookLadderWarningEvent,
   AccountImpersonatedEvent,
-  // #region feature:exports
+  // #region feature:workspace-exports
   WorkspaceExportReadyEvent,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   BillingPlanChangedEvent,
   WorkspaceMemberJoinedEvent,
   ApiTokenCreatedEvent,
@@ -232,7 +232,7 @@ export function renderNotificationEvent(
         )
       }
     },
-    // #region feature:exports
+    // #region feature:workspace-exports
     'workspace.export_ready': (event) => {
       return {
         title: m.backend_email_notification_event_export_ready_title({}, options),
@@ -250,7 +250,7 @@ export function renderNotificationEvent(
         )
       }
     },
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     'billing.plan_changed': (event) => {
       return {
         title: m.backend_email_notification_event_plan_changed_title(

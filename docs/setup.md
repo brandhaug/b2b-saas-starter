@@ -210,7 +210,7 @@ remote D1 use the credentials in `packages/db/drizzle.config.ts`.
 workspace export, commit your work and run:
 
 ```sh
-pnpm run feature:remove exports
+pnpm run feature:remove workspace-exports
 pnpm run db:generate --name drop_workspace_exports
 pnpm -C apps/web docs:generate
 pnpm run format
@@ -218,12 +218,20 @@ pnpm run check
 ```
 
 The second command writes the migration that drops the feature's tables. Applying
-it deletes their rows. Then search the docs for the feature's name: the command
-does not edit prose. [ADR 0078](adr/0078-removable-features.md) explains the
-approach.
+it deletes their rows.
 
-If the feature is deployed, the next deploy deletes the resources that only it
-used. For workspace export that includes the bucket and every stored archive.
+The command does not edit prose. It lists the docs that link to a deleted file.
+Search for other mentions with `git grep -iE 'workspace[ _-]?export'`, and drop the
+feature's `exports` entry from `packages/capabilities/package.json`.
+[ADR 0078](adr/0078-removable-features.md) explains the approach.
+
+For a deployed app, removing workspace export also needs:
+
+1. Deploy the removal before you rerun bootstrap. The deploy deletes the bucket
+   and every stored archive, and needs the token's R2 access to do it. Bootstrap
+   then drops that access.
+2. [Approve retention again](retention.md#operator-commands). The export window is
+   part of the approved policy, so cleanup stops until the new policy is approved.
 
 ## Agent skills
 

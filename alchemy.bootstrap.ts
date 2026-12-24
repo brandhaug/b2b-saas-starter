@@ -30,9 +30,9 @@ export default Alchemy.Stack(
       owner,
       repository,
       policies,
-      // #region feature:exports
+      // #region feature:workspace-exports
       workspaceExportsEnabled
-      // #endregion feature:exports
+      // #endregion feature:workspace-exports
     } = yield* deploymentTokenConfig
     const configured = yield* productionBootstrapConfig(settings.production)
     if (settings.production.emailSending) {
@@ -50,7 +50,7 @@ export default Alchemy.Stack(
     })
     // Select the name output: whole-resource references can trigger replacement
     // cleanup against the same environment variable or secret on repeat applies.
-    // #region feature:exports
+    // #region feature:workspace-exports
     yield* GitHub.Variable('production-workspace-exports', {
       owner,
       repository,
@@ -58,7 +58,7 @@ export default Alchemy.Stack(
       name: 'WORKSPACE_EXPORTS_ENABLED',
       value: String(workspaceExportsEnabled)
     })
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     const authSecret = yield* Random('production-auth-secret', { bytes: 32 })
     yield* GitHub.Secret('production-auth-secret-value', {
       owner,

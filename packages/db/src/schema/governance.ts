@@ -4,24 +4,24 @@ import { Schema } from 'effect'
 import { jsonText } from '../json-column.ts'
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import {
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExportStatuses,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   auditActorTypes
 } from '../enums.ts'
 import { user, session } from './auth.ts'
 import {
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceRef,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   workspaceRefNullable
 } from './workspaces.ts'
 import {
   id,
   isoCreatedAt,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceIdIndex
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } from './columns.ts'
 
 export const auditEvents = sqliteTable(
@@ -57,7 +57,7 @@ export const auditEvents = sqliteTable(
   ]
 )
 
-// #region feature:exports
+// #region feature:workspace-exports
 /**
  * Workspace data export jobs (ADR 0055). One row per request: `pending` until
  * the background worker builds the archive, then `ready` with the R2 object
@@ -99,7 +99,7 @@ export const workspaceExports = sqliteTable(
     index('workspace_exports_recovery_idx').on(table.status, table.createdAt, table.id)
   ]
 )
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /** Short lived, session-bound personal archives. The JSON is intentionally
  * stored in D1 so the download remains private and can be removed by the

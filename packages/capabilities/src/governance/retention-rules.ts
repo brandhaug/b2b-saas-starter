@@ -8,12 +8,12 @@ import { iso } from '../internal/timestamps.ts'
 
 import { type RetentionPolicy, type RetentionRecordClass } from './retention.ts'
 import { initialInvitationStatus } from './workspace-invitations.ts'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   failedWorkspaceExportStatus,
   settledWorkspaceExportStatuses
 } from '../exports/workspace-export.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 /** Each scan follows its expiry index before testing protocol eligibility.
  * Protected rows still advance the cursor, so they cannot starve later rows. */
@@ -111,7 +111,7 @@ export function retentionRules(
       eligible:
         'NOT EXISTS (SELECT 1 FROM api_tokens AS predecessor WHERE predecessor.replaced_by_token_id = api_tokens.id)'
     },
-    // #region feature:exports
+    // #region feature:workspace-exports
     {
       key: 'exports',
       table: 'workspace_exports',
@@ -120,7 +120,7 @@ export function retentionRules(
       ...history(policy.exportDays),
       eligible: `status IN (${sqlIn(settledWorkspaceExportStatuses)})`
     },
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     {
       key: 'personal_data_exports',
       table: 'personal_data_exports',
@@ -129,7 +129,7 @@ export function retentionRules(
       ...history(0),
       eligible: '1'
     },
-    // #region feature:exports
+    // #region feature:workspace-exports
     {
       key: 'export_secrets',
       table: 'workspace_exports',
@@ -141,7 +141,7 @@ export function retentionRules(
       eligible: `status IN (${sqlIn(settledWorkspaceExportStatuses)}) AND download_secret <> ''`,
       update: "download_secret = ''"
     },
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     {
       key: 'webhooks',
       table: 'webhook_deliveries',

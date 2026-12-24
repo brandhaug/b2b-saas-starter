@@ -9,12 +9,12 @@ import { Layer } from 'effect'
 import { type SeatSyncQueueBinding } from './billing/seat-sync.ts'
 import { type WebhookQueueBinding } from './developer-platform/webhook-publisher.ts'
 import { type NotificationEmailQueueBinding } from './notifications/notification-email-queue.ts'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
 } from './exports/workspace-export.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import {
   type CapabilityBindings,
   makeLiveCapabilitiesLayer,
@@ -42,12 +42,12 @@ export type StarterEnv = {
   readonly ASSISTANT_RESOURCE_URL?: string | undefined
   readonly DB?: D1Binding | undefined
   readonly WEBHOOK_QUEUE?: WebhookQueueBinding | undefined
-  // #region feature:exports
+  // #region feature:workspace-exports
   /** Export job queue (ADR 0055). Provisioned with the bucket by `WORKSPACE_EXPORTS_ENABLED`; absent, exports report unavailable. */
   readonly WORKSPACE_EXPORT_QUEUE?: WorkspaceExportQueueBinding | undefined
   /** Export artifact bucket (ADR 0055). Absent, exports report unavailable. */
   readonly WORKSPACE_EXPORT_BUCKET?: WorkspaceExportBucketBinding | undefined
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   /** The instant notification-email producer binding; absent means no instant emails. */
   readonly NOTIFICATION_EMAIL_QUEUE?: NotificationEmailQueueBinding | undefined
   /**
@@ -71,10 +71,10 @@ export function starterEnv(
     | 'DB'
     | 'WEBHOOK_QUEUE'
     | 'BILLING_QUEUE'
-    // #region feature:exports
+    // #region feature:workspace-exports
     | 'WORKSPACE_EXPORT_QUEUE'
     | 'WORKSPACE_EXPORT_BUCKET'
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     | 'NOTIFICATION_EMAIL_QUEUE'
   >
 ): StarterEnv {
@@ -84,10 +84,10 @@ export function starterEnv(
     ASSISTANT_RESOURCE_URL: env.ASSISTANT_RESOURCE_URL,
     WEBHOOK_QUEUE: env.WEBHOOK_QUEUE,
     BILLING_QUEUE: env.BILLING_QUEUE,
-    // #region feature:exports
+    // #region feature:workspace-exports
     WORKSPACE_EXPORT_QUEUE: env.WORKSPACE_EXPORT_QUEUE,
     WORKSPACE_EXPORT_BUCKET: env.WORKSPACE_EXPORT_BUCKET,
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     NOTIFICATION_EMAIL_QUEUE: env.NOTIFICATION_EMAIL_QUEUE
   }
 }
@@ -109,12 +109,12 @@ function liveCapabilitiesOptions(env: StarterEnv): CapabilityBindings {
     webhookQueue: env.WEBHOOK_QUEUE,
     seatSyncQueue: env.BILLING_QUEUE,
     notificationEmailQueue: env.NOTIFICATION_EMAIL_QUEUE,
-    // #region feature:exports
+    // #region feature:workspace-exports
     workspaceExports: {
       queue: env.WORKSPACE_EXPORT_QUEUE,
       bucket: env.WORKSPACE_EXPORT_BUCKET
     }
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   }
   if (env.ASSISTANT_CONVERSATIONS !== undefined) {
     Object.assign(options, {

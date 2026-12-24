@@ -67,7 +67,7 @@ export function guardFailureResponse(error: GuardFailure): GuardFailureResponse 
   }
 }
 
-// #region feature:exports
+// #region feature:workspace-exports
 /**
  * The export named by a download-link request is not one this workspace can
  * hand out right now: unknown, pending, failed, or past its retention horizon.
@@ -79,4 +79,4 @@ export class WorkspaceExportNotDownloadable extends Schema.TaggedError<Workspace
   { exportId: Schema.String },
   { httpApiStatus: 404 }
 ) {}
-// #endregion feature:exports
+// #endregion feature:workspace-exports

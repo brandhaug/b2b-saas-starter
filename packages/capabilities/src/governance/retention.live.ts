@@ -194,7 +194,7 @@ function recoveryCandidates(d1: D1Binding, now: number) {
       (total, rows) => total + rows.results.length,
       0
     )
-    // #region feature:exports
+    // #region feature:workspace-exports
     const exportCutoff = DateTime.formatIso(DateTime.makeUnsafe(now - 3_600_000))
     const exports = yield* query(() =>
       d1
@@ -205,18 +205,17 @@ function recoveryCandidates(d1: D1Binding, now: number) {
         .bind(exportCutoff)
         .all<{ id: string }>()
     )
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     return {
-      // #region feature:exports
+      // #region feature:workspace-exports
       exports: exports.results.length,
-      // #endregion feature:exports
+      // #endregion feature:workspace-exports
       webhooks,
-      capped: [
-        // #region feature:exports
-        exports.results.length === 101,
-        // #endregion feature:exports
+      capped:
+        // #region feature:workspace-exports
+        exports.results.length === 101 ||
+        // #endregion feature:workspace-exports
         webhookPages.some((rows) => rows.results.length === 51)
-      ].includes(true)
     }
   })
 }

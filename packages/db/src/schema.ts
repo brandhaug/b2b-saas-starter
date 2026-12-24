@@ -23,9 +23,9 @@ import {
 import { notifications, notificationPreferences } from './schema/notifications.ts'
 import {
   auditEvents,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExports,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   personalDataExports,
   retentionProgress
 } from './schema/governance.ts'
@@ -75,9 +75,9 @@ export const schema = {
   notifications,
   notificationPreferences,
   auditEvents,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExports,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   personalDataExports,
   jwks,
   oauthClient,

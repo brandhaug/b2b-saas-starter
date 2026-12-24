@@ -34,14 +34,14 @@ import {
   healthGroup,
   mcpGroup,
   webhookGroup,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExportGroup,
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   workspaceGroup
 } from './handlers.ts'
-// #region feature:exports
+// #region feature:workspace-exports
 import { exportDownloadLayer } from './export-download.ts'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { annotateRequestFailure, bearerAuth, webRequest } from './request-guards.ts'
 import { mcpProtocolLayer } from './mcp.ts'
 import {
@@ -204,9 +204,9 @@ function makeApiLayer(env: ApiEnv): Layer.Layer<never, never, HttpRouter.HttpRou
     workspaceGroup(env),
     apiTokenGroup(env),
     webhookGroup(env),
-    // #region feature:exports
+    // #region feature:workspace-exports
     workspaceExportGroup(env),
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     assistantGroup(env),
     assistantConversationsGroup,
     mcpGroup(env)
@@ -230,12 +230,12 @@ function makeApiLayer(env: ApiEnv): Layer.Layer<never, never, HttpRouter.HttpRou
     mcpProtocolLayer(env),
     // The root directory — see the comment on `rootIndexLayer`.
     rootIndexLayer,
-    // #region feature:exports
+    // #region feature:workspace-exports
     // The signed export download (ADR 0055): a public route whose credential
     // is the signature in its query string, not a bearer token, so it rides
     // beside the contract like `/mcp`. See `export-download.ts`.
     exportDownloadLayer(env),
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     protectedResourceLayer(env),
     HttpRouter.add('GET', '/.well-known/oauth-protected-resource/assistant', () => {
       const config = assistantOAuthResourceConfig(env)

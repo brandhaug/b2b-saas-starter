@@ -1,6 +1,3 @@
-// #region feature:exports
-import { gzipSync } from 'node:zlib'
-// #endregion feature:exports
 import {
   UserId,
   WebhookDeliveryId,
@@ -35,16 +32,13 @@ import { webRequest } from './request-guards.ts'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { OAuthTokenVerifier } from './oauth-access-token.ts'
+// #region feature:workspace-exports
+import { exportStorage, readyExport } from './export-test-utils.ts'
+// #endregion feature:workspace-exports
 import {
   acceptingWebhookQueue,
-  // #region feature:exports
-  exportStorage,
-  // #endregion feature:exports
   jsonBody,
   mcpClient,
-  // #region feature:exports
-  readyExport,
-  // #endregion feature:exports
   seededWebHandler
 } from './test-utils.ts'
 
@@ -58,10 +52,12 @@ const decodeTelemetry = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.JsonObject)
 )
 
-// #region feature:exports
+// #region feature:workspace-exports
 const storage = exportStorage()
-const archive = new Uint8Array(gzipSync('workspace export'))
-// #endregion feature:exports
+const decodeLink = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ url: Schema.String }))
+)
+// #endregion feature:workspace-exports
 
 /** The MCP protocol behind the API's wide-event middleware, with a substituted publisher. */
 const observedMcpServer = Effect.fn('ApiTest.observedMcpServer')(function* (
@@ -250,9 +246,9 @@ const authorityHarness = Effect.fn('ApiTest.authorityHarness')(function* () {
   const capabilities = selectCapabilitiesLayer({
     DB,
     WEBHOOK_QUEUE: acceptingWebhookQueue,
-    // #region feature:exports
+    // #region feature:workspace-exports
     ...storage.env
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   })
   const server = yield* Effect.acquireRelease(
     Effect.sync(() =>
@@ -316,12 +312,6 @@ const decodeCreated = Schema.decodeUnknownEffect(
 const decodeRotated = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ signingSecret: Schema.String }))
 )
-// #region feature:exports
-const decodeLink = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ url: Schema.String }))
-)
-// #endregion feature:exports
-
 // Exports expire against the wall clock the worker handler reads.
 layer(SeedWorkspaceDatabase, {
   timeout: LIVE_SUITE_TIMEOUT,
@@ -582,9 +572,9 @@ layer(SeedWorkspaceDatabase, {
           scopes: ['admin']
         })).isError
       ).toBe(true)
-      // #region feature:exports
+      // #region feature:workspace-exports
       expect((yield* call(oauth, 'request_workspace_export')).isError).toBe(true)
-      // #endregion feature:exports
+      // #endregion feature:workspace-exports
       expect(
         (yield* call(oauth, 'create_api_token', {
           name: 'permitted',
@@ -762,12 +752,6 @@ layer(SeedWorkspaceDatabase, {
       const rotated = yield* call(client, 'rotate_webhook_secret', {
         endpointId: WebhookEndpointId.make('wh_release')
       })
-      // #region feature:exports
-      const exportId = yield* readyExport(storage, archive)
-      const link = yield* call(client, 'get_workspace_export_download_link', {
-        exportId
-      })
-      // #endregion feature:exports
       const token = yield* decodeCreated(created.content[0]?.text)
       const replaced = yield* call(client, 'replace_api_token', {
         tokenId: token.id,
@@ -780,25 +764,33 @@ layer(SeedWorkspaceDatabase, {
       // The tool result is the one-time reveal: plaintext on the wire, once.
       expect(secret.signingSecret).toMatch(/^whsec_/)
       expect(rotated.content[0]?.text.split(secret.signingSecret)).toHaveLength(2)
-      // #region feature:exports
-      const signed = yield* decodeLink(link.content[0]?.text)
-      // #endregion feature:exports
       expect(harness.telemetry.length).toBeGreaterThan(0)
       const telemetry = harness.telemetry.join('\n')
       expect(telemetry).toContain('grant resolved in invocation')
-      for (const value of [
-        token.token,
-        replacement.token,
-        secret.signingSecret,
-        // #region feature:exports
-        signed.url,
-        new URL(signed.url).search
-        // #endregion feature:exports
-      ]) {
+      for (const value of [token.token, replacement.token, secret.signingSecret]) {
         expect(telemetry).not.toContain(value)
       }
     })
   )
+
+  // #region feature:workspace-exports
+  it.effect('signed export URLs never enter invocation telemetry', () =>
+    Effect.gen(function* () {
+      const harness = yield* authorityHarness()
+      const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+      yield* Effect.promise(() => client.initialize())
+      const exportId = yield* readyExport(storage)
+      const link = yield* call(client, 'get_workspace_export_download_link', {
+        exportId
+      })
+      const signed = yield* decodeLink(link.content[0]?.text)
+      const telemetry = harness.telemetry.join('\n')
+      expect(telemetry).toContain('grant resolved in invocation')
+      expect(telemetry).not.toContain(signed.url)
+      expect(telemetry).not.toContain(new URL(signed.url).search)
+    })
+  )
+  // #endregion feature:workspace-exports
 
   for (const change of ['reconsent', 'restoreGrant'] satisfies ReadonlyArray<
     'reconsent' | 'restoreGrant'

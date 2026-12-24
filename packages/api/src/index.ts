@@ -36,9 +36,9 @@ import {
   WebhookDeliveryAttempt
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
 import { InvalidWebhookUrl } from '@b2b-saas-starter/capabilities/developer-platform/webhook-url'
-// #region feature:exports
+// #region feature:workspace-exports
 import { WorkspaceExport } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import {
   Member,
   Workspace
@@ -68,9 +68,9 @@ import { AssistantConversationsApi } from './assistant-conversations.ts'
 import {
   RateLimited,
   Unauthorized,
-  // #region feature:exports
+  // #region feature:workspace-exports
   WorkspaceExportNotDownloadable
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } from './errors.ts'
 import { publicProblem } from './problems.ts'
 
@@ -98,9 +98,9 @@ type GatedGroup =
   | 'workspace'
   | 'api-token-registry'
   | 'webhook-endpoints'
-  // #region feature:exports
+  // #region feature:workspace-exports
   | 'workspace-exports'
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   | 'assistant'
   | 'assistant-conversations'
   | 'mcp'
@@ -109,9 +109,9 @@ const GROUP_BUCKETS = {
   workspace: 'rest_read',
   'api-token-registry': 'rest_write',
   'webhook-endpoints': 'rest_write',
-  // #region feature:exports
+  // #region feature:workspace-exports
   'workspace-exports': 'rest_write',
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   assistant: 'assistant',
   'assistant-conversations': 'assistant',
   mcp: 'mcp'
@@ -448,7 +448,7 @@ export const WebhookApi = HttpApiGroup.make('webhook-endpoints')
   )
   .middleware(BearerAuth)
 
-// #region feature:exports
+// #region feature:workspace-exports
 const ExportIdParams = Schema.Struct({ slug: Schema.String, exportId: Schema.String })
 
 /** A signed, time-limited download link for one ready export (ADR 0055). */
@@ -486,7 +486,7 @@ export const WorkspaceExportApi = HttpApiGroup.make('workspace-exports')
     )
   )
   .middleware(BearerAuth)
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 
 export const AssistantApi = HttpApiGroup.make('assistant')
   .add(
@@ -531,9 +531,9 @@ export const StarterApi = HttpApi.make('b2b-saas-starter')
   .add(WorkspaceApi)
   .add(ApiTokenApi)
   .add(WebhookApi)
-  // #region feature:exports
+  // #region feature:workspace-exports
   .add(WorkspaceExportApi)
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   .add(AssistantApi)
   .add(AssistantConversationsApi)
   .add(McpApi)

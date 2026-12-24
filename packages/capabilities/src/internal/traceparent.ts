@@ -3,7 +3,7 @@
  * is an optional *key* on every queue wire schema, so it is only present when
  * a span exists (tests, direct calls run without one).
  *
- * One helper for every queue producer — webhooks, seat sync, exports, instant
+ * One helper for every queue producer — webhooks, seat sync, instant
  * email — so the continuation contract stays one shape: the background
  * consumer joins the trace the producing request opened instead of starting
  * an unrelated one.

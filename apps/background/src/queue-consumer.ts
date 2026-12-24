@@ -1,10 +1,10 @@
 import { backoffSeconds } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
-// #region feature:exports
+// #region feature:workspace-exports
 import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
 } from '@b2b-saas-starter/capabilities/exports/workspace-export'
-// #endregion feature:exports
+// #endregion feature:workspace-exports
 import { type NotificationEmailQueueBinding } from '@b2b-saas-starter/capabilities/notifications/notification-email-queue'
 import { type SeatSyncQueueBinding } from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import { type WebhookQueueBinding } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
@@ -38,13 +38,13 @@ type BackgroundBindingTypes = {
   // way, so one structural shape describes the queue across all three.
   readonly WEBHOOK_QUEUE: WebhookQueueBinding
   readonly BILLING_QUEUE: SeatSyncQueueBinding
-  // #region feature:exports
+  // #region feature:workspace-exports
   // Workspace export (ADR 0055): the job queue this worker consumes and the
   // bucket it writes archives to. Both absent when `WORKSPACE_EXPORT_BUCKET`
   // was unset at deploy time; the capability then reports unavailable.
   readonly WORKSPACE_EXPORT_QUEUE: WorkspaceExportQueueBinding
   readonly WORKSPACE_EXPORT_BUCKET: WorkspaceExportBucketBinding
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   // Producer port for instant notification emails — this worker both consumes
   // the queue and produces onto it (webhook deliveries that gave up create a
   // Notification). Absent, Notifications persist and no instant email goes out.

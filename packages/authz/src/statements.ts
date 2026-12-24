@@ -24,13 +24,13 @@ export const starterResources = {
   assistant: ['read'],
   mcp: ['read'],
   onboarding: ['dismiss'],
-  // #region feature:exports
+  // #region feature:workspace-exports
   // Reserved for the owner role by policy (roles.ts empties it for admin and
   // member, and for every token scope below `admin` — which is the owner role
   // itself): a full workspace export carries every member's email and the
   // whole audit trail.
   workspaceExport: ['request', 'download'],
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   sso: ['list', 'create', 'update', 'remove']
 } as const
 

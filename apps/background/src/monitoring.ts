@@ -15,9 +15,9 @@ import {
   notificationEmailConsumerSettings,
   type QueueConsumerSettings,
   webhookConsumerSettings,
-  // #region feature:exports
+  // #region feature:workspace-exports
   workspaceExportConsumerSettings
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 } from '@b2b-saas-starter/infra'
 import { type DeliveryOutcome, type Env } from './queue-consumer.ts'
 
@@ -25,7 +25,7 @@ import { type DeliveryOutcome, type Env } from './queue-consumer.ts'
  * Whether this delivery is the platform's last attempt under the given
  * consumer settings. Cloudflare counts `attempts` from 1, so `maxRetries: 3`
  * delivers a message at most four times — the first attempt plus three
- * retries. One predicate for every reader: the export consumer's
+ * retries. One predicate for every reader: a consumer's
  * `finalAttempt` flag, the dead-letter consumers' retry bound, and
  * `exhaustedQueueDelivery` below.
  */
@@ -52,9 +52,9 @@ export function exhaustedQueueDelivery(
     ['-billing', billingConsumerSettings],
     ['-email-events', emailEventsConsumerSettings],
     ['-notification-emails', notificationEmailConsumerSettings],
-    // #region feature:exports
+    // #region feature:workspace-exports
     ['-workspace-exports', workspaceExportConsumerSettings],
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
     ['-webhooks', webhookConsumerSettings]
   ] as const
   const policy = policies.find(([suffix]) => queue.endsWith(suffix))?.[1]

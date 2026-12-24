@@ -22,14 +22,14 @@ vi.mock('./auth', async (importOriginal) =>
 
 // The rows the payload rules below are about, which the seed does not carry.
 beforeAll(async () => {
-  // #region feature:exports
+  // #region feature:workspace-exports
   await executeSql(
     `INSERT INTO workspace_exports
       (id, workspace_id, requested_by_user_id, status, object_key, size_bytes, download_secret, created_at, completed_at, expires_at)
     VALUES ('exp_ready', 'wrk_starter', 'usr_demo', 'ready', 'exports/exp_ready.json', 1, 'fixture-download-value',
       '2026-05-16T07:30:00.000Z', '2026-05-16T07:30:05.000Z', '2099-01-01T00:00:00.000Z')`
   )
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
   await executeSql(
     `INSERT INTO notifications (id, workspace_id, user_id, title, message, created_at)
     VALUES ('not_for_member', 'wrk_starter', 'usr_dev', 'Addressed to one member', 'Only usr_dev reads this.', '2026-05-15T13:00:00.000Z')`
@@ -58,7 +58,7 @@ describe('loadWorkspaceSettingsHandler', () => {
       domain: 'acme-corp.example'
     })
     expect(JSON.stringify(payload.ssoConnections)).not.toContain('secret')
-    // #region feature:exports
+    // #region feature:workspace-exports
     // The export segment: available, with the finished export
     // ready, without issuing a download credential on a settings read.
     expect(payload.exports?.availability).toEqual({ available: true })
@@ -66,7 +66,7 @@ describe('loadWorkspaceSettingsHandler', () => {
     expect(fixture?.status).toBe('ready')
     expect(fixture).not.toHaveProperty('downloadUrl')
     expect(JSON.stringify(payload.exports)).not.toContain('fixture-download-value')
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   })
 
   it('gives a member the same settings payload — the page reads only identity', async () => {
@@ -83,19 +83,19 @@ describe('loadWorkspaceSettingsHandler', () => {
     // SSO connections are security posture: the member's payload carries no
     // connection list at all, not an empty one.
     expect(payload.ssoConnections).toBeNull()
-    // #region feature:exports
+    // #region feature:workspace-exports
     // The export segment is owner-only: denied by the matrix server-side, so
     // it never reaches the serialized loader payload at all.
     expect(payload.exports).toBeNull()
-    // #endregion feature:exports
+    // #endregion feature:workspace-exports
   })
 
-  // #region feature:exports
+  // #region feature:workspace-exports
   it('withholds the export segment from an admin — it is owner-only', async () => {
     actor.userId = 'usr_ops'
     const payload = await loadWorkspaceSettingsHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'admin' })
     expect(payload.exports).toBeNull()
   })
-  // #endregion feature:exports
+  // #endregion feature:workspace-exports
 })

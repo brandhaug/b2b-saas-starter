@@ -78,9 +78,9 @@ export default defineConfig({
               compatibilityDate: workerCompatibility.date,
               compatibilityFlags: [...workerCompatibility.flags],
               d1Databases: ['DB'],
-              // #region feature:exports
+              // #region feature:workspace-exports
               r2Buckets: ['WORKSPACE_EXPORT_BUCKET'],
-              // #endregion feature:exports
+              // #endregion feature:workspace-exports
               queueProducers: {
                 [queueBindingKeys.webhookQueue]:
                   stageResourceNames(productionStage).webhookQueue,

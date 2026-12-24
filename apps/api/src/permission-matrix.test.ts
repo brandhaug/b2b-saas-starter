@@ -211,7 +211,7 @@ const HTTP_METHODS = new Set([
 ])
 
 describe('permission policy', () => {
-  test('write scope permits webhook operations but cannot manage tokens or export data', () => {
+  test('write scope permits webhook operations but cannot use owner operations', () => {
     expect(
       mutationOperations()
         .filter((op) => authorize(tokenPrincipal(['write']), op.permission).success)
@@ -261,12 +261,12 @@ describe('permission policy', () => {
       'POST /workspaces/{slug}/webhooks/deliveries/{deliveryId}/replay': {
         webhook: ['replay']
       },
-      // #region feature:exports
+      // #region feature:workspace-exports
       'POST /workspaces/{slug}/exports': { workspaceExport: ['request'] },
       'POST /workspaces/{slug}/exports/{exportId}/download-link': {
         workspaceExport: ['download']
       }
-      // #endregion feature:exports
+      // #endregion feature:workspace-exports
     })
   })
 
