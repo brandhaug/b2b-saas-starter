@@ -1,5 +1,4 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { WorkspaceContext as BillingWorkspaceContext } from '@b2b-saas-starter/billing/ports'
 import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { Database } from '@b2b-saas-starter/db/service'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
@@ -103,18 +102,10 @@ export class WorkspaceContext extends Context.Service<
   WorkspaceContextInterface
 >()('@b2b-saas-starter/capabilities/WorkspaceContext') {}
 
-export type WorkspaceServices = WorkspaceContext | BillingWorkspaceContext
-
-/** Billing receives the same verified identity as the workspace capabilities. */
-const BillingWorkspaceContextLayer = Layer.effect(
-  BillingWorkspaceContext,
-  WorkspaceContext
-)
-
 export function liveWorkspaceContext(
   slug: string,
   caller: WorkspaceCaller
-): Layer.Layer<WorkspaceServices, WorkspaceNotFound | CapabilityUnavailable, Database> {
+): Layer.Layer<WorkspaceContext, WorkspaceNotFound | CapabilityUnavailable, Database> {
   return Layer.effect(WorkspaceContext)(
     Effect.gen(function* () {
       const db = yield* Database
@@ -139,7 +130,7 @@ export function liveWorkspaceContext(
       }
       return { workspace, actor: memberToActor(member), actorType: caller.actorType }
     })
-  ).pipe((context) => BillingWorkspaceContextLayer.pipe(Layer.provideMerge(context)))
+  )
 }
 
 /**
@@ -151,7 +142,7 @@ export function liveWorkspaceContext(
 export function testWorkspaceContext(
   workspace: Workspace,
   caller: Actor | ActorlessWorkspaceCaller = WorkspaceCaller.system
-): Layer.Layer<WorkspaceServices> {
+): Layer.Layer<WorkspaceContext> {
   if ('actorType' in caller) {
     return testResolvedWorkspaceContext({
       workspace,
@@ -165,8 +156,6 @@ export function testWorkspaceContext(
 /** Test injection of a whole resolved context, e.g. one read back and re-scoped. */
 export function testResolvedWorkspaceContext(
   context: WorkspaceContextInterface
-): Layer.Layer<WorkspaceServices> {
-  return Layer.succeed(WorkspaceContext)(context).pipe((layer) =>
-    BillingWorkspaceContextLayer.pipe(Layer.provideMerge(layer))
-  )
+): Layer.Layer<WorkspaceContext> {
+  return Layer.succeed(WorkspaceContext)(context)
 }

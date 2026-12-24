@@ -1,10 +1,6 @@
 import { ApiTokenId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { prepareTokenSelectionRotation } from '@b2b-saas-starter/billing/resource-entitlements.live'
-import {
-  WorkspaceContext as BillingWorkspaceContext,
-  workspaceAuditAttribution
-} from '@b2b-saas-starter/billing/ports'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { prepareTokenSelectionRotation } from '../billing/resource-entitlements.live.ts'
+import { Billing } from '../billing/billing.ts'
 import { apiTokens } from '@b2b-saas-starter/db/schema/developer-platform'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type BatchStatement, type RawD1 } from '@b2b-saas-starter/db/service'
@@ -12,7 +8,7 @@ import { isExpiredToken } from '@b2b-saas-starter/db/token-lifecycle'
 import { DateTime, Effect, Layer, Redacted } from 'effect'
 import { and, desc, eq, gt, isNull, or, sql, type SQL } from 'drizzle-orm'
 
-import { prepareResourceAdmission } from '@b2b-saas-starter/billing/resource-admission'
+import { prepareResourceAdmission } from '../billing/resource-admission.ts'
 import { ApiTokenNotRotatable, AuthorizationDenied } from '../errors.ts'
 import {
   mintApiToken,
@@ -24,14 +20,17 @@ import { clampPageLimit, cutKeysetPage } from '../internal/keyset-cursor.ts'
 import { keysetResume } from '../internal/keyset-query.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { auditedMutations } from '../governance/audited-mutation.ts'
-import { AuditEventLog } from '../governance/audit-event-log.ts'
+import {
+  AuditEventLog,
+  workspaceAuditAttribution
+} from '../governance/audit-event-log.ts'
 import {
   recordSecurityEvidence,
   type SecurityEvidenceSink
 } from '../governance/security-recovery-evidence.ts'
 import { publishWebhookEventWith, WebhookPublisher } from './webhook-publisher.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+import { ResourceEntitlements } from '../billing/resource-entitlements.ts'
 import { hashSha256 } from '../crypto.ts'
 import {
   ApiTokenRegistry,
@@ -142,8 +141,7 @@ export function LiveApiTokenRegistry(
           const now = yield* DateTime.now
           const valid = yield* validateTokenCreation(input, DateTime.toEpochMillis(now))
           const admission = yield* prepareResourceAdmission('api_token').pipe(
-            Effect.provideService(Billing, billing),
-            Effect.provideService(BillingWorkspaceContext, ctx)
+            Effect.provideService(Billing, billing)
           )
           const token = mintApiToken()
           const createdAt = DateTime.formatIso(now)

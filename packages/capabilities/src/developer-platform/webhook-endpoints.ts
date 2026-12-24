@@ -1,7 +1,7 @@
 import { WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import { Context, Effect, type Redacted, Schema } from 'effect'
 
-import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
+import { type PlanLimitExceeded } from '../billing/errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type ListPageInput, type Page } from '../internal/keyset-cursor.ts'
 import { validateWebhookUrl, InvalidWebhookUrl } from './webhook-url.ts'

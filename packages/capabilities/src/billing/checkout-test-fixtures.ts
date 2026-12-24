@@ -4,7 +4,7 @@ import {
   testItem,
   testSubscriptionFields,
   paidInvoice
-} from '@b2b-saas-starter/billing/provider-test-fixtures'
+} from './provider-test-fixtures.ts'
 import { wireHttpClient } from '@b2b-saas-starter/failure/http-client'
 // Stripe fetch doubles return native Promises and throw transport failures;
 // vi.fn infers the callback's fetch signature.
@@ -18,25 +18,17 @@ import {
 } from '@b2b-saas-starter/db/schema/billing'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type EffectDatabase, type RawD1 } from '@b2b-saas-starter/db/service'
-import { Effect, Layer, Redacted } from 'effect'
+import { Effect, Redacted } from 'effect'
 import { HttpClient } from 'effect/http'
 import { and, eq } from 'drizzle-orm'
 import { vi } from 'vite-plus/test'
 
-import { AuditEventLog as BillingAuditEventLog } from '@b2b-saas-starter/billing/ports'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { inWorkspace } from '../testing/live-harness.ts'
-import {
-  BillingAuditLayer,
-  BillingNotificationLayer,
-  BillingWebhookLayer
-} from '../billing-adapters.ts'
-import { makeBillingLease } from '@b2b-saas-starter/billing/billing-lease'
-import { makeBillingSyncStore } from '@b2b-saas-starter/billing/billing-sync-store'
-import {
-  makeDurableCheckout,
-  type DurableCheckoutInput
-} from '@b2b-saas-starter/billing/checkout.live'
+import { makeBillingLease } from './billing-lease.ts'
+import { makeBillingSyncStore } from './billing-sync-store.ts'
+import { makeDurableCheckout, type DurableCheckoutInput } from './checkout.live.ts'
 
 export const workspaceId = WorkspaceId.make('wrk_live')
 export const secretKey = Redacted.make('sk_test_checkout')
@@ -438,7 +430,7 @@ export function durable<A, E>(
       'live-lab',
       Effect.gen(function* () {
         const db = yield* Database
-        const audit = yield* BillingAuditEventLog
+        const audit = yield* AuditEventLog
         const leases = yield* makeBillingLease()
         const syncStore = yield* makeBillingSyncStore()
         const checkout = makeDurableCheckout({
@@ -449,14 +441,7 @@ export function durable<A, E>(
           recordFailure: syncStore.fail
         })
         return yield* run(checkout, db).pipe(provideHttp)
-      }).pipe(
-        Effect.provide(
-          Layer.merge(
-            Layer.merge(BillingAuditLayer, BillingNotificationLayer),
-            BillingWebhookLayer
-          )
-        )
-      ),
+      }),
       { userId: UserId.make('usr_owner') }
     )
   )

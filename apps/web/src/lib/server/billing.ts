@@ -4,12 +4,12 @@ import {
   type BillingSynchronizationStatus,
   type ReconcileResult,
   type DisplayedPlan
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   type ResourceSelection,
   type ResourceEntitlement,
   type SeatUsage
-} from '@b2b-saas-starter/billing/plan-catalog'
+} from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 

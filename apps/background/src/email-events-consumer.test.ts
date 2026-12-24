@@ -5,8 +5,8 @@ import {
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { Database } from '@b2b-saas-starter/db/service'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
+import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
 import { Effect, Layer } from 'effect'
 import { expect, layer } from '@effect/vitest'
 

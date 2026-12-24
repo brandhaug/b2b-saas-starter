@@ -13,8 +13,8 @@ import {
   seatUsage,
   ResourceSelection,
   STARTER_PLAN
-} from '@b2b-saas-starter/billing/plan-catalog'
-import { type BillingLifecycle } from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/plan-catalog'
+import { type BillingLifecycle } from '@b2b-saas-starter/capabilities/billing/billing'
 import { WorkspaceBillingPage } from './workspace-billing-page'
 import {
   type ReconcileCheckout,

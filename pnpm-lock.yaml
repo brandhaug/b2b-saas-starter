@@ -402,9 +402,6 @@ importers:
       '@b2b-saas-starter/authz':
         specifier: workspace:*
         version: link:../../packages/authz
-      '@b2b-saas-starter/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
       '@b2b-saas-starter/capabilities':
         specifier: workspace:*
         version: link:../../packages/capabilities
@@ -457,9 +454,6 @@ importers:
 
   apps/background:
     dependencies:
-      '@b2b-saas-starter/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
       '@b2b-saas-starter/capabilities':
         specifier: workspace:*
         version: link:../../packages/capabilities
@@ -469,9 +463,6 @@ importers:
       '@b2b-saas-starter/email':
         specifier: workspace:*
         version: link:../../packages/email
-      '@b2b-saas-starter/email-delivery':
-        specifier: workspace:*
-        version: link:../../packages/email-delivery
       '@b2b-saas-starter/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -536,9 +527,6 @@ importers:
       '@b2b-saas-starter/authz':
         specifier: workspace:*
         version: link:../../packages/authz
-      '@b2b-saas-starter/billing':
-        specifier: workspace:*
-        version: link:../../packages/billing
       '@b2b-saas-starter/capabilities':
         specifier: workspace:*
         version: link:../../packages/capabilities
@@ -548,9 +536,6 @@ importers:
       '@b2b-saas-starter/email':
         specifier: workspace:*
         version: link:../../packages/email
-      '@b2b-saas-starter/email-delivery':
-        specifier: workspace:*
-        version: link:../../packages/email-delivery
       '@b2b-saas-starter/env':
         specifier: workspace:*
         version: link:../../packages/env
@@ -835,9 +820,6 @@ importers:
       '@b2b-saas-starter/authz':
         specifier: workspace:*
         version: link:../authz
-      '@b2b-saas-starter/billing':
-        specifier: workspace:*
-        version: link:../billing
       '@b2b-saas-starter/capabilities':
         specifier: workspace:*
         version: link:../capabilities
@@ -947,43 +929,6 @@ importers:
         specifier: 'catalog:'
         version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1(vitest@5.1.1))(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(jsdom@31.3.0(@noble/hashes@2.4.0))
 
-  packages/billing:
-    dependencies:
-      '@b2b-saas-starter/db':
-        specifier: workspace:*
-        version: link:../db
-      '@b2b-saas-starter/env':
-        specifier: workspace:*
-        version: link:../env
-      '@b2b-saas-starter/failure':
-        specifier: workspace:*
-        version: link:../failure
-      '@b2b-saas-starter/logger':
-        specifier: workspace:*
-        version: link:../logger
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@cloudflare/workers-types@5.20261217.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.1
-      stripe:
-        specifier: 'catalog:'
-        version: 23.4.0(@types/node@26.6.12)
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.8.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.3.0(@noble/hashes@2.4.0))(playwright@1.66.1)(typescript@7.1.2)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1(vitest@5.1.1))(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(jsdom@31.3.0(@noble/hashes@2.4.0))
-
   packages/capabilities:
     dependencies:
       '@b2b-saas-starter/ai':
@@ -992,15 +937,12 @@ importers:
       '@b2b-saas-starter/authz':
         specifier: workspace:*
         version: link:../authz
-      '@b2b-saas-starter/billing':
-        specifier: workspace:*
-        version: link:../billing
       '@b2b-saas-starter/db':
         specifier: workspace:*
         version: link:../db
-      '@b2b-saas-starter/email-delivery':
+      '@b2b-saas-starter/env':
         specifier: workspace:*
-        version: link:../email-delivery
+        version: link:../env
       '@b2b-saas-starter/failure':
         specifier: workspace:*
         version: link:../failure
@@ -1019,6 +961,9 @@ importers:
       ipaddr.js:
         specifier: 'catalog:'
         version: 2.5.0
+      stripe:
+        specifier: 'catalog:'
+        version: 23.4.0(@types/node@26.6.12)
     devDependencies:
       '@effect/vitest':
         specifier: 4.2.1
@@ -1084,12 +1029,12 @@ importers:
 
   packages/email:
     dependencies:
+      '@b2b-saas-starter/capabilities':
+        specifier: workspace:*
+        version: link:../capabilities
       '@b2b-saas-starter/db':
         specifier: workspace:*
         version: link:../db
-      '@b2b-saas-starter/email-delivery':
-        specifier: workspace:*
-        version: link:../email-delivery
       '@b2b-saas-starter/env':
         specifier: workspace:*
         version: link:../env
@@ -1121,40 +1066,6 @@ importers:
       '@types/react':
         specifier: 'catalog:'
         version: 19.3.4
-      typescript:
-        specifier: 'catalog:'
-        version: 7.1.2
-      vite:
-        specifier: 'catalog:'
-        version: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1)'
-      vite-plus:
-        specifier: 'catalog:'
-        version: 1.8.0(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1)(esbuild@0.28.2)(jiti@2.7.0)(jsdom@31.3.0(@noble/hashes@2.4.0))(playwright@1.66.1)(typescript@7.1.2)(yaml@2.9.1)
-      vitest:
-        specifier: 'catalog:'
-        version: 5.1.1(@opentelemetry/api@1.10.0)(@types/node@26.6.12)(@vitest/browser-preview@5.1.1)(@vitest/coverage-v8@5.1.1)(@vitest/ui@5.1.1(vitest@5.1.1))(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(typescript@7.1.2)(yaml@2.9.1))(jsdom@31.3.0(@noble/hashes@2.4.0))
-
-  packages/email-delivery:
-    dependencies:
-      '@b2b-saas-starter/db':
-        specifier: workspace:*
-        version: link:../db
-      '@b2b-saas-starter/failure':
-        specifier: workspace:*
-        version: link:../failure
-      drizzle-orm:
-        specifier: 'catalog:'
-        version: 1.0.0-rc.6(@cloudflare/workers-types@5.20261217.1)(@effect/sql-d1@4.2.1(effect@4.2.1))(@opentelemetry/api@1.10.0)(effect@4.2.1)(valibot@1.5.0(typescript@7.1.2))(zod@4.6.7)
-      effect:
-        specifier: 'catalog:'
-        version: 4.2.1
-    devDependencies:
-      '@effect/vitest':
-        specifier: 4.2.1
-        version: 4.2.1(effect@4.2.1)(vitest@5.1.1)
-      '@vitest/coverage-v8':
-        specifier: 'catalog:'
-        version: 5.1.1(@vitest/browser@5.1.1)(vitest@5.1.1)
       typescript:
         specifier: 'catalog:'
         version: 7.1.2

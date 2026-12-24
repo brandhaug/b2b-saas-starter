@@ -22,7 +22,7 @@ import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { LiveApiTokenRegistry } from '../developer-platform/api-token-registry.live.ts'
 import { ApiTokenRegistry } from '../developer-platform/api-token-registry.ts'
 import { failureTag } from '../internal/failure-tag.ts'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+import { ResourceEntitlements } from './resource-entitlements.ts'
 import {
   resourceEntitlementsContract,
   resourceAdmissionContract,

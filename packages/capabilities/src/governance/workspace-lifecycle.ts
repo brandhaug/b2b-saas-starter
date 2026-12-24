@@ -1,7 +1,6 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { AssistantDirectory } from '../assistant/directory.ts'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '../billing/billing.ts'
 import { Database } from '@b2b-saas-starter/db/service'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Context, Effect, Layer, Schema } from 'effect'
@@ -16,7 +15,8 @@ import { WorkspaceContext } from '../workspace-context.ts'
 import {
   AuditEventLog,
   recordCompletedMutationAudit,
-  recordCompletedAudit
+  recordCompletedAudit,
+  workspaceAuditAttribution
 } from './audit-event-log.ts'
 import { makeBindingCaller } from './plugin-binding-failure.ts'
 import { withWorkspaceDeletionFence } from './workspace-deletion-fence.live.ts'

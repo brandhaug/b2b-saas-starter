@@ -1,4 +1,3 @@
-import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import {
   WebhookDeliveryId,
   type WebhookEndpointId,
@@ -6,7 +5,10 @@ import {
 } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type RecordAuditEventInput } from '../governance/audit-event-log.ts'
+import {
+  type RecordAuditEventInput,
+  workspaceAuditAttribution
+} from '../governance/audit-event-log.ts'
 import { newCapabilityId } from '../internal/ids.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import {

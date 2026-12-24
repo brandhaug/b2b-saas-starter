@@ -6,7 +6,7 @@ import {
 } from './developer-platform/assistant-conversation-transport.ts'
 import { layerFromD1 } from '@b2b-saas-starter/db/service'
 import { Layer } from 'effect'
-import { type SeatSyncQueueBinding } from '@b2b-saas-starter/billing/seat-sync'
+import { type SeatSyncQueueBinding } from './billing/seat-sync.ts'
 import { type WebhookQueueBinding } from './developer-platform/webhook-publisher.ts'
 import { type NotificationEmailQueueBinding } from './notifications/notification-email-queue.ts'
 import {
@@ -21,7 +21,7 @@ import {
 import {
   liveWorkspaceContext,
   type WorkspaceCaller,
-  type WorkspaceServices
+  type WorkspaceContext
 } from './workspace-context.ts'
 import { type WorkspaceNotFound } from './errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
@@ -137,7 +137,7 @@ export function selectWorkspaceContextLayer(
   env: StarterEnv,
   slug: string,
   caller: WorkspaceCaller
-): Layer.Layer<WorkspaceServices, WorkspaceNotFound | CapabilityUnavailable> {
+): Layer.Layer<WorkspaceContext, WorkspaceNotFound | CapabilityUnavailable> {
   return liveWorkspaceContext(slug, caller).pipe(Layer.provide(layerFromD1(env.DB)))
 }
 
@@ -152,7 +152,7 @@ export function selectWorkspaceLayer(
   slug: string,
   caller: WorkspaceCaller
 ): Layer.Layer<
-  CapabilityServices | WorkspaceServices,
+  CapabilityServices | WorkspaceContext,
   WorkspaceNotFound | CapabilityUnavailable
 > {
   return Layer.mergeAll(

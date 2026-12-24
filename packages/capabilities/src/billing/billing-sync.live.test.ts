@@ -4,7 +4,7 @@ import {
   testItem,
   testSubscriptionFields,
   paidInvoice
-} from '@b2b-saas-starter/billing/provider-test-fixtures'
+} from './provider-test-fixtures.ts'
 import { wireHttpClient } from '@b2b-saas-starter/failure/http-client'
 import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
 import {
@@ -19,7 +19,7 @@ import {
 } from '@b2b-saas-starter/db/schema/developer-platform'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, RawD1 } from '@b2b-saas-starter/db/service'
-import { DateTime, type Context, Effect, Layer, Redacted } from 'effect'
+import { DateTime, type Context, Effect, Redacted } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
 import { expect, layer } from '@effect/vitest'
 import { vi } from 'vite-plus/test'
@@ -30,17 +30,9 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import {
-  Billing,
-  type ProcessProviderEventInput
-} from '@b2b-saas-starter/billing/billing'
-import { type StripeSubscriptionResponse } from '@b2b-saas-starter/billing/stripe'
-import { makeBillingSyncStore } from '@b2b-saas-starter/billing/billing-sync-store'
-import {
-  BillingAuditLayer,
-  BillingNotificationLayer,
-  BillingWebhookLayer
-} from '../billing-adapters.ts'
+import { Billing, type ProcessProviderEventInput } from './billing.ts'
+import { type StripeSubscriptionResponse } from './stripe.ts'
+import { makeBillingSyncStore } from './billing-sync-store.ts'
 import { type WebhookQueueMessage } from '../developer-platform/webhook-publisher.ts'
 import { WebhookDeliveries } from '../developer-platform/webhook-deliveries.ts'
 
@@ -279,11 +271,7 @@ function syncStoreRun<A, E>(
 ) {
   return inWorkspace(
     'live-lab',
-    Effect.flatMap(makeBillingSyncStore(), run).pipe(
-      Effect.provide(
-        Layer.mergeAll(BillingAuditLayer, BillingNotificationLayer, BillingWebhookLayer)
-      )
-    ),
+    Effect.flatMap(makeBillingSyncStore(), run),
     undefined,
     bindings
   )

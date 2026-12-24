@@ -6,7 +6,7 @@ import {
 import { DateTime, Effect, Layer } from 'effect'
 import { and, eq, inArray } from 'drizzle-orm'
 
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+import { ResourceEntitlements } from '../billing/resource-entitlements.ts'
 import { type AuditEventLog } from '../governance/audit-event-log.ts'
 import { type NotificationFeed } from '../notifications/notification-feed.ts'
 import { makeLiveAttemptHistory } from './webhook-attempt-history.live.ts'

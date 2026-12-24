@@ -7,7 +7,7 @@ import {
 import { and, eq, gt, isNull, or, sql } from 'drizzle-orm'
 import { PlanLimitExceeded } from './errors.ts'
 
-import { WorkspaceContext } from './ports.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { Billing } from './billing.ts'
 import { limitFor, type EntitlementResource } from './plan-catalog.ts'
 

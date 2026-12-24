@@ -6,8 +6,8 @@ import {
   Billing,
   type BillingInterface,
   type ReconcileResult
-} from '@b2b-saas-starter/billing/billing'
-import { ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
+} from '@b2b-saas-starter/capabilities/billing/billing'
+import { ResourceEntitlements } from '@b2b-saas-starter/capabilities/billing/resource-entitlements'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
 import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
@@ -15,7 +15,7 @@ import {
   planById,
   seatUsage,
   type ResourceSelection
-} from '@b2b-saas-starter/billing/plan-catalog'
+} from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { Effect } from 'effect'
 import { env as cloudflareEnv } from 'cloudflare:workers'
 

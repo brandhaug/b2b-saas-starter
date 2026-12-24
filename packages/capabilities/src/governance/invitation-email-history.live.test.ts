@@ -1,14 +1,14 @@
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { expect, layer } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { LiveEmailDelivery } from '../email-delivery/email-delivery.live.ts'
 import { LIVE_SUITE_TIMEOUT, TestDatabase } from '../testing/live-harness.ts'
 import { testWorkspaceContext } from '../workspace-context.ts'
 import {
   latestInvitationEmailHistory,
   listInvitationEmailHistory
 } from './invitation-email-history.ts'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
 
 const workspace = {
   id: WorkspaceId.make('wrk_live'),

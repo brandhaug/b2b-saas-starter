@@ -13,7 +13,7 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from './billing.ts'
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live billing', (it) => {
   describe('live billing', () => {

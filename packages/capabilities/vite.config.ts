@@ -21,13 +21,9 @@ export default defineConfig({
     }
   },
   test: {
-    // Imported billing and telemetry are measured in this shared report. Run
-    // their owned boundary tests alongside the Live capability tests.
-    include: [
-      'src/**/*.test.ts',
-      '../billing/src/**/*.test.ts',
-      '../logger/src/**/*.test.ts'
-    ],
+    // Imported telemetry is measured in this shared report. Run its boundary
+    // tests alongside the Live capability tests.
+    include: ['src/**/*.test.ts', '../logger/src/**/*.test.ts'],
     // Each live suite starts a D1 proxy. Bound concurrent proxies so local
     // validation does not exhaust ephemeral localhost ports.
     maxWorkers: 2,
@@ -37,12 +33,9 @@ export default defineConfig({
       allowExternal: true,
       include: [
         // Vitest 5 matches external files by absolute path. Keep measuring
-        // imported workspace sources as well as the explicit untested globs.
-        '**/src/**/*.ts',
-        '../billing/src/**/*.ts',
-        '../email-delivery/src/**/*.ts'
+        // imported workspace sources too.
+        '**/src/**/*.ts'
       ],
-      // Billing and email-delivery retain their Live integration tests here.
       // `src/testing/**` is the live suites' D1 fixture and fake plugin
       // bindings — test infrastructure, like the `*.test.ts` files it serves.
       exclude: ['**/*.test.ts', '**/src/testing/**'],

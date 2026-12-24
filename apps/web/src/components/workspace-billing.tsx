@@ -2,7 +2,7 @@ import { purchaseIntent } from '@/lib/purchase-intent'
 import {
   type BillingLifecycle,
   type BillingSynchronizationStatus
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import { Check, Minus, ExternalLink } from 'lucide-react'
 import { useRef, useState, type ReactNode } from 'react'
 import { DowngradeResourceSelector } from './workspace-billing-resources'
@@ -15,7 +15,7 @@ import {
   type ResourceEntitlement,
   type ResourceSelection,
   type SeatUsage
-} from '@b2b-saas-starter/billing/plan-catalog'
+} from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { CAPABILITY_UNAVAILABLE_ERROR_NAME } from '@/lib/capability-error'
 import { causeMessage } from '@/lib/cause-message'
 import { useServerAction } from '@/hooks/use-server-action'

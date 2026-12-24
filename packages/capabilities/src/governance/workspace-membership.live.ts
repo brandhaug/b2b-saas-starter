@@ -16,10 +16,7 @@ import { keysetResume } from '../internal/keyset-query.ts'
 import { countInIdChunks } from '../internal/d1-id-list.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { WorkspaceContext } from '../workspace-context.ts'
-import {
-  publishSeatSyncWith,
-  SeatSyncPublisher
-} from '@b2b-saas-starter/billing/seat-sync'
+import { publishSeatSyncWith, SeatSyncPublisher } from '../billing/seat-sync.ts'
 import { AuditEventLog, recordCompletedMutationAudit } from './audit-event-log.ts'
 import {
   publishWebhookEventWith,

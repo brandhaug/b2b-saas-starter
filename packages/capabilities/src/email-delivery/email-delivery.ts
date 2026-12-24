@@ -116,7 +116,7 @@ export type EmailDeliveryInterface = {
 export class EmailDelivery extends Context.Service<
   EmailDelivery,
   EmailDeliveryInterface
->()('@b2b-saas-starter/email-delivery/EmailDelivery') {}
+>()('./EmailDelivery.ts') {}
 
 /** Missing evidence never authorizes resending an accepted message. */
 export function isDeliveryUnconfirmed(

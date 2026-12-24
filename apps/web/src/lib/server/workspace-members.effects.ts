@@ -1,5 +1,5 @@
-import { seatUsage } from '@b2b-saas-starter/billing/plan-catalog'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { seatUsage } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import { type Member } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 import { WorkspaceInvitations } from '@b2b-saas-starter/capabilities/governance/workspace-invitations'
 import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'

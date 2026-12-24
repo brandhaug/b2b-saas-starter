@@ -4,7 +4,7 @@ Owns send claims and sanitized delivery evidence across auth, invitations and no
 
 ## Contracts
 
-[The contract](src/email-delivery.ts) separates trusted worker writes from identity-keyed reads. Caller guards authorize self-history and System Admin history. Invitation reads accept an explicit workspace identity; the capabilities package wraps them with `WorkspaceContext` plus an upstream invitation permission check. Resolving a user at send time fixes the history association; provider events must never discover or change that association.
+[The contract](email-delivery.ts) separates trusted worker writes from identity-keyed reads. Caller guards authorize self-history and System Admin history. Invitation reads accept an explicit workspace identity; `governance/invitation-email-history.ts` wraps them with `WorkspaceContext` plus an upstream invitation permission check. Resolving a user at send time fixes the history association; provider events must never discover or change that association.
 
 ## Pitfalls
 
@@ -14,5 +14,5 @@ Owns send claims and sanitized delivery evidence across auth, invitations and no
 - An interrupted attempt can be retried after its lease only for notifications/digests within the original creation window. Consumers must recheck relevance, permissions and preferences before claiming.
 - Missing provider evidence is not proof of failure. An unmatched event may race the acceptance write; the trusted consumer retries it briefly.
 - Auth recovery uses the auth provider's fresh-credential flow. Retained records must never include rendered bodies, secret links, OTPs or raw provider payloads.
-- Changes to terminal ordering belong in the contract cases, which the capabilities package runs on D1. Retention is not this package's: the shared retention rules in `capabilities` delete `email_deliveries` by creation time, so repeated events cannot keep evidence indefinitely.
+- Changes to terminal ordering belong in the contract cases, which `email-delivery.live.test.ts` runs on D1. The shared retention rules in `governance/retention-rules.ts` delete `email_deliveries` by creation time, so repeated events cannot keep evidence indefinitely.
 - A complaint can strengthen an existing failure without changing its status. Reordered weaker failure evidence must not erase it.

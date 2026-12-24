@@ -12,7 +12,7 @@ import { DateTime, Effect, Schedule } from 'effect'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
 
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { newCapabilityId } from './internal/ids.ts'
+import { newCapabilityId } from '../internal/ids.ts'
 import { initialSynchronizationStatus } from './synchronization-status.ts'
 
 export type BillingLease = {

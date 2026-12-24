@@ -36,7 +36,7 @@ export { value }
   },
   {
     name: 'email-delivery-implementation',
-    source: `export { makeEmailDelivery as value } from '${resolve(web, '../../packages/email-delivery/src/email-delivery.internal.ts')}'`,
+    source: `export { makeEmailDelivery as value } from '${resolve(web, '../../packages/capabilities/src/email-delivery/email-delivery.internal.ts')}'`,
     denied: 'email-delivery.internal'
   },
   {

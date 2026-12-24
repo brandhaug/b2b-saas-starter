@@ -1,5 +1,4 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { type JsonObject } from '@b2b-saas-starter/db/schema/json'
 import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { type SQL } from 'drizzle-orm'
@@ -12,7 +11,10 @@ import { type AuditEventMetadata } from './audit-event-metadata.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type Page } from '../internal/keyset-cursor.ts'
 import { type AuditEventType, type AuditTargetType } from './audit-event-taxonomy.ts'
-import { WorkspaceContext } from '../workspace-context.ts'
+import {
+  WorkspaceContext,
+  type WorkspaceContextInterface
+} from '../workspace-context.ts'
 import { captureMonitoringSignal } from '@b2b-saas-starter/logger/providers'
 import { type AuditView } from './audit-event-view.ts'
 export { AuditView, AuditViewField, defaultAuditView } from './audit-event-view.ts'
@@ -71,6 +73,28 @@ export type ListAuditEventsInput = {
  * list ceiling — see `internal/keyset-cursor.ts`.
  */
 export const AUDIT_EVENT_PAGE_SIZE = 100
+
+/** The attribution columns every workspace-scoped audit row carries. */
+export type AuditAttribution = {
+  readonly workspaceId: WorkspaceId
+  readonly actorUserId: UserId | null
+  readonly actorType: AuditActorTypeValue
+}
+
+/**
+ * Derives an audit row's attribution from the request context: its workspace,
+ * the resolved user (if any) and the caller's provenance. A new attribution
+ * column changes this function, not every audited write.
+ */
+export function workspaceAuditAttribution(
+  ctx: WorkspaceContextInterface
+): AuditAttribution {
+  return {
+    workspaceId: ctx.workspace.id,
+    actorUserId: ctx.actor?.userId ?? null,
+    actorType: ctx.actorType
+  }
+}
 
 export type RecordAuditEventInput = {
   readonly workspaceId?: WorkspaceId | null

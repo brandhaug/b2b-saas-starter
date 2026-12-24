@@ -1,5 +1,4 @@
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
@@ -12,7 +11,7 @@ import {
 } from '@b2b-saas-starter/failure/capability'
 
 import { WorkspaceContext } from '../workspace-context.ts'
-import { AuditEventLog } from './audit-event-log.ts'
+import { AuditEventLog, workspaceAuditAttribution } from './audit-event-log.ts'
 import { auditedMutations } from './audited-mutation.ts'
 
 /**

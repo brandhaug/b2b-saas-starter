@@ -7,7 +7,7 @@ import { type HttpClient } from 'effect/http'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type AuditPort as AuditEventLogInterface } from './ports.ts'
+import { type AuditEventLogInterface } from '../governance/audit-event-log.ts'
 import { type makeBillingLease, type BillingLease } from './billing-lease.ts'
 import { type billingStoreUnavailable } from './billing.ts'
 import {

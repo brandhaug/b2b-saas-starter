@@ -1,6 +1,6 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
 import { AssistantDirectory } from '../assistant/directory.ts'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '../billing/billing.ts'
 import { batch, Database, RawD1 } from '@b2b-saas-starter/db/service'
 import { apiTokens } from '@b2b-saas-starter/db/schema/developer-platform'
 import { emailDeliveries } from '@b2b-saas-starter/db/schema/email-delivery'

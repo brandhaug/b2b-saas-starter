@@ -2,16 +2,16 @@ import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import {
   Billing,
   type ProcessProviderEventInput
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   subscriptionLinkForStripeEvent,
   verifyStripeSignature
-} from '@b2b-saas-starter/billing/stripe'
-import { publishProviderEvent } from '@b2b-saas-starter/billing/seat-sync'
+} from '@b2b-saas-starter/capabilities/billing/stripe'
+import { publishProviderEvent } from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import {
   billingConfigured,
   billingOptionsFromEnv
-} from '@b2b-saas-starter/billing/billing-config'
+} from '@b2b-saas-starter/capabilities/billing/billing-config'
 import { hasValue } from '@b2b-saas-starter/env/server'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import { Effect, Redacted, Result, Schema } from 'effect'

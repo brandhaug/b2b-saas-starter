@@ -177,7 +177,7 @@ type SeatSyncPublisherInterface = {
 export class SeatSyncPublisher extends Context.Service<
   SeatSyncPublisher,
   SeatSyncPublisherInterface
->()('@b2b-saas-starter/billing/SeatSyncPublisher') {}
+>()('./SeatSyncPublisher.ts') {}
 
 /**
  * Best-effort seat-sync trigger: a queue outage annotates the wide event but

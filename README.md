@@ -25,8 +25,6 @@ Three Workers share the business-use-case layer in [packages/capabilities](packa
 - `apps/web`: public content, authenticated UI, server functions, and Better Auth.
 - `apps/api`: REST and MCP interfaces over the same workspace operations.
 - `apps/background`: webhook delivery, exports, billing synchronization, and notification email.
-- `packages/billing`: Stripe lifecycle, checkout recovery, and resource entitlements.
-- `packages/email-delivery`: transactional send claims and sanitized delivery evidence.
 
 D1 stores application and authentication state. Cloudflare Queues carry background work; optional R2 stores workspace exports. Checked-in MDX supplies public docs and their navigation metadata. LLM summaries are checked-in public text files. Alchemy provisions deployment resources from [alchemy.run.ts](alchemy.run.ts).
 

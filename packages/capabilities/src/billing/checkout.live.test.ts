@@ -6,7 +6,7 @@ import {
 } from '@b2b-saas-starter/db/schema/billing'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type BatchStatement } from '@b2b-saas-starter/db/service'
-import { DateTime, Effect, Layer } from 'effect'
+import { DateTime, Effect } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
 import { eq } from 'drizzle-orm'
 import { expect, layer } from '@effect/vitest'
@@ -17,20 +17,15 @@ import {
 } from '@b2b-saas-starter/failure/capability'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
 import {
-  BillingAuditLayer,
-  BillingNotificationLayer,
-  BillingWebhookLayer
-} from '../billing-adapters.ts'
-import {
   inWorkspace,
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import { makeBillingLease } from '@b2b-saas-starter/billing/billing-lease'
-import { makeBillingSyncStore } from '@b2b-saas-starter/billing/billing-sync-store'
-import { Billing } from '@b2b-saas-starter/billing/billing'
-import { makeDurableCheckout } from '@b2b-saas-starter/billing/checkout.live'
-import { updateStripeSubscriptionItemQuantity } from '@b2b-saas-starter/billing/stripe'
+import { makeBillingLease } from './billing-lease.ts'
+import { makeBillingSyncStore } from './billing-sync-store.ts'
+import { Billing } from './billing.ts'
+import { makeDurableCheckout } from './checkout.live.ts'
+import { updateStripeSubscriptionItemQuantity } from './stripe.ts'
 
 import {
   auditsOf,
@@ -161,15 +156,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
               expect(fixture.state.checkoutIdempotencyKeys[1]).toBe(
                 fixture.state.checkoutIdempotencyKeys[0]
               )
-            }).pipe(
-              Effect.provide(
-                Layer.merge(
-                  Layer.merge(BillingAuditLayer, BillingNotificationLayer),
-                  BillingWebhookLayer
-                )
-              ),
-              provideHttp
-            ),
+            }).pipe(provideHttp),
             { userId: UserId.make('usr_owner') }
           )
         )
@@ -240,15 +227,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
               expect(claim?.stripeSessionId).toBe('cs_checkout')
               expect(claim?.quantity).toBe(1)
               expect(claim?.successUrl).toBe('https://example.test/success')
-            }).pipe(
-              Effect.provide(
-                Layer.merge(
-                  Layer.merge(BillingAuditLayer, BillingNotificationLayer),
-                  BillingWebhookLayer
-                )
-              ),
-              provideHttp
-            ),
+            }).pipe(provideHttp),
             { userId: UserId.make('usr_owner') }
           )
         )

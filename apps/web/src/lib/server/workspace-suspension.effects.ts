@@ -5,7 +5,7 @@ import {
 } from '@b2b-saas-starter/capabilities/workspace-context'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { SsoConnections } from '@b2b-saas-starter/capabilities/governance/workspace-sso-connections'
-import { Billing } from '@b2b-saas-starter/billing/billing'
+import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   authorize,
   memberPrincipal,

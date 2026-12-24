@@ -17,7 +17,7 @@ import { dispatchTrackedEmail } from '@b2b-saas-starter/email/tracked'
 import {
   EmailDelivery,
   canResendInvitation
-} from '@b2b-saas-starter/email-delivery/email-delivery'
+} from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
 import { MembershipChangeRejected } from '@b2b-saas-starter/capabilities/errors'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { env } from 'cloudflare:workers'

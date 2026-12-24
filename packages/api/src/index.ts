@@ -21,7 +21,7 @@ import {
   WorkspaceSuspended,
   WorkspaceNotFound
 } from '@b2b-saas-starter/capabilities/errors'
-import { PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
+import { PlanLimitExceeded } from '@b2b-saas-starter/capabilities/billing/errors'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import {
   CreateWebhookEndpointPayload,

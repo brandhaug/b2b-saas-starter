@@ -8,7 +8,11 @@ import { batch, Database, RawD1 } from '@b2b-saas-starter/db/service'
 import { DateTime, Effect, Layer, Schema } from 'effect'
 import { and, eq, sql } from 'drizzle-orm'
 import { Billing } from './billing.ts'
-import { AuditEventLog, WorkspaceContext, workspaceAuditAttribution } from './ports.ts'
+import {
+  AuditEventLog,
+  workspaceAuditAttribution
+} from '../governance/audit-event-log.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import {
   EMPTY_RESOURCE_SELECTION,

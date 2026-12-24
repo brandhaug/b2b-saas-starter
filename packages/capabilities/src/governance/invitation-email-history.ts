@@ -1,4 +1,4 @@
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
 import { Effect } from 'effect'
 import { WorkspaceContext } from '../workspace-context.ts'
 

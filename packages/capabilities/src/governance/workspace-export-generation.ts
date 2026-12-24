@@ -18,13 +18,13 @@ import {
   type WorkspaceExportQueueMessage,
   type WorkspaceExportsInterface
 } from './workspace-export.ts'
-import { type WorkspaceContext, type WorkspaceServices } from '../workspace-context.ts'
+import { type WorkspaceContext } from '../workspace-context.ts'
 import { WorkspaceSuspensionService } from './workspace-suspension.ts'
 
 /** The trusted context adapter selected by the queue composition root. */
 export type ResolveWorkspace = (
   slug: string
-) => Layer.Layer<WorkspaceServices, WorkspaceNotFound | CapabilityUnavailable>
+) => Layer.Layer<WorkspaceContext, WorkspaceNotFound | CapabilityUnavailable>
 
 export type WorkspaceExportGenerationInput = {
   readonly message: WorkspaceExportQueueMessage

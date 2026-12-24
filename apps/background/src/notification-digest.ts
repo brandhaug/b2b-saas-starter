@@ -18,7 +18,7 @@ import {
   selectEmailDispatcherLayer
 } from '@b2b-saas-starter/email'
 import { dispatchTrackedEmail } from '@b2b-saas-starter/email/tracked'
-import { type EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { type EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
 import {
   NotificationDigestEmail,
   type DigestItem

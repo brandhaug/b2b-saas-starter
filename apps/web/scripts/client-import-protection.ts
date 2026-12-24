@@ -25,7 +25,7 @@ export const clientImportProtection = {
       /\/packages\/capabilities\/src\/.*\.live\.ts$/,
       // seed-identity is the data-only demo identity browser code may import;
       // the rest of the seed is server and test material.
-      /\/packages\/capabilities\/src\/(?:runtime|layers|seed-fixture|seed-statements|workspace-context|workspace-projections|billing-adapters|crypto)\.ts$/,
+      /\/packages\/capabilities\/src\/(?:runtime|layers|seed-fixture|seed-statements|workspace-context|workspace-projections|crypto)\.ts$/,
       /\/packages\/capabilities\/src\/assistant\/(?:runtime|lifecycle)\.ts$/,
       /\/packages\/capabilities\/src\/developer-platform\/assistant-conversation-(?:execution|admission|transport)\.ts$/,
       ...[
@@ -61,10 +61,8 @@ export const clientImportProtection = {
       ].map((name) => `**/packages/capabilities/src/developer-platform/${name}.ts`),
       /\/packages\/capabilities\/src\/internal\/(?:ids|queue-publisher|best-effort)\.ts$/,
       /\/packages\/capabilities\/src\/notifications\/(?:notification-fan-out|notification-preferences|notification-email-eligibility)\.ts$/,
-      /\/packages\/billing\/src\/.*\.live\.ts$/,
-      /\/packages\/billing\/src\/(?:stripe|billing-config|billing-lease|billing-sync-store|seat-sync)\.ts$/,
-      /\/packages\/email-delivery\/src\/.*\.live\.ts$/,
-      '**/packages/email-delivery/src/email-delivery.internal.ts',
+      /\/packages\/capabilities\/src\/billing\/(?:stripe|billing-config|billing-lease|billing-sync-store|seat-sync)\.ts$/,
+      '**/packages/capabilities/src/email-delivery/email-delivery.internal.ts',
       '**/packages/email/src/**',
       '**/packages/env/src/server.ts',
       /\/packages\/authz\/src\/(?:guard|assistant-access-token|mcp-access-token)\.ts$/,

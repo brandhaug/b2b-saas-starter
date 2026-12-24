@@ -1,4 +1,3 @@
-import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { DateTime, Effect, Layer, Schema } from 'effect'
@@ -6,7 +5,10 @@ import { webhookInvestigationTasks } from '@b2b-saas-starter/db/schema/developer
 import { Database } from '@b2b-saas-starter/db/service'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { newCapabilityId } from '../internal/ids.ts'
-import { AuditEventLog } from '../governance/audit-event-log.ts'
+import {
+  AuditEventLog,
+  workspaceAuditAttribution
+} from '../governance/audit-event-log.ts'
 import { auditedMutations } from '../governance/audited-mutation.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import {

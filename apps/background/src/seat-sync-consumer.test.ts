@@ -5,12 +5,12 @@ import {
   type ProcessProviderEventResult,
   type ReconcileWorkspaceInput,
   type SeatSyncResult
-} from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import {
   BillingQueueMessage,
   SeatSyncQueueMessage
-} from '@b2b-saas-starter/billing/seat-sync'
+} from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import {
   AuditEventLog,
   type RecordAuditEventInput

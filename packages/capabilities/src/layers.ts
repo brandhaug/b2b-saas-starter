@@ -25,15 +25,10 @@ import {
 } from './assistant/lifecycle.ts'
 import { type WebhookInvestigationTasks } from './developer-platform/webhook-investigation-tasks.ts'
 import { LiveWebhookInvestigationTasks } from './developer-platform/webhook-investigation-tasks.live.ts'
-import {
-  BillingAuditLayer,
-  BillingNotificationLayer,
-  BillingWebhookLayer
-} from './billing-adapters.ts'
 import { type Database, type RawD1 } from '@b2b-saas-starter/db/service'
 import { Layer } from 'effect'
-import { type EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { type EmailDelivery } from './email-delivery/email-delivery.ts'
+import { LiveEmailDelivery } from './email-delivery/email-delivery.live.ts'
 
 // developer-platform
 import { LiveApiTokenRegistry } from './developer-platform/api-token-registry.live.ts'
@@ -113,17 +108,17 @@ import {
 } from './governance/workspace-sso-connections.ts'
 
 // billing
-import { type Billing } from '@b2b-saas-starter/billing/billing'
-import { type ResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements'
-import { LiveResourceEntitlements } from '@b2b-saas-starter/billing/resource-entitlements.live'
-import { type BillingOptions } from '@b2b-saas-starter/billing/billing-config'
-import { LiveBilling } from '@b2b-saas-starter/billing/billing.live'
+import { type Billing } from './billing/billing.ts'
+import { type ResourceEntitlements } from './billing/resource-entitlements.ts'
+import { LiveResourceEntitlements } from './billing/resource-entitlements.live.ts'
+import { type BillingOptions } from './billing/billing-config.ts'
+import { LiveBilling } from './billing/billing.live.ts'
 import { PlatformHttpClientLive } from '@b2b-saas-starter/failure/http-client'
 import {
   LiveSeatSyncPublisher,
   type SeatSyncPublisher,
   type SeatSyncQueueBinding
-} from '@b2b-saas-starter/billing/seat-sync'
+} from './billing/seat-sync.ts'
 
 // notifications
 import { type NotificationEmailQueueBinding } from './notifications/notification-email-queue.ts'
@@ -290,11 +285,8 @@ export function makeLiveCapabilitiesLayer(
   // the same instance every other consumer reads.
   const feed = LiveNotificationFeed({
     emailQueue: options.notificationEmailQueue
-  }).pipe(Layer.provide(preferences), (notificationLayer) =>
-    BillingNotificationLayer.pipe(Layer.provideMerge(notificationLayer))
-  )
+  }).pipe(Layer.provide(preferences))
   const billing = LiveBilling(options.billing).pipe(
-    Layer.provide(BillingWebhookLayer.pipe(Layer.provideMerge(publisher))),
     Layer.provide(PlatformHttpClientLive)
   )
   const entitlements = LiveResourceEntitlements.pipe(Layer.provide(billing))
@@ -372,7 +364,6 @@ export function makeLiveCapabilitiesLayer(
     ),
     suspension
   ).pipe(
-    Layer.provide(BillingAuditLayer),
     // The user-admin capability notifies the impersonated user below its
     // interface, the export adapter notifies the requester below its, and the
     // webhook capability's dead-letter notification rides the same provide —

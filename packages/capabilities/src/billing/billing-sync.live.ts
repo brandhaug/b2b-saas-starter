@@ -44,7 +44,7 @@ import {
   type makeBillingSyncStore
 } from './billing-sync-store.ts'
 import { recoverCheckoutClaim } from './checkout-recovery.ts'
-import { AuditEventLog } from './ports.ts'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
 import {
   isCurrentSubscriptionStatus,
   listStripeCustomerSubscriptions,

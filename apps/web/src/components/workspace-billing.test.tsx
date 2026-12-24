@@ -2,8 +2,8 @@ import { ApiTokenId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import {
   effectivePlanDecision,
   emptySubscription
-} from '@b2b-saas-starter/billing/billing-state'
-import { type BillingSynchronizationStatus } from '@b2b-saas-starter/billing/billing'
+} from '@b2b-saas-starter/capabilities/billing/billing-state'
+import { type BillingSynchronizationStatus } from '@b2b-saas-starter/capabilities/billing/billing'
 import { fireEvent, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { Button } from '@/components/ui/button'
@@ -14,7 +14,7 @@ import {
   resourceEntitlement,
   seatUsage,
   type ResourceEntitlement
-} from '@b2b-saas-starter/billing/plan-catalog'
+} from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { type WorkspaceViewer } from '@/lib/permissions'
 import { deferred } from '@/test/deferred'
 import { renderWithRouter } from '@/test/router-harness'

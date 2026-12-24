@@ -7,8 +7,7 @@ import { type CapabilityServices } from '@b2b-saas-starter/capabilities/layers'
 import { NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import {
   WorkspaceContext,
-  type WorkspaceContextInterface,
-  type WorkspaceServices
+  type WorkspaceContextInterface
 } from '@b2b-saas-starter/capabilities/workspace-context'
 import { Effect, type Scope } from 'effect'
 
@@ -37,14 +36,14 @@ export type WorkspacePageFrame<Payload> = Effect.Effect<
   // The permission gate reads the session, and an expired one is a typed
   // failure rather than a defect (`server/auth.ts`).
   | UnauthorizedError,
-  CapabilityServices | WorkspaceServices | WorkspaceSuspensionService | Scope.Scope
+  CapabilityServices | WorkspaceContext | WorkspaceSuspensionService | Scope.Scope
 >
 
 /** The unread-notification count the workspace shell badges. */
 const unreadCount: Effect.Effect<
   number,
   CapabilityUnavailable,
-  NotificationFeed | WorkspaceServices
+  NotificationFeed | WorkspaceContext
 > = Effect.flatMap(NotificationFeed, (feed) => feed.unreadCount)
 
 /**
@@ -82,7 +81,7 @@ export function workspacePage<Segment, E, R>(
   | UnauthorizedError,
   | R
   | NotificationFeed
-  | WorkspaceServices
+  | WorkspaceContext
   | WorkspaceSuspensionService
   | StrongAuthentication
   | Scope.Scope

@@ -5,7 +5,7 @@ import { notifications } from '@b2b-saas-starter/db/schema/notifications'
 import { oauthClient, oauthConsent } from '@b2b-saas-starter/db/schema/oauth'
 import { personalDataExports } from '@b2b-saas-starter/db/schema/governance'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
-import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
 import { Clock, DateTime, Effect, Layer } from 'effect'
 import { and, eq, gt } from 'drizzle-orm'
 import {

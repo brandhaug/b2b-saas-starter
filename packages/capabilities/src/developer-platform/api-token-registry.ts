@@ -7,7 +7,7 @@ import {
   type InvalidApiTokenInput,
   type ApiTokenNotRotatable
 } from '../errors.ts'
-import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
+import { type PlanLimitExceeded } from '../billing/errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type ListPageInput, type Page } from '../internal/keyset-cursor.ts'
 import { type WorkspaceContext } from '../workspace-context.ts'
