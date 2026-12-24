@@ -155,8 +155,8 @@ export function LiveWorkspaceInvitations(
               .where(eq(workspaceInvitations.workspaceId, ctx.workspace.id))
               // Newest first, as the interface promises. `id` breaks
               // `createdAt` ties (the plugin stamps whole seconds, so a burst
-              // of invitations shares one) — without it SQLite's row order is
-              // whatever the scan produced and the Seed adapter cannot match.
+              // of invitations shares one). Without it SQLite's row order is
+              // whatever the scan produced.
               .orderBy(
                 desc(workspaceInvitations.createdAt),
                 desc(workspaceInvitations.id)
@@ -183,10 +183,9 @@ export function LiveWorkspaceInvitations(
           // Canonical on the way in, so the row the plugin writes is the one
           // `pendingByEmail` and `requireRecipient` will both recognise.
           const email = normalizeInvitationEmail(input.email)
-          // One pending invitation per address, refused here with the machine
-          // reason both adapters share. The plugin refuses it too, but only
-          // with message text a caller would have to match on — and the
-          // fixture adapter has no plugin to ask at all.
+          // One pending invitation per address, refused here with a machine
+          // reason. The plugin refuses it too, but only with message text a
+          // caller would have to match on.
           const existing = yield* unavailable(
             pendingByEmail(db, ctx.workspace.id, email).limit(1)
           )
@@ -308,7 +307,7 @@ export function LiveWorkspaceInvitations(
  * collation is BINARY, so `Ada@example.test` and `ada@example.test` are two
  * different rows to SQLite and one and the same recipient to
  * `requireRecipient`. `lower()` on the column is what makes the lookup agree
- * with the acceptance rule (and with the Seed adapter).
+ * with the acceptance rule.
  */
 function pendingByEmail(db: EffectDatabase, workspaceId: WorkspaceId, email: string) {
   return db

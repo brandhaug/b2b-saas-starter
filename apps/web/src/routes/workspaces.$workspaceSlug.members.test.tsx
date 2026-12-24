@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -131,7 +133,7 @@ vi.mock('@/lib/server/auth', async (importOriginal) => ({
 
 describe('loadWorkspaceMembersHandler seat usage', () => {
   it('computes seat usage off the seed workspace’s per-seat plan', async () => {
-    // Seed layer (inert `cloudflare:workers` shim): `starter-lab` sits on the
+    // `starter-lab` sits on the
     // per-seat Team plan with four fixture members — billed per seat, never
     // over a ceiling.
     const data = await loadWorkspaceMembersHandler({ workspaceSlug: 'starter-lab' })

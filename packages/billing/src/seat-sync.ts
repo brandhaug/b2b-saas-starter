@@ -179,14 +179,6 @@ export class SeatSyncPublisher extends Context.Service<
   SeatSyncPublisherInterface
 >()('@b2b-saas-starter/billing/SeatSyncPublisher') {}
 
-export const SeedSeatSyncPublisher: Layer.Layer<SeatSyncPublisher> = Layer.succeed(
-  SeatSyncPublisher
-)({
-  // No queue in the fixture: the seed Billing adapter simulates quantity
-  // changes in memory (`SeedBilling.syncSeats`), which tests drive directly.
-  publish: () => Effect.void
-})
-
 /**
  * Best-effort seat-sync trigger: a queue outage annotates the wide event but
  * never fails the membership mutation that produced it — the same contract

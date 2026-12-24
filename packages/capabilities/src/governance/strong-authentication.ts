@@ -122,20 +122,6 @@ export function evaluateStrongAuthentication(
   }
 }
 
-export const SeedStrongAuthentication: Layer.Layer<StrongAuthentication> =
-  Layer.succeed(StrongAuthentication)({
-    status: () =>
-      Effect.succeed({
-        qualified: false,
-        recent: false,
-        recovering: false,
-        hasFactors: false,
-        passwordVerified: false
-      }),
-    require: () => Effect.fail(new StrongAuthenticationRequired()),
-    requireRecent: () => Effect.fail(new StrongAuthenticationRequired())
-  })
-
 export const LiveStrongAuthentication: Layer.Layer<
   StrongAuthentication,
   never,

@@ -1,11 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { Effect, Layer, ManagedRuntime } from 'effect'
-import { SeedAssistantDirectory } from '@b2b-saas-starter/capabilities/assistant/directory.seed'
-import {
-  type AssistantConversationLifecycle,
-  AssistantConversationLifecycleLayer
-} from '@b2b-saas-starter/capabilities/assistant/lifecycle'
+import { executeSql, insertUser } from '@/test/seeded-worker-env'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { Effect } from 'effect'
 import { AssistantDirectory } from '@b2b-saas-starter/capabilities/assistant/directory'
 import { runCapabilities } from '../capabilities'
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -18,17 +14,15 @@ const actor = vi.hoisted(() => ({ userId: 'usr_departed' }))
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
-vi.mock('../capabilities', () => {
-  const runtime = ManagedRuntime.make(
-    AssistantConversationLifecycleLayer().pipe(
-      Layer.provideMerge(SeedAssistantDirectory)
-    )
+
+// A conversation can only be created while its workspace and creator exist.
+// Neither account is a member of this workspace.
+beforeAll(async () => {
+  await executeSql(
+    "INSERT INTO workspaces (id, slug, name) VALUES ('former-workspace', 'former-lab', 'Former Lab')"
   )
-  return {
-    runCapabilities: <A, E>(
-      effect: Effect.Effect<A, E, AssistantDirectory | AssistantConversationLifecycle>
-    ) => runtime.runPromise(effect)
-  }
+  await insertUser('usr_departed')
+  await insertUser('usr_other')
 })
 beforeEach(() => {
   actor.userId = 'usr_departed'

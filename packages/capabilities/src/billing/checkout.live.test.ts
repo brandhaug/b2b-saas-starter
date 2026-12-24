@@ -33,6 +33,7 @@ import { makeDurableCheckout } from '@b2b-saas-starter/billing/checkout.live'
 import { updateStripeSubscriptionItemQuantity } from '@b2b-saas-starter/billing/stripe'
 
 import {
+  auditsOf,
   baseClaim,
   checkoutInput,
   durable,
@@ -65,6 +66,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
             ])
             expect(fixture.state.checkoutCreates).toBe(1)
             expect(fixture.state.customerCreates).toBe(1)
+            expect(yield* auditsOf('billing.checkout_started')).toHaveLength(1)
           })
         )
       )
@@ -650,7 +652,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
     }
   )
 
-  it.effect('wires checkout and seat reconciliation through Billing', () => {
+  it.effect('audits checkout, seat changes and portal sessions through Billing', () => {
     const fixture = stripeFixture()
     return withStripe(
       fixture,
@@ -677,6 +679,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
             { concurrency: 'unbounded' }
           )
           expect(checkout.url).toContain('checkout.stripe.com')
+          expect(yield* auditsOf('billing.checkout_started')).toMatchObject([
+            {
+              actorUserId: 'usr_owner',
+              actorType: 'user',
+              targetId: workspaceId,
+              metadata: { planId: 'team', checkoutSessionId: 'cs_checkout' }
+            }
+          ])
           fixture.state.customerSubscriptions.push({
             id: 'sub_sync',
             customer: 'cus_checkout',
@@ -691,6 +701,26 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('durable checkout', (it) =>
           expect(synced.outcome).toBe('synced')
           expect(synced.quantity).toBe(2)
           expect(fixture.state.seatQuantities).toEqual([2])
+          expect(yield* auditsOf('billing.seats_changed')).toMatchObject([
+            {
+              actorUserId: null,
+              actorType: 'system',
+              targetId: workspaceId,
+              metadata: { quantity: 2, reason: 'checkout_test' }
+            }
+          ])
+          const portal = yield* billing.startPortalSession({
+            returnUrl: 'https://example.test/billing'
+          })
+          expect(portal.url).toContain('billing.stripe.com')
+          expect(yield* auditsOf('billing.portal_opened')).toMatchObject([
+            {
+              actorUserId: 'usr_owner',
+              actorType: 'user',
+              targetId: workspaceId,
+              metadata: { customerId: 'cus_checkout' }
+            }
+          ])
         }),
         { userId: UserId.make('usr_owner') },
         { billing: { secretKey, priceIds: { team: 'price_team' } } }

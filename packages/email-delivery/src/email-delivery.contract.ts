@@ -1,7 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Clock, DateTime, Effect, Random, Ref } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
-import { type expect as vitestExpect } from '@effect/vitest'
+import { expect } from '@effect/vitest'
 import {
   EmailDelivery,
   canResendInvitation,
@@ -28,7 +28,7 @@ export function fixedJitter(value: number): Random.Random {
   return { nextDoubleUnsafe: () => value, nextIntUnsafe: () => 0 }
 }
 
-export function emailDeliveryContractCases(expect: typeof vitestExpect) {
+export function emailDeliveryContractCases() {
   return [
     {
       name: 'a late accepted receipt survives lease renewal and a newer failed attempt',

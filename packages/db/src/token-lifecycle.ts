@@ -18,9 +18,6 @@
  * - the rotation-chain recursive CTE in
  *   `packages/billing/src/resource-entitlements.live.ts` resolves selected
  *   parents to their current leaf at commit time.
- * - the seed inventory registration in
- *   `packages/capabilities/src/developer-platform/api-token-registry.seed.ts`
- *   filters the same leaves in memory.
  */
 
 /** The rotation columns the predicates read, as plain nullable inputs. */

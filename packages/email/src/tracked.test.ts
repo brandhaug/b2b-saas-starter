@@ -1,10 +1,13 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
+import { user } from '@b2b-saas-starter/db/schema/auth'
+import { Database, layerFromD1 } from '@b2b-saas-starter/db/service'
+import { provisionTestD1 } from '@b2b-saas-starter/db/testing'
 import {
   EmailDelivery,
   type ClaimEmail
 } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { SeedEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.seed'
-import { describe, expect, it, vi } from '@effect/vitest'
+import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { expect, layer, vi } from '@effect/vitest'
 import { Effect, Layer } from 'effect'
 
 import {
@@ -16,16 +19,15 @@ import {
 import { dispatchTrackedEmail } from './tracked.ts'
 import { WorkspaceInvitationEmail } from './templates.tsx'
 
-const input = {
-  id: 'email_1',
+const recipientEmail = {
   purpose: 'notification',
   recipient: 'user@example.com',
   userId: UserId.make('usr_1'),
   workspaceId: null
-} satisfies ClaimEmail
+} satisfies Omit<ClaimEmail, 'id'>
 
 const message: EmailMessage = {
-  to: input.recipient,
+  to: recipientEmail.recipient,
   subject: 'A notification',
   element: WorkspaceInvitationEmail({
     workspaceName: 'Starter Lab',
@@ -39,7 +41,31 @@ function dispatcherLayer(
   return Layer.succeed(EmailDispatcher, { send })
 }
 
-describe('dispatchTrackedEmail', () => {
+/** A migrated D1 holding the account every send record references. */
+const EmailDeliveryOnD1 = LiveEmailDelivery.pipe(
+  Layer.provide(
+    Layer.unwrap(
+      Effect.gen(function* () {
+        const { d1 } = yield* Effect.acquireRelease(
+          Effect.promise(() => provisionTestD1()),
+          (testD1) => Effect.promise(() => testD1.dispose())
+        )
+        const database = layerFromD1(d1)
+        yield* Effect.gen(function* () {
+          const db = yield* Database
+          yield* db.insert(user).values({
+            id: recipientEmail.userId,
+            email: recipientEmail.recipient,
+            name: 'Recipient'
+          })
+        }).pipe(Effect.provide(database))
+        return database
+      })
+    )
+  )
+)
+
+layer(EmailDeliveryOnD1, { timeout: '120 seconds' })('dispatchTrackedEmail', (it) => {
   it.effect('persists provider acceptance and suppresses a duplicate send', () => {
     const send = vi.fn(() =>
       Effect.succeed({
@@ -51,6 +77,7 @@ describe('dispatchTrackedEmail', () => {
     )
 
     return Effect.gen(function* () {
+      const input = { ...recipientEmail, id: 'email_accepted' }
       const first = yield* dispatchTrackedEmail(input, message)
       const second = yield* dispatchTrackedEmail(input, message)
       const delivery = yield* EmailDelivery
@@ -65,7 +92,7 @@ describe('dispatchTrackedEmail', () => {
         acceptedAt: expect.any(String)
       })
       expect(record?.reason).toBeNull()
-    }).pipe(Effect.provide(Layer.merge(SeedEmailDelivery(), dispatcherLayer(send))))
+    }).pipe(Effect.provide(dispatcherLayer(send)))
   })
 
   it.effect('stores a sanitized transient outcome for a failed provider send', () => {
@@ -82,6 +109,7 @@ describe('dispatchTrackedEmail', () => {
     )
 
     return Effect.gen(function* () {
+      const input = { ...recipientEmail, id: 'email_transient' }
       const result = yield* Effect.result(dispatchTrackedEmail(input, message))
       const delivery = yield* EmailDelivery
       const record = yield* delivery.get(input.id)
@@ -94,7 +122,7 @@ describe('dispatchTrackedEmail', () => {
       expect(record?.providerMessageId).toBeNull()
       expect(record?.reason).not.toContain('E_RATE_LIMIT_EXCEEDED')
       expect(record?.reason).not.toContain('user@example.com')
-    }).pipe(Effect.provide(Layer.merge(SeedEmailDelivery(), dispatcherLayer(send))))
+    }).pipe(Effect.provide(dispatcherLayer(send)))
   })
 
   it.effect(
@@ -122,7 +150,7 @@ describe('dispatchTrackedEmail', () => {
 
       function runCase(current: (typeof cases)[number]) {
         return Effect.gen(function* () {
-          const currentInput = { ...input, id: current.id }
+          const currentInput = { ...recipientEmail, id: current.id }
           yield* Effect.result(dispatchTrackedEmail(currentInput, message))
           const delivery = yield* EmailDelivery
           const record = yield* delivery.get(currentInput.id)
@@ -132,18 +160,15 @@ describe('dispatchTrackedEmail', () => {
           })
         }).pipe(
           Effect.provide(
-            Layer.merge(
-              SeedEmailDelivery(),
-              dispatcherLayer((sent) =>
-                Effect.fail(
-                  new EmailSendError({
-                    message: `email send failed: ${current.failureKind}`,
-                    to: sent.to,
-                    subject: sent.subject,
-                    failureKind: current.failureKind,
-                    providerCode: 'E_RECIPIENT_SUPPRESSED'
-                  })
-                )
+            dispatcherLayer((sent) =>
+              Effect.fail(
+                new EmailSendError({
+                  message: `email send failed: ${current.failureKind}`,
+                  to: sent.to,
+                  subject: sent.subject,
+                  failureKind: current.failureKind,
+                  providerCode: 'E_RECIPIENT_SUPPRESSED'
+                })
               )
             )
           )

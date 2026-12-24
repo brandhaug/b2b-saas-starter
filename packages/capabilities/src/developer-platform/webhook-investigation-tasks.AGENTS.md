@@ -1,11 +1,12 @@
 # Webhook investigation tasks
 
 Saved delivery checks and exact replay proposals. `webhook-investigation-tasks.ts`
-owns the contract and shared behavior; Seed and Live own storage only.
+owns the schema, service tag and status machine; `webhook-investigation-tasks.live.ts`
+owns the operations and their D1 storage.
 
 - The module owns the task status machine (ADR 0077): tasks are born `proposed`
   or `completed` from the diagnosis, a proposal moves only to `approved` or
-  `cancelled`, and both stores claim a transition from `proposed` alone.
+  `cancelled`, and the adapter claims a transition from `proposed` alone.
   Approve and cancel consult `nextInvestigationTaskStatus` first: repeating
   approve or cancel returns the task unchanged, and cancelling a completed or
   approved task is refused. An
@@ -25,4 +26,3 @@ owns the contract and shared behavior; Seed and Live own storage only.
 - Saved evidence contains bounded attempt identifiers, timestamps, statuses and
   response codes. Payloads, signing headers and response bodies are excluded.
 - The task list returns the latest 30 tasks; direct lookup supports older task URLs.
-  Live records survive requests; Seed state belongs to its provided Layer scope.

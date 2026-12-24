@@ -38,7 +38,7 @@ Each record explains a current decision and the trade-off behind it. Update the 
 - [0040: Client server-state through loaders and server functions](./0040-loaders-and-server-functions-for-server-state.md)
 - [0041: TanStack Form for mutation forms](./0041-tanstack-form-for-mutation-forms.md)
 - [0042: TanStack Table for dense lists](./0042-tanstack-table-for-dense-lists.md)
-- [0044: Per-capability services with Seed and Live adapters](./0044-per-capability-effect-services-with-seed-and-live-adapters.md)
+- [0044: Per-capability Effect services](./0044-per-capability-effect-services.md)
 - [0045: Build-time syntax highlighting](./0045-build-time-syntax-highlighting-with-shiki.md)
 - [0046: Public content uses the starter domain](./0046-public-content-authored-fresh-not-ported.md)
 - [0047: MDX frontmatter owns public content metadata](./0047-mdx-frontmatter-as-content-source-of-truth.md)

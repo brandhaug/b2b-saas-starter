@@ -1,14 +1,20 @@
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
-import { describe, expect, it } from '@effect/vitest'
+import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { describe, expect, layer, test } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { buildWebHandler } from './http.ts'
 import { PAGED_TOOL_INPUT } from './mcp-catalog.ts'
 import { mcpDiscoveryDocument } from './mcp-discovery.ts'
 import { readOperations } from './operations.ts'
-import { jsonBody, mcpClient, mcpProtocolClient } from './test-utils.ts'
+import {
+  ApiHandler,
+  jsonBody,
+  mcpClient,
+  mcpProtocolClient,
+  seededApi
+} from './test-utils.ts'
 
 describe('mcp ↔ rest operation mirror', () => {
-  it('list tools advertise the paging input; non-list tools take none', () => {
+  test('list tools advertise the paging input; non-list tools take none', () => {
     const AdvertisedInput = Schema.Struct({
       properties: Schema.Record(Schema.String, Schema.Unknown)
     })
@@ -39,7 +45,7 @@ describe('mcp ↔ rest operation mirror', () => {
     }
   })
 
-  it('the paged tool input names the same paging vocabulary as the REST query', () => {
+  test('the paged tool input names the same paging vocabulary as the REST query', () => {
     // `ListPageQuery` (packages/api) owns this vocabulary for REST — optional
     // `cursor` string, optional `limit` number (ADR 0057). Pinning the Effect
     // schema's advertised shape here keeps the two surfaces from drifting on
@@ -67,9 +73,6 @@ describe('mcp ↔ rest operation mirror', () => {
  * boundary rather than cast, mirroring `index.test.ts`.
  */
 
-/** One web handler for the whole file: the transport's sessions live in it. */
-const handler = buildWebHandler({}).handler
-
 const bearer = {
   authorization: `Bearer ${SEED_API_TOKEN}`,
   'content-type': 'application/json',
@@ -78,38 +81,8 @@ const bearer = {
 
 const encodeJsonBody = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
 
-it.effect(
-  'rejects a JSON-RPC batch instead of executing multiple reads per request',
-  () =>
-    Effect.gen(function* () {
-      const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
-      const { sessionId } = yield* Effect.promise(() => client.initialize())
-      const response = yield* Effect.promise(() =>
-        handler(
-          new Request('https://api.test/mcp', {
-            method: 'POST',
-            headers: {
-              ...bearer,
-              'mcp-session-id': sessionId,
-              'mcp-protocol-version': '2025-11-25'
-            },
-            body: encodeJsonBody(
-              [1, 2].map((id) => ({
-                jsonrpc: '2.0',
-                id,
-                method: 'tools/call',
-                params: { name: 'get_workspace_overview', arguments: {} }
-              }))
-            )
-          })
-        )
-      )
-      expect(response.status).toBe(400)
-    })
-)
-
-function send(request: Request): Effect.Effect<Response> {
-  return Effect.promise(() => handler(request))
+function send(request: Request) {
+  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
 }
 
 /** A success envelope carrying a specific result shape; `.error` must be absent. */
@@ -148,7 +121,38 @@ const GuardFailureBody = Schema.Struct({
   message: Schema.String
 })
 
-describe('POST /mcp protocol', () => {
+layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) => {
+  it.effect(
+    'rejects a JSON-RPC batch instead of executing multiple reads per request',
+    () =>
+      Effect.gen(function* () {
+        const handler = yield* ApiHandler
+        const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
+        const { sessionId } = yield* Effect.promise(() => client.initialize())
+        const response = yield* Effect.promise(() =>
+          handler(
+            new Request('https://api.test/mcp', {
+              method: 'POST',
+              headers: {
+                ...bearer,
+                'mcp-session-id': sessionId,
+                'mcp-protocol-version': '2025-11-25'
+              },
+              body: encodeJsonBody(
+                [1, 2].map((id) => ({
+                  jsonrpc: '2.0',
+                  id,
+                  method: 'tools/call',
+                  params: { name: 'get_workspace_overview', arguments: {} }
+                }))
+              )
+            })
+          )
+        )
+        expect(response.status).toBe(400)
+      })
+  )
+
   it.effect('admin credentials expose reads and writes with distinct annotations', () =>
     Effect.gen(function* () {
       const client = yield* mcpProtocolClient
@@ -175,6 +179,7 @@ describe('POST /mcp protocol', () => {
 
   it.effect('a session-initialized client lists tools and calls them', () =>
     Effect.gen(function* () {
+      const handler = yield* ApiHandler
       const client = mcpClient(handler, bearer.authorization)
       yield* Effect.promise(() => client.initialize())
 
@@ -203,6 +208,7 @@ describe('POST /mcp protocol', () => {
 
   it.effect('initialize answers an unknown offered revision with the served one', () =>
     Effect.gen(function* () {
+      const handler = yield* ApiHandler
       const client = mcpClient(handler, bearer.authorization)
       const res = yield* Effect.promise(() =>
         client.rpc('initialize', {
@@ -332,6 +338,7 @@ describe('POST /mcp protocol', () => {
 
   it.effect('a notification is accepted with no reply body', () =>
     Effect.gen(function* () {
+      const handler = yield* ApiHandler
       const client = mcpClient(handler, bearer.authorization)
       yield* Effect.promise(() => client.initialize())
       const res = yield* Effect.promise(() =>

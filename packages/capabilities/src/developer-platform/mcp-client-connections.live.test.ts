@@ -272,9 +272,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         })
       )
 
-      // The contract cases that both adapters must satisfy from an empty
-      // store — the revoke-with-tokens flow above stays in this file, since
-      // its rows are the provider's writes.
+      // The contract cases. The revoke-with-tokens flow above stays in this
+      // file, since its rows are the provider's writes.
       const contractGrants = {
         active: {
           userId: UserId.make('usr_joiner'),
@@ -289,10 +288,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           workspaceId: WorkspaceId.make('wrk_live')
         }
       }
-      for (const contractCase of mcpClientConnectionsContractCases(
-        contractGrants,
-        expect
-      )) {
+      for (const contractCase of mcpClientConnectionsContractCases(contractGrants)) {
         it.effect(contractCase.name, () =>
           Effect.flatMap(insertContractGrantRows, () =>
             inWorkspace('live-lab', contractCase.assert)

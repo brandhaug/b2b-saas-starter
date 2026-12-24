@@ -213,13 +213,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
     })
 
     describe('mutations', () => {
-      // The same list the seed harness runs in `workspace-sso-connections.test.ts`
-      // — two adapters, one contract (capabilities invariant 4). Each case gets
-      // a fresh stand-in binding; the cases create what they assert on.
+      // Each case gets a fresh stand-in binding; the cases create what they
+      // assert on.
       describe('workspace sso connections contract (live)', () => {
         for (const contractCase of workspaceSsoConnectionsContractCases(
-          (slot) => `${slot}.contract.test`,
-          expect
+          (slot) => `${slot}.contract.test`
         )) {
           it.effect(contractCase.name, () =>
             Effect.flatMap(Database, (db) => {
@@ -397,7 +395,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             )
             expect(Option.isNone(outcome.updated)).toBe(true)
             expect(outcome.removed).toBe(false)
-            // Live-specific: the unknown id never reaches the plugin port at all.
+            // The unknown id never reaches the plugin port at all.
             expect(calls).toHaveLength(0)
           })
         }

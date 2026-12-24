@@ -1,5 +1,5 @@
 import { type WorkspaceOverviewProjection } from '@b2b-saas-starter/capabilities/workspace-projections'
-import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/governance/workspace-identity.seed'
+import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-identity'
 import { ArrowRightIcon, ChevronDownIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import {

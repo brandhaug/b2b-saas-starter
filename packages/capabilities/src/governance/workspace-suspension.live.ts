@@ -136,10 +136,10 @@ export const LiveWorkspaceSuspension: Layer.Layer<
             )
           )
         const wonTransition = sql`EXISTS (SELECT 1 FROM workspaces WHERE id = ${input.workspaceId} AND suspensionTransitionId = ${transitionId})`
-        const notice = yield* feed.prepareWorkspaceOwners(suspensionNotice(next), {
-          sql: wonTransition,
-          holds: Effect.succeed(true)
-        })
+        const notice = yield* feed.prepareWorkspaceOwners(
+          suspensionNotice(next),
+          wonTransition
+        )
         // The state change, its audit row, and the owners' notifications
         // commit in one batch, each conditional on this request being the one
         // that won the transition.
@@ -164,7 +164,6 @@ export const LiveWorkspaceSuspension: Layer.Layer<
           { workspaceId: input.workspaceId },
           { interruptRuns: true }
         )
-        yield* notice.commit
         yield* notice.publish
         return next
       })

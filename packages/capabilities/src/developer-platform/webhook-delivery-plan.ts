@@ -188,11 +188,11 @@ const webhookDeliveryTransitions = {
  * Authority split (ADR 0077): callers arrive with an already classified
  * target status (`planDeliveryAttempt`, the enqueue-failure path, the
  * dead-letter consumer) rather than a transition event, and only the store
- * that guards the write knows the row's current status. So adapters consume
+ * that guards the write knows the row's current status. So the store consumes
  * the map through the predicate sets derived from it below:
- * `dispatchableDeliveryStatuses` is the acceptance guard both stores apply,
- * and `settledDeliveryStatuses` is what dispatch-target reads and history
- * cleanup filter on.
+ * `dispatchableDeliveryStatuses` is its acceptance guard, and
+ * `settledDeliveryStatuses` is what dispatch-target reads and history cleanup
+ * filter on.
  */
 export function nextWebhookDeliveryStatus(
   status: WebhookDeliveryStatus,
@@ -223,9 +223,8 @@ const dispatchDecisions: ReadonlyArray<DeliveryDecision> = [
 ]
 
 /**
- * The statuses a recorded attempt may move — the rows the map lets every
- * dispatch outcome leave. The Live acceptance guard and the Seed `advances`
- * check compose from this set.
+ * The statuses a recorded attempt may move: the rows the map lets every
+ * dispatch outcome leave. The store's acceptance guard composes from this set.
  */
 export const dispatchableDeliveryStatuses: ReadonlyArray<WebhookDeliveryStatus> =
   deliveryStatuses.filter((status) =>
@@ -264,33 +263,6 @@ export const settledDeliveryStatuses: ReadonlyArray<WebhookDeliveryStatus> =
     Object.values(webhookDeliveryTransitions[status]).every((target) => target === null)
   )
 
-export function isSettledDeliveryStatus(status: WebhookDeliveryStatus): boolean {
-  return settledDeliveryStatuses.includes(status)
-}
-
-/**
- * A Seed delivery-history row so the operator surface (deliveries list,
- * replay) has something to show before any attempt is recorded. Absent
- * optional fields default the way a recorded attempt would leave them.
- * Lives on the plan module beside the delivery row types, so the seed fixture
- * can import it without a cycle through the adapters.
- */
-export type SeedWebhookDeliveryFixture = {
-  readonly id: WebhookDeliveryId
-  readonly endpointId: WebhookEndpointId
-  readonly eventType: string
-  readonly status: WebhookDeliveryStatus
-  readonly attempts: number
-  readonly lastAttemptAt: string
-  readonly responseStatus?: number | null
-  readonly nextAttemptAt?: string | null
-  readonly payload: Json
-  readonly requestHeaders?: Record<string, string> | null
-  readonly responseBody?: string | null
-  readonly replayedFrom?: WebhookDeliveryId | null
-  readonly workspaceId?: WorkspaceId
-}
-
 /**
  * The statuses an operator may replay: anything that has failed. A `pending`
  * row has not dispatched yet and a `delivered` row needs no operator help, so
@@ -316,8 +288,8 @@ export function isReplayableDeliveryStatus(status: WebhookDeliveryStatus): boole
 export const RESPONSE_BODY_MAX_LENGTH = 2048
 
 /**
- * How many delivery rows `listDeliveries` serves — the operator drawer's
- * history cap, named once so both adapters page identically.
+ * How many delivery rows `listDeliveries` serves, the operator drawer's
+ * history cap.
  */
 export const DELIVERIES_PAGE_SIZE = 20
 
@@ -349,14 +321,14 @@ const SECRET_ROTATION_GRACE = Duration.hours(24)
  * The rotation half of the secret state machine: when a rotation takes effect,
  * the secret it replaces stays valid for the grace window so the receiver can
  * finish rolling without dropping deliveries (the sender dual-signs during the
- * window — see `activeSigningSecrets`). Pure — both adapters persist the
- * expiry this returns next to the replacement secret.
+ * window, see `activeSigningSecrets`). Pure: the adapter persists the expiry
+ * this returns next to the replacement secret.
  */
 export function planSecretRotation(now: DateTime.Utc): string {
   return DateTime.formatIso(DateTime.addDuration(now, SECRET_ROTATION_GRACE))
 }
 
-/** The stored rotation columns, as a D1 row or Seed record holds them. */
+/** The stored rotation columns, as a D1 row holds them. */
 type StoredSigningSecretRotation = {
   readonly signingSecret: string
   readonly previousSigningSecret?: string | null
@@ -371,9 +343,9 @@ type SigningSecretRotation = {
 }
 
 /**
- * The read boundary for signing secrets: both dispatch adapters call this on
- * the row they just read, so the secrets are `Redacted` from storage onward.
- * An empty previous secret is no previous secret.
+ * The read boundary for signing secrets: dispatch calls this on the row it just
+ * read, so the secrets are `Redacted` from storage onward. An empty previous
+ * secret is no previous secret.
  */
 export function readSigningSecretRotation(
   stored: StoredSigningSecretRotation
@@ -492,9 +464,9 @@ const WEBHOOK_FAILURE_NOTIFY_RUNGS: ReadonlySet<number> = new Set([5, 10, 15])
 export const WEBHOOK_FAILURE_AUTO_DISABLE_AT = 20
 
 /**
- * The streak after an attempt writes: every failure — retryable, permanent,
- * or dead-lettered — climbs; only a delivered attempt resets. Pure, so the
- * Seed and Live adapters move the stored counter identically.
+ * The streak after an attempt writes: every failure (retryable, permanent, or
+ * dead-lettered) climbs; only a delivered attempt resets. Pure. The increment
+ * in `webhook-attempt-history.live.ts` is its SQL form.
  */
 export function nextConsecutiveFailures(
   current: number,

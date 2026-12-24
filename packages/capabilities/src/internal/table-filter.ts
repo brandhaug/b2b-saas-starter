@@ -1,15 +1,15 @@
 import { Schema } from 'effect'
 
 /**
- * The filter vocabulary every table view speaks — the audit log and global
- * deliveries views here, and the web app's in-memory tables — and the one
- * semantics both backends implement. Client-safe: the web app imports it.
+ * The filter vocabulary every table view speaks: the audit log and global
+ * deliveries views here (interpreted as SQL), and the web app's tables
+ * (interpreted in memory). Client-safe: the web app imports it.
  *
  * - `isEmpty` / `isNotEmpty` test presence and ignore the value. Absent and
  *   `''` are empty.
  * - Text `contains` and `is` fold case with the backend's `TextFold`: D1's
- *   `lower()` folds ASCII only, so Live and Seed pass `asciiFold` to agree row
- *   for row; the web app's tables pass the fold their quick search uses.
+ *   `lower()` folds ASCII only, so the SQL side folds operands with
+ *   `asciiFold`; the web app's tables pass the fold their quick search uses.
  * - `notContains` and `isNot` are exact complements, so an empty value
  *   matches them.
  * - `before`/`lt` and `after`/`gt` are synonyms. Ordering compares raw values
@@ -129,8 +129,8 @@ export function planTableFilter(
 }
 
 /**
- * The in-memory interpreter: Seed adapters pass `asciiFold`, the web app's
- * tables their quick-search fold.
+ * The in-memory interpreter, for the web app's tables. Pass the fold the caller
+ * searches with.
  */
 export function tableFilterMatches(
   condition: TableFilterCondition,

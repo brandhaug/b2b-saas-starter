@@ -148,6 +148,11 @@ so restarting does not overwrite edited demo data. To reseed, stop development,
 remove that seed file, and start again. Alchemy imports the regenerated SQL
 when its content changes.
 
+The app needs this database, but not a Cloudflare account. A Worker without a `DB`
+binding still answers `/health` and public pages, while every capability call fails
+with `CapabilityUnavailable`. Vitest suites use neither local database: they provision
+their own migrated D1, and suites that need demo data load the same seed SQL into it.
+
 The compiled E2E preview and database CLI tests use a separate Miniflare database:
 
 ```bash

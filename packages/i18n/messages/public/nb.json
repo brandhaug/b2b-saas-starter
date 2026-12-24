@@ -87,7 +87,7 @@
   "public_faq_q2": "Hvorfor Effect?",
   "public_faq_a2": "Effect gjør feil og tjenestekrav eksplisitte i funksjonens type. Webappen, API-et og bakgrunnsarbeideren bruker de samme kapabilitetene og bytter avhengigheter for lokal utvikling og tester.",
   "public_faq_q3": "Hvordan legger jeg til en ny kapabilitet?",
-  "public_faq_a3": "Legg funksjonen i packages/capabilities, med Seed- og Live-implementasjoner for avhengighetene. Kall den fra en arbeidsområderute, og legg til REST eller MCP ved behov.",
+  "public_faq_a3": "Legg tjenesten og D1-adapteren i packages/capabilities. Kall den fra en arbeidsområderute, og legg til REST eller MCP ved behov.",
   "public_faq_q4": "Må jeg konfigurere alle leverandører for å kjøre lokalt?",
   "public_faq_a4": "Nei. Stripe, Cloudflare Web Analytics, Turnstile, Cloudflare Email og KI-leverandører er inaktive når innstillingene mangler. Du kan kjøre referanseappen lokalt uten disse kontoene.",
   "public_faq_q5": "Hvordan fungerer utrullingen?",

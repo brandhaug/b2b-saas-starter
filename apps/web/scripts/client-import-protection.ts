@@ -22,10 +22,10 @@ export const clientImportProtection = {
       '**/*.effects.ts',
       '**/packages/auth/src/**',
       /\/packages\/db\/src\/(?!ids\.ts$|enums\.ts$)/,
-      // workspace-identity.seed is the established data-only demo identity,
-      // not a Seed adapter. Its imports still undergo graph checking.
-      /\/packages\/capabilities\/src\/(?!governance\/workspace-identity\.seed\.ts$).*\.(?:live|seed)\.ts$/,
-      /\/packages\/capabilities\/src\/(?:runtime|layers|workspace-context|workspace-projections|billing-adapters|crypto)\.ts$/,
+      /\/packages\/capabilities\/src\/.*\.live\.ts$/,
+      // seed-identity is the data-only demo identity browser code may import;
+      // the rest of the seed is server and test material.
+      /\/packages\/capabilities\/src\/(?:runtime|layers|seed-fixture|seed-statements|workspace-context|workspace-projections|billing-adapters|crypto)\.ts$/,
       /\/packages\/capabilities\/src\/assistant\/(?:runtime|lifecycle)\.ts$/,
       /\/packages\/capabilities\/src\/developer-platform\/assistant-conversation-(?:execution|admission|transport)\.ts$/,
       ...[
@@ -61,9 +61,9 @@ export const clientImportProtection = {
       ].map((name) => `**/packages/capabilities/src/developer-platform/${name}.ts`),
       /\/packages\/capabilities\/src\/internal\/(?:ids|queue-publisher|best-effort)\.ts$/,
       /\/packages\/capabilities\/src\/notifications\/(?:notification-fan-out|notification-preferences|notification-email-eligibility)\.ts$/,
-      /\/packages\/billing\/src\/.*\.(?:live|seed)\.ts$/,
+      /\/packages\/billing\/src\/.*\.live\.ts$/,
       /\/packages\/billing\/src\/(?:stripe|billing-config|billing-lease|billing-sync-store|seat-sync)\.ts$/,
-      /\/packages\/email-delivery\/src\/.*\.(?:live|seed)\.ts$/,
+      /\/packages\/email-delivery\/src\/.*\.live\.ts$/,
       '**/packages/email-delivery/src/email-delivery.internal.ts',
       '**/packages/email/src/**',
       '**/packages/env/src/server.ts',

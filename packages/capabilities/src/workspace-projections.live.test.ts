@@ -85,6 +85,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             expect(live?.notificationCount).toBeGreaterThanOrEqual(2)
           })
       )
+
+      it.effect('are absent for a user with no memberships', () =>
+        Effect.gen(function* () {
+          const items = yield* listWorkspacesForUser(UserId.make('usr_outsider'))
+          expect(items).toEqual([])
+        }).pipe(Effect.provide(makeLiveCapabilitiesLayer({})))
+      )
     })
   }
 )

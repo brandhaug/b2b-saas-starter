@@ -30,4 +30,4 @@ authority.
 
 > TODO(intent): severity field, per-actor read state, producers for tokens, role changes, plan changes.
 
-- `prepareWorkspaceOwners` prepares conditional notification statements for a producer-owned D1 batch. The condition is a `PreparedNotificationCondition`: a SQL predicate for Live's `WHERE`, and the same question as an effect for Seed. The producer runs `commit` where its own write commits and `publish` only after that; `publish` is email-only on both adapters. Workspace suspension uses it so a failed notification insert cannot leave an unannounced state change.
+- `prepareWorkspaceOwners` prepares conditional notification statements for a producer-owned D1 batch. The optional condition is a SQL predicate for the insert's `WHERE`. The producer adds `writes` to its batch and runs `publish` after the batch commits; `publish` only sends email. Workspace suspension uses it so a failed notification insert cannot leave an unannounced state change.

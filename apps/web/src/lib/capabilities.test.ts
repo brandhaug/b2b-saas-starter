@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { fixtureAuthModule } from '@/test/fixture-session'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
@@ -19,7 +21,7 @@ import {
 vi.mock('./server/auth', () => fixtureAuthModule({}, { userId: 'usr_martin' }))
 
 /**
- * The whole web enforcement path, end to end against the Seed layer: the
+ * The whole web enforcement path, end to end against the seeded D1: the
  * workspace context resolves the actor from the fixture members, the guard
  * decides, and the failure crosses the Effect → TanStack boundary as something
  * a form can display. `usr_martin` is the fixture owner, `usr_dev` a member.

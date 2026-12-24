@@ -45,12 +45,12 @@ Read [code conventions](docs/agents/code-conventions.md) when writing or reviewi
 
 1. Effect v4 typed errors, services, schemas, and HTTP API contracts for application behavior.
 2. Business use cases live in `packages/capabilities`, with billing and transactional email evidence owned by `packages/billing` and `packages/email-delivery`. Capabilities composes their application dependencies. Route handlers and UI components do not duplicate behavior.
-3. Provider-light local development: an optional provider whose env vars are unset stays inactive instead of failing the app.
+3. Provider-light local development: an optional provider whose env vars are unset stays inactive instead of failing the app. D1 is not optional: without a `DB` binding, capabilities fail with `CapabilityUnavailable`.
 4. Cloudflare-first primitives: Workers, D1, Queues, Email, Turnstile, Workers AI, Alchemy.
 5. Borrow interaction patterns from other products, never their domain language.
 6. No new architecture (games, PWA, realtime, Durable Objects) without a starter use case.
 7. Declaration merges belong in `.d.ts`; module declarations need a top-level import.
-8. Seed and Live adapters stay equivalent for the demo identity. `packages/capabilities/src/seed-fixture.ts` owns `usr_demo` / `starter-lab`; `scripts/seed.ts` adds only the password. SPA membership uses the fixture; identity drift can break navigation while full-page loads succeed.
+8. The Seed Workspace is plain data. In `packages/capabilities/src`, `seed-identity.ts` owns `usr_demo` / `starter-lab` and the members, `seed-fixture.ts` owns the remaining rows, and `seed-statements.ts` is the one path into a database, for development and tests alike. `scripts/seed.ts` adds only the password.
 
 ## Testing
 
@@ -58,7 +58,7 @@ Read [code conventions](docs/agents/code-conventions.md) when writing or reviewi
 - NEVER write unit tests after you write code.
 - Highly prefer E2E tests as the sole testing mechanism. Use them to verify complex features work. At the end of E2E tests, produce a verifiable and repeatable artifact with the reproduction command and observed results.
 - If you must test a system in isolation, FIRST write all the ways it could fail, THEN write the code.
-- Prefer tests that verify observable behavior across real boundaries. Avoid tests that merely repeat implementation details or assert mocked delegation. Before removing a test, map its meaningful assertions to retained or replacement coverage. Keep focused security, concurrency, failure-injection, and Seed/Live contract tests when E2E cannot cover them reliably.
+- Prefer tests that verify observable behavior across real boundaries. Avoid tests that merely repeat implementation details or assert mocked delegation. Before removing a test, map its meaningful assertions to retained or replacement coverage. Keep focused security, concurrency, failure-injection, and capability contract tests when E2E cannot cover them reliably.
 - Synchronize concurrent tests with `Deferred`, `Queue`, explicit events, or worker drains. Gate the contested boundary and await completion; sleeps, repeated `yieldNow`, and elapsed-time assertions do not prove ordering. Use `TestClock` for time-dependent behavior, and scope forked fibers so failures release them.
 - Browser tests wait for observable readiness and assert visible state with Playwright locators. SSR visibility alone does not prove hydration. Diagnose flakes from first-attempt evidence; do not repair them by adding retries or increasing timeouts. Existing runner deadlines remain failure bounds.
 

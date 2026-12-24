@@ -10,6 +10,7 @@ Optional providers activate from environment variables and Worker bindings.
 With their configuration absent, the starter uses an inactive or local adapter.
 `packages/env/src/server.ts` declares the variables and production config audit;
 `BETTER_AUTH_SECRET` and `BETTER_AUTH_URL` remain required for deployed auth.
+D1 is required everywhere; it is not an optional provider.
 
 ## Configure a provider
 
@@ -26,7 +27,7 @@ Restart development processes after changing configuration.
 | Google sign-in              | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                                                                  | No Google button                                                                              |
 | Workers AI                  | `WORKERS_AI_ENABLED=true` plus an `AI` binding                                                              | Selects configured OpenAI-compatible provider, otherwise persistent generation is unavailable |
 | OpenAI-compatible assistant | `OPENAI_API_KEY`; optional `OPENAI_BASE_URL`, `OPENAI_MODEL_ID`                                             | Persistent generation unavailable; stateless endpoint keeps its existing mock response        |
-| Workspace export            | `WORKSPACE_EXPORTS_ENABLED=true`, `API_PUBLIC_URL`                                                          | D1-backed export actions unavailable                                                          |
+| Workspace export            | `WORKSPACE_EXPORTS_ENABLED=true`, `API_PUBLIC_URL`                                                          | Export actions unavailable                                                                    |
 | Stripe                      | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_ID_TEAM`; optional `STRIPE_PRICE_ID_ENTERPRISE` | Plan display and local entitlement checks remain available                                    |
 | Cloudflare Web Analytics    | Alchemy supplies the production token; configure `PRIVACY_CONTROLLER_NAME` and `PRIVACY_CONTACT_EMAIL`      | No browser analytics beacon                                                                   |
 | OTLP                        | `OTEL_EXPORTER_OTLP_ENDPOINT`                                                                               | No OTLP export                                                                                |
@@ -36,7 +37,7 @@ Restart development processes after changing configuration.
 - Email: send an invitation on a deployed stack and inspect delivery history. Local log delivery does not prove Cloudflare sending works.
 - Turnstile: load `/sign-up` with both keys set. The widget should appear; missing or invalid challenge responses must be rejected. Verification outages fail closed.
 - Social sign-in: the configured provider's button appears on `/sign-in`. Complete a sign-in and inspect `/account` for the linked method.
-- Exports: request an archive as an owner, wait for its ready notification, then download it. Local D1 uses emulated R2 and Queues; the Seed adapter builds archives in memory.
+- Exports: request an archive as an owner, wait for its ready notification, then download it. Local development emulates R2 and Queues.
 - Billing: the billing page offers configured provider actions to an owner or admin. See [Stripe billing](/docs/integrations/stripe-billing) for setup and recovery.
 - Observability: see [Cloudflare observability and Web Analytics](/docs/integrations/cloudflare-observability) for server and browser behavior.
 

@@ -48,27 +48,6 @@ export const Member = Schema.Struct({
 export type Member = typeof Member.Type
 
 /**
- * Fabricates the identity fields the seed fixtures have no `user` table to
- * join, the way `SeedApiTokenRegistry.create` fabricates a token. The email is
- * derived unless one is known — an accepted invitation carries its real
- * address.
- */
-export function fabricateSeedMember(
-  userId: UserId,
-  role: WorkspaceRole,
-  email?: string
-): Member {
-  return {
-    id: userId,
-    name: userId,
-    email: email ?? `${userId}@seed.local`,
-    role,
-    systemRole: 'user',
-    banned: false
-  }
-}
-
-/**
  * Maps a stored workspace row onto the `Workspace` DTO. Every read that
  * returns a workspace goes through here — the context resolution, the
  * membership projection, and the lifecycle read-backs — so the projected

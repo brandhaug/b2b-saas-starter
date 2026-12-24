@@ -1,6 +1,6 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type UserAdminRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -13,13 +13,9 @@ import {
 } from './platform-user-admin.ts'
 
 /**
- * The platform-user-admin contract, written once and run against both adapters
- * (capabilities invariant 4): `index.test.ts` against the Seed layer with no
- * D1, `platform-user-admin.live.test.ts` against Live on a real one.
- *
- * The cases assert only what both adapters can honestly promise: ban/unban
- * round-trips through `listUsers`, and a role change reports the new role from
- * its own read-back.
+ * The platform-user-admin contract: the behavior cases
+ * `platform-user-admin.live.test.ts` runs on D1. Ban/unban round-trips through
+ * `listUsers`, and a role change reports the new role from its own read-back.
  */
 
 export type UserAdminContractIds = {
@@ -45,8 +41,7 @@ export type UserAdminContractCase = {
 }
 
 export function platformUserAdminContractCases(
-  ids: UserAdminContractIds,
-  expect: ContractExpect
+  ids: UserAdminContractIds
 ): ReadonlyArray<UserAdminContractCase> {
   return [
     {
@@ -55,7 +50,7 @@ export function platformUserAdminContractCases(
         const admin = yield* PlatformUserAdmin
         const users = yield* admin.listUsers
         const existing = users.find((each) => each.id === ids.existing)
-        expect(existing === undefined).toBe(false)
+        expect(existing).toBeDefined()
         expect(users.some((each) => each.id === ids.unknown)).toBe(false)
       })
     },
@@ -96,8 +91,7 @@ export function platformUserAdminContractCases(
       name: 'changes a workspace role and reports it from the read-back',
       assert: Effect.gen(function* () {
         const admin = yield* PlatformUserAdmin
-        // The membership this case needs is part of the fixture on both sides:
-        // seed memberships and live rows are arranged by the harnesses.
+        // The harness plants the membership this case changes.
         const changed = yield* admin.changeWorkspaceRole({
           userId: ids.existing,
           workspaceId: ids.workspaceId,
@@ -223,9 +217,7 @@ export function platformUserAdminContractCases(
  * rejected targets, and later grants erasing conservative recovery restrictions. */
 export function platformUserAdminRecoveryContract(
   ids: UserAdminContractIds,
-  records: ReadonlyArray<SecurityEvidenceRecord>,
-  source: SecurityEvidenceRecord['source'],
-  expect: ContractExpect
+  records: ReadonlyArray<SecurityEvidenceRecord>
 ) {
   return Effect.gen(function* () {
     const admin = yield* PlatformUserAdmin
@@ -238,7 +230,7 @@ export function platformUserAdminRecoveryContract(
         actorUserId: ids.admin
       })
     )
-    expect(records.length).toBe(0)
+    expect(records).toHaveLength(0)
     yield* admin.banUser({ userId: ids.existing, actorUserId: ids.admin })
     yield* admin.unbanUser({ userId: ids.existing, actorUserId: ids.admin })
     for (const role of ['member', 'owner'] satisfies Array<WorkspaceRole>) {
@@ -250,25 +242,22 @@ export function platformUserAdminRecoveryContract(
       })
     }
     expect(
-      records.map(({ kind, subjectId, workspaceId, source: recordSource }) => ({
+      records.map(({ kind, subjectId, workspaceId }) => ({
         kind,
         subjectId,
-        workspaceId,
-        source: recordSource
+        workspaceId
       }))
     ).toEqual([
-      { kind: 'account_banned', subjectId: ids.existing, workspaceId: null, source },
+      { kind: 'account_banned', subjectId: ids.existing, workspaceId: null },
       {
         kind: 'workspace_access_removed',
         subjectId: ids.existing,
-        workspaceId: ids.workspaceId,
-        source
+        workspaceId: ids.workspaceId
       },
       {
         kind: 'workspace_access_removed',
         subjectId: ids.existing,
-        workspaceId: ids.workspaceId,
-        source
+        workspaceId: ids.workspaceId
       }
     ])
   })

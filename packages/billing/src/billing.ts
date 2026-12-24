@@ -29,8 +29,7 @@ export function billingStoreUnavailable<A, E, R>(
  * plan catalog and its entitlement gate live in
  * [`plan-catalog.ts`](./plan-catalog.ts); the Stripe REST client, event
  * policies, and signature verifier live in [`stripe.ts`](./stripe.ts); the
- * seed adapter in [`billing.seed.ts`](./billing.seed.ts) and the D1-backed
- * adapter in [`billing.live.ts`](./billing.live.ts).
+ * D1-backed adapter in [`billing.live.ts`](./billing.live.ts).
  */
 
 /** The audit metadata for a plan change: the plan plus any provider detail. */

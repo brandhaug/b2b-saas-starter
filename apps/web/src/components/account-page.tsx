@@ -39,7 +39,7 @@ const NO_CONNECTIONS: ReadonlyArray<McpClientConnection> = []
  * its whole import graph into the route tree every page preloads.
  *
  * Rendered by the route test with the real loader payload
- * (`loadAccountPageHandler` against the Seed layer). The panels call the
+ * (`loadAccountPageHandler` over the Seed Workspace). The panels call the
  * Better Auth client directly, so their endpoints are driven by mocking
  * `@/lib/auth-client` where a test needs them. The preferences panel
  * renders only when the loader supplied preferences, so a test asserting the

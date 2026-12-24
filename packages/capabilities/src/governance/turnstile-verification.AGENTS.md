@@ -8,4 +8,4 @@ Tokens are single-use. Each `verify` call sends one `idempotency_key` and retrie
 
 The secret key is `Redacted`: the env reader applies `hasValue` and wraps it, `SiteverifyRequest.secret` carries it across the transport port, and only the siteverify POST body unwraps it. An empty `Redacted` secret still counts as unconfigured (`inactive`); the presence check reads its length and nothing else.
 
-`SiteverifyTransport` is the injectable HTTP port: it returns the raw `Response` and fails only when none arrived. There is no persisted state and no Seed/Live split.
+`SiteverifyTransport` is the injectable HTTP port: it returns the raw `Response` and fails only when none arrived. There is no persisted state.

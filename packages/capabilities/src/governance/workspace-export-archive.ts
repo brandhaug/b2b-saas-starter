@@ -6,7 +6,7 @@ import { type AuditEvent } from './audit-event-log.ts'
 import { type Member, type Workspace } from './workspace-identity.ts'
 import { type Invitation } from './workspace-invitations.ts'
 
-// oxlint-disable effect/noAsyncFunction -- platform adapter: the gzip pipeline is the web-standard CompressionStream (promise-based; no Effect service exists), and both call sites fold it in through Effect.tryPromise
+// oxlint-disable effect/noAsyncFunction -- platform adapter: the gzip pipeline is the web-standard CompressionStream (promise-based; no Effect service exists), and the caller folds it in through Effect.tryPromise
 
 /**
  * The workspace export archive (ADR 0055): what goes into the artifact and how

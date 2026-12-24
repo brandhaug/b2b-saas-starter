@@ -1,22 +1,15 @@
-import {
-  WebhookDeliveryId,
-  WebhookEndpointId,
-  type WorkspaceId
-} from '@b2b-saas-starter/db/ids'
+import { WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import {
   webhookInvestigationTaskStatuses,
   type WebhookInvestigationTaskStatus
 } from '@b2b-saas-starter/db/enums'
-import { Context, DateTime, Effect, Schema } from 'effect'
+import { Context, type Effect, Schema } from 'effect'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { newCapabilityId } from '../internal/ids.ts'
-import { WorkspaceContext } from '../workspace-context.ts'
+import { type WorkspaceContext } from '../workspace-context.ts'
 import {
-  deadLetteredDeliveryStatus,
   deliveredDeliveryStatus,
   isDispatchableDeliveryStatus
 } from './webhook-delivery-plan.ts'
-import { WebhookDeliveries } from './webhook-deliveries.ts'
 
 /**
  * The owner of the `webhook_investigation_tasks.status` machine (ADR 0077).
@@ -31,8 +24,8 @@ import { WebhookDeliveries } from './webhook-deliveries.ts'
  * - the `webhook_investigation_tasks.status` column constraint restates the
  *   vocabulary below (schema in `packages/db`, migration
  *   `20260912202956_fresh_wild_pack`).
- * - the Live transition claim and the Seed claim guard pin the source row
- *   to `proposedInvestigationTaskStatus` — the only status a stored
+ * - the transition claim in `webhook-investigation-tasks.live.ts` pins the
+ *   source row to `proposedInvestigationTaskStatus`, the only status a stored
  *   transition may leave.
  */
 
@@ -80,9 +73,9 @@ export function nextInvestigationTaskStatus(
 }
 
 /**
- * The status a store writes when it claims a proposal for one outcome. Both
- * stores claim from `proposedInvestigationTaskStatus` alone, where every
- * outcome is legal.
+ * The status the store writes when it claims a proposal for one outcome. It
+ * claims from `proposedInvestigationTaskStatus` alone, where every outcome is
+ * legal.
  */
 export function claimedInvestigationTaskStatus(
   transition: InvestigationTaskTransition
@@ -190,25 +183,6 @@ export class WebhookInvestigationTasks extends Context.Service<
   }
 >()('@b2b-saas-starter/capabilities/WebhookInvestigationTasks') {}
 
-/** The two persistence adapters share all investigation and replay behavior. */
-export type InvestigationTaskStore = {
-  readonly get: (
-    workspaceId: WorkspaceId,
-    taskId: string
-  ) => Effect.Effect<WebhookInvestigationTask | null, CapabilityUnavailable>
-  readonly list: (
-    workspaceId: WorkspaceId
-  ) => Effect.Effect<ReadonlyArray<WebhookInvestigationTask>, CapabilityUnavailable>
-  readonly insert: (
-    task: WebhookInvestigationTask
-  ) => Effect.Effect<void, CapabilityUnavailable, WorkspaceContext>
-  /** Claims a proposal for one outcome; `false` when it is no longer proposed. */
-  readonly transition: (
-    task: WebhookInvestigationTask,
-    transition: InvestigationTaskTransition
-  ) => Effect.Effect<boolean, CapabilityUnavailable, WorkspaceContext>
-}
-
 /**
  * A replay's current delivery status is the authority for its task
  * outcome, read through the delivery owner's vocabulary: a dispatchable
@@ -229,196 +203,6 @@ export function investigationReplayOutcome(
     return 'pending'
   }
   return 'failed'
-}
-
-/** Why a task refused cancellation: an approved replay may be in flight. */
-function cancellationRefused(status: WebhookInvestigationTaskStatus) {
-  if (status === approvedInvestigationTaskStatus) {
-    return new WebhookInvestigationTaskRejected({ reason: 'already_approved' })
-  }
-  return new WebhookInvestigationTaskRejected({ reason: 'not_proposed' })
-}
-
-export function makeInvestigationTasks(store: InvestigationTaskStore) {
-  return Effect.gen(function* () {
-    const webhooks = yield* WebhookDeliveries
-    const read = Effect.fn('WebhookInvestigationTasks.read')(function* (
-      taskId: string
-    ) {
-      const ctx = yield* WorkspaceContext
-      const task = yield* store.get(ctx.workspace.id, taskId)
-      if (task === null) {
-        return yield* new WebhookInvestigationTaskNotFound({ taskId })
-      }
-      return task
-    })
-    const inspect = Effect.fn('WebhookInvestigationTasks.inspect')(function* (
-      deliveryId: WebhookDeliveryId
-    ) {
-      return yield* webhooks
-        .inspectDelivery({ deliveryId })
-        .pipe(
-          Effect.catchTag('WebhookDeliveryNotFound', () =>
-            Effect.fail(
-              new WebhookInvestigationTaskRejected({ reason: 'source_unavailable' })
-            )
-          )
-        )
-    })
-    const project = Effect.fn('WebhookInvestigationTasks.project')(function* (
-      task: WebhookInvestigationTask
-    ) {
-      if (task.replayDeliveryId === null) {
-        return task
-      }
-      const result = yield* webhooks
-        .inspectDelivery({ deliveryId: task.replayDeliveryId })
-        .pipe(
-          Effect.map(({ delivery }) => investigationReplayOutcome(delivery.status)),
-          Effect.catchTag('WebhookDeliveryNotFound', () =>
-            Effect.succeed<WebhookInvestigationTask['outcome']>('unavailable')
-          )
-        )
-      return { ...task, outcome: result }
-    })
-    const create = Effect.fn('WebhookInvestigationTasks.create')(function* (input: {
-      readonly deliveryId: WebhookDeliveryId
-      readonly question: string
-    }) {
-      const ctx = yield* WorkspaceContext
-      const { delivery, endpoint, attempts } = yield* inspect(input.deliveryId)
-      let diagnosis: WebhookInvestigationTask['diagnosis'] = 'unknown'
-      if (delivery.status === deliveredDeliveryStatus) {
-        diagnosis = 'delivered'
-      } else if (isDispatchableDeliveryStatus(delivery.status)) {
-        diagnosis = 'retrying'
-      } else if (!endpoint.enabled) {
-        diagnosis = 'endpoint_disabled'
-      } else if (
-        delivery.responseStatus !== null &&
-        delivery.responseStatus >= 400 &&
-        delivery.responseStatus < 500
-      ) {
-        diagnosis = 'receiver_rejected'
-      } else if (delivery.status === deadLetteredDeliveryStatus) {
-        diagnosis = 'receiver_unavailable'
-      }
-      const now = DateTime.formatIso(yield* DateTime.now)
-      const status = initialInvestigationTaskStatus(diagnosis)
-      const task: WebhookInvestigationTask = {
-        id: yield* newCapabilityId('task'),
-        sourceDeliveryId: delivery.id,
-        requestedBy: ctx.actor?.userId ?? null,
-        question: input.question,
-        status,
-        diagnosis,
-        evidence: {
-          endpointId: endpoint.id,
-          endpointUrl: endpoint.url,
-          eventType: delivery.eventType,
-          deliveryStatus: delivery.status,
-          lastResponseStatus: delivery.responseStatus,
-          attempts: attempts
-            .toSorted(
-              (a, b) =>
-                b.attemptedAt.localeCompare(a.attemptedAt) || b.id.localeCompare(a.id)
-            )
-            .slice(0, 10)
-            .map((attempt) => ({
-              id: attempt.id,
-              attemptedAt: attempt.attemptedAt,
-              responseStatus: attempt.responseStatus,
-              status: attempt.status
-            }))
-        },
-        replayDeliveryId: null,
-        outcome: null,
-        createdAt: now,
-        updatedAt: now
-      }
-      yield* store.insert(task)
-      return task
-    })
-    const get = Effect.fn('WebhookInvestigationTasks.get')(function* (input: TaskId) {
-      return yield* project(yield* read(input.taskId))
-    })
-    const list = Effect.gen(function* () {
-      const ctx = yield* WorkspaceContext
-      return yield* Effect.forEach(yield* store.list(ctx.workspace.id), project, {
-        concurrency: 4
-      })
-    }).pipe(Effect.withSpan('WebhookInvestigationTasks.list'))
-    const approve = Effect.fn('WebhookInvestigationTasks.approve')(function* (
-      input: TaskId
-    ) {
-      const transition = { kind: 'approve' } as const
-      let task = yield* read(input.taskId)
-      // The machine refuses approval from every status but proposed and
-      // already-approved (the map's only legal `approve` sources).
-      if (nextInvestigationTaskStatus(task.status, transition) === null) {
-        return yield* new WebhookInvestigationTaskRejected({ reason: 'not_proposed' })
-      }
-      if (task.status === proposedInvestigationTaskStatus) {
-        const { endpoint, delivery } = yield* inspect(task.sourceDeliveryId)
-        if (
-          endpoint.url !== task.evidence.endpointUrl ||
-          !endpoint.enabled ||
-          delivery.status !== task.evidence.deliveryStatus
-        ) {
-          return yield* new WebhookInvestigationTaskRejected({
-            reason: 'proposal_changed'
-          })
-        }
-        yield* store.transition(task, transition)
-        task = yield* read(task.id)
-        if (task.status !== claimedInvestigationTaskStatus(transition)) {
-          return yield* new WebhookInvestigationTaskRejected({ reason: 'not_proposed' })
-        }
-      }
-      yield* webhooks
-        .replayDelivery({
-          deliveryId: task.sourceDeliveryId,
-          replayDeliveryId: WebhookDeliveryId.make(`replay_${task.id}`),
-          expectedEndpointUrl: task.evidence.endpointUrl,
-          expectedStatus: deadLetteredDeliveryStatus
-        })
-        .pipe(
-          Effect.catchTags({
-            WebhookDeliveryNotFound: () =>
-              Effect.fail(
-                new WebhookInvestigationTaskRejected({ reason: 'source_unavailable' })
-              ),
-            WebhookDispatchRejected: () =>
-              Effect.fail(
-                new WebhookInvestigationTaskRejected({ reason: 'proposal_changed' })
-              )
-          })
-        )
-      return yield* project(task)
-    })
-    const cancel = Effect.fn('WebhookInvestigationTasks.cancel')(function* (
-      input: TaskId
-    ) {
-      const transition = { kind: 'cancel' } as const
-      const task = yield* read(input.taskId)
-      if (nextInvestigationTaskStatus(task.status, transition) === null) {
-        return yield* cancellationRefused(task.status)
-      }
-      // A repeat cancellation is already settled; only a proposal is claimed.
-      if (task.status !== proposedInvestigationTaskStatus) {
-        return task
-      }
-      yield* store.transition(task, transition)
-      // A concurrent cancellation that won the claim still leaves the
-      // requested outcome; a concurrent approval does not.
-      const result = yield* read(task.id)
-      if (result.status !== claimedInvestigationTaskStatus(transition)) {
-        return yield* cancellationRefused(result.status)
-      }
-      return result
-    })
-    return WebhookInvestigationTasks.of({ create, get, list, approve, cancel })
-  })
 }
 
 /** The stored side effects of claiming a proposal for one outcome. */

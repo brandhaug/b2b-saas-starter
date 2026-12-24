@@ -5,7 +5,7 @@ import {
   WorkspaceId
 } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it, layer } from '@effect/vitest'
-import { Effect, Layer } from 'effect'
+import { Effect } from 'effect'
 import { eq } from 'drizzle-orm'
 import { Database } from '@b2b-saas-starter/db/service'
 import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
@@ -14,12 +14,10 @@ import {
   webhookEndpoints
 } from '@b2b-saas-starter/db/schema/developer-platform'
 import { TestDatabase, LIVE_SUITE_TIMEOUT } from '../testing/live-harness.ts'
-import { SeedLayer, makeLiveCapabilitiesLayer } from '../layers.ts'
-import { AuditEventLog, SeedAuditEventLog } from '../governance/audit-event-log.ts'
+import { makeLiveCapabilitiesLayer } from '../layers.ts'
 import { planAdminReplay, WebhookDeliveryAdmin } from './webhook-delivery-admin.ts'
 import { failureTag } from '../internal/failure-tag.ts'
-import { SeedWebhooks } from './webhooks.seed.ts'
-import { WebhookPublisher, type WebhookQueueMessage } from './webhook-publisher.ts'
+import { type WebhookQueueMessage } from './webhook-publisher.ts'
 import {
   adminDeliveryFixtures,
   webhookDeliveryAdminContract
@@ -39,20 +37,6 @@ const endpoints = [
     url: 'https://example.com/b',
     enabled: true,
     events: ['demo.event']
-  }
-]
-const workspaces = [
-  {
-    id: WorkspaceId.make('wrk_live'),
-    slug: 'live-lab',
-    name: 'Live Lab',
-    planId: 'team'
-  },
-  {
-    id: WorkspaceId.make('wrk_other'),
-    slug: 'other-lab',
-    name: 'Other Lab',
-    planId: 'team'
   }
 ]
 
@@ -87,49 +71,6 @@ describe('admin replay payload evidence', () => {
   )
 })
 
-describe('Seed admin webhooks without WorkspaceContext', () => {
-  it.effect('pages globally and replays with an explicit admin actor', () => {
-    const messages: Array<
-      Omit<WebhookQueueMessage, 'deliveryId'> & {
-        readonly deliveryId?: WebhookDeliveryId | undefined
-      }
-    > = []
-    const publisher = Layer.succeed(WebhookPublisher)({
-      publish: () => Effect.void,
-      publishForWorkspace: () => Effect.void,
-      enqueue: (input) =>
-        Effect.sync(() => {
-          messages.push(input)
-        })
-    })
-    const audit = SeedAuditEventLog(
-      [],
-      [{ id: UserId.make('usr_sysadmin'), name: 'Sys Admin' }]
-    )
-    const seed = SeedWebhooks(endpoints, adminDeliveryFixtures, workspaces).pipe(
-      Layer.provideMerge(Layer.mergeAll(SeedLayer, publisher, audit))
-    )
-    return Effect.gen(function* () {
-      const replay = yield* webhookDeliveryAdminContract(expect)
-      const log = yield* AuditEventLog
-      expect(
-        (yield* log.listGlobal).find(
-          (row) => row.eventType === 'webhook.delivery_replayed'
-        )
-      ).toMatchObject({ actor: 'Sys Admin' })
-      expect(messages).toEqual([
-        {
-          deliveryId: replay.deliveryId,
-          workspaceId: WorkspaceId.make('wrk_live'),
-          endpointId: WebhookEndpointId.make('wh_admin_a'),
-          eventType: 'demo.event',
-          payload: { nested: { original: ['verbatim', 42] } }
-        }
-      ])
-    }).pipe(Effect.provide(seed))
-  })
-})
-
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'Live admin webhooks without WorkspaceContext',
   // oxlint-disable-next-line no-shadow -- the Effect layer supplies its own fixture-bound test API
@@ -148,7 +89,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           }
           yield* db.insert(webhookDeliveries).values(adminDeliveryFixtures)
           const messages: Array<WebhookQueueMessage> = []
-          const replay = yield* webhookDeliveryAdminContract(expect).pipe(
+          const replay = yield* webhookDeliveryAdminContract.pipe(
             Effect.provide(
               makeLiveCapabilitiesLayer({
                 webhookQueue: {

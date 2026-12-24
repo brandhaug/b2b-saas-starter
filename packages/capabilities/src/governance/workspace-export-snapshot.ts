@@ -16,9 +16,8 @@ import { WorkspaceInvitations } from './workspace-invitations.ts'
 import { WorkspaceMembership } from './workspace-membership.ts'
 
 /**
- * The services a snapshot reads through. Named so the background consumer and
- * the Seed adapter declare the same requirement, and so `layers.ts` can hand
- * the Seed adapter exactly these.
+ * The services a snapshot reads through, named so export generation can declare
+ * them as one requirement.
  */
 export type WorkspaceExportSnapshotServices =
   | ApiTokenRegistry
@@ -30,9 +29,8 @@ export type WorkspaceExportSnapshotServices =
   | WorkspaceMembership
 
 /**
- * Acquires the snapshot's explicit read allowlist once for an adapter. Keeping
- * this recipe here makes Seed and queued generation agree when a snapshot
- * service is added.
+ * Acquires the snapshot's explicit read allowlist once, when the generation
+ * service is built. A new snapshot service is added here.
  *
  * The context is built service by service rather than with `Effect.context`:
  * the latter retains every service in the ambient context, including a
@@ -88,9 +86,9 @@ const allAuditEvents: Effect.Effect<
  * same projections the app renders, so an export never shows a field the UI
  * hides (signing secrets, token hashes, raw audit metadata). Runs against the
  * `WorkspaceContext` in scope: a trusted `actor: null` context on the queue
- * consumer and Seed's deferred path. With no actor the
- * notification feed yields workspace broadcasts only, which is the intended
- * boundary — user-targeted notifications are the user's data.
+ * consumer. With no actor the notification feed yields workspace broadcasts
+ * only, which is the intended boundary: user-targeted notifications are the
+ * user's data.
  */
 export const collectWorkspaceExportSnapshot = Effect.fn(
   'WorkspaceExports.collectSnapshot'

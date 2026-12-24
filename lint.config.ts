@@ -656,10 +656,7 @@ const { lint = {} } = defineConfig({
           'apps/web/src/start.ts',
           'apps/web/src/lib/capabilities.ts',
           'apps/web/src/lib/server/{oauth-discovery,two-factor-sign-in-gate,env-gate,workspace-sso.effects,auth-http,auth-session-read,plugin-call,admin.effects}.ts',
-          'apps/web/src/lib/server/auth-audit/target.ts',
-          // The scoped Seed host implementing the conversation transport port. Its
-          // callers supply the owning scope.
-          'packages/capabilities/src/developer-platform/assistant-conversations.seed.ts'
+          'apps/web/src/lib/server/auth-audit/target.ts'
         ],
         rules: { 'effect/noRunPromise': 'off' }
       },
@@ -716,14 +713,15 @@ const { lint = {} } = defineConfig({
           // import-resolving starter rule instead, without duplicate reports.
           'starter/named-effect-operation': 'error',
           // Service implementations (Tag.of, Layer.succeed/effect, Context.Service
-          // make) expose each operation as a named span, so Seed and Live traces
-          // line up; named-effect-operation only sees operations already in Effect.fn.
+          // make) expose each operation as a named span, so traces name every
+          // capability call; named-effect-operation only sees operations already in
+          // Effect.fn.
           'starter/named-service-operation': 'error'
         }
       },
       {
         // Test doubles stand in for a service inside one test; nothing reads
-        // their spans, and Seed/Live parity is the contract suites' job.
+        // their spans.
         files: ['**/*.test.{ts,tsx}'],
         rules: { 'starter/named-service-operation': 'off' }
       },

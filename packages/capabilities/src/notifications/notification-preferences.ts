@@ -2,7 +2,7 @@ import { type UserId } from '@b2b-saas-starter/db/ids'
 import { notificationPreferences } from '@b2b-saas-starter/db/schema/notifications'
 import { notificationKinds } from '@b2b-saas-starter/db/enums'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
-import { Context, DateTime, Effect, Layer, Ref, Schema } from 'effect'
+import { Context, DateTime, Effect, Layer, Schema } from 'effect'
 import { and, eq, inArray } from 'drizzle-orm'
 
 import {
@@ -38,16 +38,6 @@ export const NotificationPreference = Schema.Struct({
 export type NotificationPreference = typeof NotificationPreference.Type
 
 export type SetNotificationPreferenceInput = {
-  readonly userId: UserId
-  readonly kind: NotificationKind
-  readonly channel: NotificationChannel
-}
-
-/**
- * A stored (non-default) choice, as the Seed fixture and the D1 seed script
- * spell it. The wire shape derives from it plus the default policy.
- */
-export type SeedNotificationPreference = {
   readonly userId: UserId
   readonly kind: NotificationKind
   readonly channel: NotificationChannel
@@ -92,8 +82,8 @@ export class NotificationPreferences extends Context.Service<
 >()('@b2b-saas-starter/capabilities/NotificationPreferences') {}
 
 /**
- * The full matrix for one user from whatever explicit rows exist. Shared by
- * both adapters so the "one entry per kind" shape is decided once.
+ * The full matrix for one user from whatever explicit rows exist: one entry per
+ * kind, whether or not a row is stored.
  */
 export function resolvePreferences(
   stored: ReadonlyMap<NotificationKind, NotificationChannel>
@@ -106,58 +96,6 @@ export function resolvePreferences(
       isDefault: explicit === undefined
     }
   })
-}
-
-export function SeedNotificationPreferences(
-  seed: ReadonlyArray<SeedNotificationPreference>
-): Layer.Layer<NotificationPreferences, never, AuditEventLog> {
-  return Layer.effect(NotificationPreferences)(
-    Effect.gen(function* () {
-      const audit = yield* AuditEventLog
-      const initial = new Map<string, Map<NotificationKind, NotificationChannel>>()
-      for (const row of seed) {
-        const byKind =
-          initial.get(row.userId) ?? new Map<NotificationKind, NotificationChannel>()
-        byKind.set(row.kind, row.channel)
-        initial.set(row.userId, byKind)
-      }
-      const store = yield* Ref.make(initial)
-      function storedFor(
-        userId: UserId
-      ): Effect.Effect<ReadonlyMap<NotificationKind, NotificationChannel>> {
-        return Effect.map(Ref.get(store), (rows) => rows.get(userId) ?? new Map())
-      }
-      function storedForUsers(userIds: ReadonlyArray<UserId>, kind: NotificationKind) {
-        return Effect.map(
-          Ref.get(store),
-          (rows) =>
-            new Map(
-              userIds.flatMap((userId) => {
-                const channel = rows.get(userId)?.get(kind)
-                if (channel === undefined) {
-                  return []
-                }
-                return [[userId, channel] as const]
-              })
-            )
-        )
-      }
-      return {
-        ...storedPreferenceReads(storedFor, storedForUsers),
-        set: Effect.fn('NotificationPreferences.set')(function* (input) {
-          yield* Ref.update(store, (rows) => {
-            const byKind = new Map(rows.get(input.userId))
-            byKind.set(input.kind, input.channel)
-            const next = new Map(rows)
-            next.set(input.userId, byKind)
-            return next
-          })
-          yield* audit.record(preferenceChangeEvent(input))
-          return { kind: input.kind, channel: input.channel, isDefault: false }
-        })
-      }
-    })
-  )
 }
 
 const unavailable = orUnavailable('notification-preferences')
@@ -263,7 +201,7 @@ function preferenceChangeEvent(
   }
 }
 
-// Seed and Live share default resolution; only the storage lookup differs.
+// Default resolution over the stored rows the two lookups return.
 function storedPreferenceReads<E>(
   storedFor: (
     userId: UserId

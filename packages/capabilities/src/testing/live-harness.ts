@@ -157,7 +157,7 @@ const insertFixtureRows = Effect.gen(function* () {
   yield* db.insert(auditEvents).values(
     auditEventContractDataset(WorkspaceId.make('wrk_audit')).map((row) => ({
       id: row.id,
-      workspaceId: row.workspaceId ?? null,
+      workspaceId: row.workspaceId,
       actorUserId: row.actorUserId ?? null,
       actorType: row.actorType,
       eventType: row.eventType,

@@ -2,7 +2,7 @@ import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 import { DateTime, Effect } from 'effect'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { NotificationFeed } from '../notifications/notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { type DeveloperPlatformContractCase } from './developer-platform.contract.ts'
@@ -41,9 +41,7 @@ function observation(eventType: string) {
   })
 }
 
-export function webhookCompletionCases(
-  expect: ContractExpect
-): ReadonlyArray<DeveloperPlatformContractCase> {
+export function webhookCompletionCases(): ReadonlyArray<DeveloperPlatformContractCase> {
   return [
     {
       name: 'completion follows persisted results for duplicate and late HTTP observations',

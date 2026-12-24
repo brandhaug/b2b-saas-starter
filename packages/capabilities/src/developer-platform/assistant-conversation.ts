@@ -123,7 +123,7 @@ export const ConversationPage = Schema.Struct({
   policyRevision: Schema.Finite
 })
 
-/** The same chronological page and attempt projection serves stored and seeded history. */
+/** Projects stored questions and attempts into one chronological page of exchanges. */
 export function conversationHistoryPage(input: {
   readonly questions: ReadonlyArray<ConversationQuestion>
   readonly attempts: ReadonlyArray<ConversationAttempt>

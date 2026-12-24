@@ -6,16 +6,14 @@ import {
 import { type WebhookDeliveryAttemptInput } from './webhook-delivery-plan.ts'
 import { Effect } from 'effect'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { type DeveloperPlatformContractCase } from './developer-platform.contract.ts'
 import { WebhookEndpoints } from './webhook-endpoints.ts'
 import { WebhookDeliveries } from './webhook-deliveries.ts'
 import { WebhookDispatch } from './webhook-dispatch.ts'
 
-export function webhookAttemptHistoryCases(
-  expect: ContractExpect
-): ReadonlyArray<DeveloperPlatformContractCase> {
+export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformContractCase> {
   return [
     {
       name: 'terminal delivery state survives endpoint recovery and stays scoped to its workspace',
@@ -118,12 +116,12 @@ export function webhookAttemptHistoryCases(
         })
         expect(duplicate.recorded).toBe(false)
         expect(
-          (yield* dispatch.getDispatchTarget(
+          yield* dispatch.getDispatchTarget(
             endpoint.id,
             ctx.workspace.id,
             WebhookDeliveryId.make('whd_atomic_19')
-          )) !== null
-        ).toBe(true)
+          )
+        ).not.toBeNull()
         const terminal = yield* dispatch.recordTerminalDeliveryAttempt({
           ...base,
           deliveryId: WebhookDeliveryId.make('whd_atomic_19'),
@@ -133,12 +131,12 @@ export function webhookAttemptHistoryCases(
         expect(terminal.failureAction).toBe('silent')
         expect(terminal.consecutiveFailures).toBe(20)
         expect(
-          (yield* dispatch.getDispatchTarget(
+          yield* dispatch.getDispatchTarget(
             endpoint.id,
             ctx.workspace.id,
             WebhookDeliveryId.make('whd_atomic_19')
-          )) !== null
-        ).toBe(true)
+          )
+        ).not.toBeNull()
         expect(
           (yield* audit.list({
             eventType: 'webhook_endpoint.auto_disabled'
@@ -199,7 +197,7 @@ export function webhookAttemptHistoryCases(
           { concurrency: 'unbounded' }
         )
         expect(success.consecutiveFailures).toBe(0)
-        expect([1, 2].includes(failure.consecutiveFailures)).toBe(true)
+        expect([1, 2]).toContain(failure.consecutiveFailures)
         const unchanged = yield* dispatch.recordDeliveryAttempt({
           ...base,
           id: WebhookDeliveryId.make('whd_mixed_fail')

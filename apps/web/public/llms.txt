@@ -5,7 +5,7 @@ Public documentation generated from the MDX collection. Article bodies are Engli
 ## Start with a task
 
 - [Run locally](/agent-docs/getting-started/quickstart.md): Install, seed, and run the starter locally.
-- [Add a business feature](/agent-docs/getting-started/first-business-feature.md): Add workspace notes with D1 persistence, Effect adapters, permissions, an authenticated page, and REST.
+- [Add a business feature](/agent-docs/getting-started/first-business-feature.md): Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.
 - [Understand the architecture](/agent-docs/architecture/overview.md): How the web worker, API worker, background worker, D1, conversation Durable Objects, and Effect capabilities fit together.
 - [Configure optional providers](/agent-docs/getting-started/optional-providers.md): How env-gated providers work; exact variables, where to set them, and how to verify activation.
 - [Deploy to Cloudflare](/agent-docs/getting-started/cloudflare-deployment.md): Deploy the starter to Cloudflare Workers, D1, Durable Objects, Queues, and Email Service using Alchemy.

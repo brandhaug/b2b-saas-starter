@@ -25,10 +25,13 @@ export default defineConfig({
       provider: 'v8',
       reporter: ['text-summary'],
       include: ['src/**/*.ts'],
-      // Live and contract modules are exercised by the capabilities package's
-      // D1 integration suite; package-local coverage measures the Seed core.
+      // The service needs a database, so the capabilities package runs its
+      // contract on D1 and measures these modules against its own thresholds.
+      // Package-local coverage measures the pure delivery transitions.
       exclude: [
         'src/**/*.test.ts',
+        'src/email-delivery.ts',
+        'src/email-delivery.internal.ts',
         'src/email-delivery.live.ts',
         'src/email-delivery.contract.ts'
       ],

@@ -1,6 +1,6 @@
 import { type UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type MembershipChangeRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -10,16 +10,8 @@ import { AuditEventLog } from './audit-event-log.ts'
 import { WorkspaceMembership } from './workspace-membership.ts'
 
 /**
- * The membership contract, written once and run against both adapters.
- *
- * Capabilities invariant 4 says Seed and Live must satisfy the same interface.
- * A prose invariant drifts; these cases do not. `index.test.ts` runs them
- * against `SeedWorkspaceMembership` with no D1, and `workspace-membership.live.test.ts` runs
- * the same list against `LiveWorkspaceMembership` on a real one.
- *
- * The cases assert only what both adapters can honestly promise. Identity
- * fields are deliberately absent: Live joins them from the `user` table, and
- * the fixture has no such table to join.
+ * The membership contract: the behavior cases
+ * `workspace-membership.live.test.ts` runs on D1.
  */
 
 export type MembershipContractIds = {
@@ -63,8 +55,7 @@ export type MembershipContractCase = {
 }
 
 export function workspaceMembershipContractCases(
-  ids: MembershipContractIds,
-  expect: ContractExpect
+  ids: MembershipContractIds
 ): ReadonlyArray<MembershipContractCase> {
   return [
     {
@@ -154,9 +145,9 @@ export function workspaceMembershipContractCases(
     },
     {
       // Same protection, the actor's own verb: a sole owner transfers
-      // ownership first. The success paths for both adapters live in their
-      // own suites — a leave ends the actor's membership, which the shared
-      // list cannot afford to do to the runner's actor.
+      // ownership first. The success path lives in the suite, because a leave
+      // ends the actor's membership, which this list cannot afford to do to
+      // the runner's actor.
       name: 'rejects the sole owner leaving',
       assert: Effect.gen(function* () {
         const membership = yield* WorkspaceMembership
@@ -174,7 +165,7 @@ export function workspaceMembershipContractCases(
         yield* Effect.ignore(membership.removeMember({ userId: ids.stranger }))
         const after = yield* membership.listMembers
 
-        expect(after.length).toBe(before.length)
+        expect(after).toHaveLength(before.length)
         expect(after.some((each) => each.id === ids.member)).toBe(true)
       })
     },
@@ -208,8 +199,7 @@ export function workspaceMembershipContractCases(
           }
         }
         expect(filed).toEqual(['workspace_access_removed', 'workspace_access_removed'])
-        // Each event names the member it is about, with the target type both
-        // adapters write.
+        // Each event names the member it is about.
         expect(
           (yield* log.list({ eventType: 'workspace_member.role_changed' })).items.some(
             (event) =>

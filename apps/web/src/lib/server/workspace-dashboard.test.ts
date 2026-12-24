@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -7,7 +9,7 @@ import { loadWorkspaceDashboardHandler } from './workspace-dashboard.effects'
 import type * as AuthModule from './auth'
 
 /**
- * The loader through its handler, against the Seed layer: the session gate
+ * The loader through its handler, against the seeded D1: the session gate
  * is answered by the mock with the fixture identity under test. `usr_demo`
  * owns `starter-lab`, `usr_dev` is a plain member of it.
  */

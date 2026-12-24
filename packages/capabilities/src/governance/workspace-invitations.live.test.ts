@@ -18,27 +18,19 @@ import { workspaceInvitationsContractCases } from './workspace-invitations.contr
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live workspace invitations',
   (it) => {
-    // The Seed half of this same list runs in index.test.ts.
     describe('live workspace invitations contract', () => {
-      const cases = workspaceInvitationsContractCases(
-        {
-          emailFor: (slot) => `${slot}@live-invite.test`,
-          accepter: {
-            userId: UserId.make('usr_accepter'),
-            email: 'accepter@live-invite.test'
-          },
-          expired: {
-            invitationId: 'inv_live_expired',
-            email: 'expired@live-invite.test'
-          },
-          orderedNewestFirst: [
-            'inv_live_order_2',
-            'inv_live_order_1',
-            'inv_live_order_0'
-          ]
+      const cases = workspaceInvitationsContractCases({
+        emailFor: (slot) => `${slot}@live-invite.test`,
+        accepter: {
+          userId: UserId.make('usr_accepter'),
+          email: 'accepter@live-invite.test'
         },
-        expect
-      )
+        expired: {
+          invitationId: 'inv_live_expired',
+          email: 'expired@live-invite.test'
+        },
+        orderedNewestFirst: ['inv_live_order_2', 'inv_live_order_1', 'inv_live_order_0']
+      })
       for (const contractCase of cases) {
         it.effect(contractCase.name, () =>
           Effect.gen(function* () {

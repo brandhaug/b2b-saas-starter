@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect } from 'effect'
 import { UiError, uiErrorAdapter } from '../ui-error'
@@ -13,7 +15,7 @@ import { type WorkspaceAuditFilters } from './workspace-audit'
 import type * as AuthModule from './auth'
 
 /**
- * The loader through its handler, against the Seed layer: the session gate
+ * The loader through its handler, against the seeded D1: the session gate
  * is answered by the mock with the fixture identity under test. The seed
  * audit fixture has one workspace-scoped event (`aud_token`,
  * `starter-lab`) and one system-level event with no workspace (`aud_admin`)

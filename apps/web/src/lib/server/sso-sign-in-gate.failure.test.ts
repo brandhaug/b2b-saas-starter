@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
 /**
  * What the two SSO halves do when the resolution itself fails. They disagree
  * on purpose (see the module docblock), and the difference is worth its own
- * file: the Seed-layer suite next door resolves for real, so this one binds a
+ * file: the seeded suite next door resolves for real, so this one binds a
  * D1 whose every statement fails, and the Live adapter reads through it.
  *
  * How the fail-open half can hide an outage:

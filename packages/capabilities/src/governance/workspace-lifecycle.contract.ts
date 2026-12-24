@@ -1,6 +1,6 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type WorkspaceChangeRejected, type WorkspaceSuspended } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -9,15 +9,11 @@ import { AuditEventLog } from './audit-event-log.ts'
 import { WorkspaceLifecycle } from './workspace-lifecycle.ts'
 
 /**
- * The workspace-lifecycle contract, written once and run against both
- * adapters — capabilities invariant 4, the same shape as the membership and
- * invitation contracts.
- *
- * The cases assert only what both adapters can honestly promise. The Seed
- * adapter fabricates identity fields and mints ids from `Clock`, so neither
- * id shapes nor member rosters are asserted here — only that a created
+ * The workspace-lifecycle contract: the behavior cases
+ * `workspace-lifecycle.live.test.ts` runs on D1. They assert that a created
  * workspace is readable back, that renames land, that a taken slug is a
- * rejection rather than an unavailable, and that a delete removes.
+ * rejection rather than an unavailable, and that both writes are audited. Id
+ * shapes and member rosters are the plugin's, so they are not asserted.
  */
 
 export type LifecycleContractIds = {
@@ -37,8 +33,7 @@ export type LifecycleContractCase = {
 }
 
 export function workspaceLifecycleContractCases(
-  ids: LifecycleContractIds,
-  expect: ContractExpect
+  ids: LifecycleContractIds
 ): ReadonlyArray<LifecycleContractCase> {
   return [
     {
@@ -80,10 +75,9 @@ export function workspaceLifecycleContractCases(
       })
     },
     {
-      // One audit case for the mutation family that both adapters can share
-      // (delete is deliberately absent below, as its note explains). Same
-      // delta-around-my-own-mutations shape as the developer-platform
-      // contract's `api_token.revoked` case.
+      // One audit case for the mutation family (delete is deliberately absent
+      // below, as its note explains). Same delta-around-my-own-mutations shape
+      // as the developer-platform contract's `api_token.revoked` case.
       name: 'creating and renaming a workspace records workspace audit events',
       assert: Effect.gen(function* () {
         const lifecycle = yield* WorkspaceLifecycle
@@ -108,7 +102,7 @@ export function workspaceLifecycleContractCases(
         const createdEvents = (yield* log.listGlobal).filter(
           (event) => event.eventType === 'workspace.created'
         )
-        expect(createdEvents.length).toBe(createdBefore + 1)
+        expect(createdEvents).toHaveLength(createdBefore + 1)
         expect(
           createdEvents.find((event) => event.targetId === created.id)?.actorType
         ).toBe('user')
@@ -123,7 +117,7 @@ export function workspaceLifecycleContractCases(
         const renamedBefore = yield* globalCountOf('workspace.renamed')
         yield* lifecycle.rename({ name: 'Audited Lab II' })
         const renamedPage = yield* log.list({ eventType: 'workspace.renamed' })
-        expect(renamedPage.items.length).toBe(renamedBefore + 1)
+        expect(renamedPage.items).toHaveLength(renamedBefore + 1)
         expect(
           renamedPage.items.find((event) => event.targetId === ctx.workspace.id)
             ?.actorType
@@ -136,9 +130,9 @@ export function workspaceLifecycleContractCases(
         ).toBe(true)
       })
     }
-    // Deletion is deliberately absent from the shared list: `remove` acts on
-    // whatever workspace the context resolves, so a shared case would destroy
-    // the workspace every other suite shares. Each adapter's test file covers
-    // it against its own throwaway workspace.
+    // Deletion is deliberately absent from this list: `remove` acts on whatever
+    // workspace the context resolves, so a case here would destroy the
+    // workspace the other cases share. The suite covers it against its own
+    // throwaway workspace.
   ]
 }

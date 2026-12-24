@@ -87,7 +87,7 @@
   "public_faq_q2": "Why Effect?",
   "public_faq_a2": "Effect makes each function’s errors and service requirements explicit in its type. The web app, API, and background worker use the same capabilities and swap their dependencies for local development and tests.",
   "public_faq_q3": "How do I add a new capability?",
-  "public_faq_a3": "Add the function in packages/capabilities, with Seed and Live implementations for its dependencies. Call it from a workspace route, then expose it through REST or MCP if needed.",
+  "public_faq_a3": "Add the service and its D1 adapter in packages/capabilities. Call it from a workspace route, then expose it through REST or MCP if needed.",
   "public_faq_q4": "Do I need to configure every provider to run locally?",
   "public_faq_a4": "No. Stripe, Cloudflare Web Analytics, Turnstile, Cloudflare Email, and AI providers stay inactive when their settings are missing. You can run the reference app locally without those accounts.",
   "public_faq_q5": "How does deployment work?",

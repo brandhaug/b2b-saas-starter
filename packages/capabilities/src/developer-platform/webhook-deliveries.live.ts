@@ -95,8 +95,7 @@ export const LiveWebhookDeliveries: Layer.Layer<
               )
             )
             // Newest first, with the row id as the tie-break so the order is
-            // total even when attempts share a timestamp — the same order
-            // the Seed adapter sorts by, asserted by the shared contract.
+            // total even when attempts share a timestamp.
             .orderBy(
               sql`${webhookDeliveries.lastAttemptAt} desc`,
               desc(webhookDeliveries.id)

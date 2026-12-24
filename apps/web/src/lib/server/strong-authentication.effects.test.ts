@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it, vi } from 'vite-plus/test'
 

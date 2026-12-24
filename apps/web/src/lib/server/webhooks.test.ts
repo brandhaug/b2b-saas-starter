@@ -1,6 +1,7 @@
 import { UserId, WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { webhookQueueMessages } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -18,14 +19,12 @@ import type * as AuthModule from './auth'
 /**
  * The webhook management surface, driven through its handlers: the session
  * gate is answered by the mock with the fixture identity under test, and the
- * rest is the real path — `runWorkspaceCapabilities` resolves the inert
- * `cloudflare:workers` shim under Vitest (vite.config.ts), so `DB` is
- * undefined and the in-memory fixture answers. The seed workspace carries
+ * rest is the real path over the seeded D1. The seed workspace carries
  * `wh_release` (enabled, with the failed delivery `whd_seed_failed`) and
  * `wh_billing` (disabled) — the states the verbs below branch on. `usr_demo`
  * owns `starter-lab`, `usr_ops` is its admin, `usr_dev` a plain member.
- * Each call builds its own Seed layer, so every case asserts its own call's
- * outcome. Real clock on purpose: plain `it`, not `it.effect`.
+ * Writes persist across cases, so the one that disables `wh_release` runs after
+ * every case that sends to it. Real clock on purpose: plain `it`, not `it.effect`.
  */
 const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 
@@ -152,6 +151,9 @@ describe('replayWebhookDeliveryHandler', () => {
     // The copy is a new row linked to its source (the capability's own
     // contract asserts the linkage and the reset attempts).
     expect(replayed.deliveryId).not.toBe(WebhookDeliveryId.make('whd_seed_failed'))
+    expect(webhookQueueMessages.map((message) => message.deliveryId)).toContain(
+      replayed.deliveryId
+    )
   })
 
   it('fails the typed 404 for an unknown delivery', async () => {
@@ -185,6 +187,9 @@ describe('sendTestEventHandler', () => {
       endpointId: WebhookEndpointId.make('wh_release')
     })
     expect(sent.deliveryId).toMatch(/^whd_/)
+    expect(
+      webhookQueueMessages.find((message) => message.deliveryId === sent.deliveryId)
+    ).toMatchObject({ endpointId: 'wh_release', eventType: 'webhook.test_event' })
   })
 
   it('refuses a disabled endpoint', async () => {

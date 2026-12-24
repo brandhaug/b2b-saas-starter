@@ -17,10 +17,9 @@ import { WorkspaceContext, type WorkspaceServices } from './workspace-context.ts
 /**
  * Named read projections over the per-capability services.
  *
- * These are pure compositions — no Seed/Live adapters of their own (that
- * god-object shape was removed by ADR 0044). They exist so the web loaders
- * and the REST/MCP Capability Interfaces assemble the same aggregates from
- * one place: pre-computed counts and scores ship with the data instead of
+ * These are pure compositions with no storage of their own (ADR 0044). They
+ * exist so the web loaders and the REST/MCP Capability Interfaces assemble the
+ * same aggregates from one place: pre-computed counts and scores ship with the data instead of
  * being re-derived in route handlers and UI components.
  */
 

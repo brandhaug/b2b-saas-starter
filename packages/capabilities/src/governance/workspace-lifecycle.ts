@@ -1,17 +1,16 @@
-import { type UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { AssistantDirectory } from '../assistant/directory.ts'
 import { Billing } from '@b2b-saas-starter/billing/billing'
 import { Database } from '@b2b-saas-starter/db/service'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
-import { Context, Effect, Layer, Option, Ref, Schema } from 'effect'
+import { Context, Effect, Layer, Schema } from 'effect'
 import { eq } from 'drizzle-orm'
 import { WorkspaceChangeRejected } from '../errors.ts'
 import {
   type CapabilityUnavailable,
   orUnavailable
 } from '@b2b-saas-starter/failure/capability'
-import { newCapabilityId } from '../internal/ids.ts'
 
 import { WorkspaceContext } from '../workspace-context.ts'
 import {
@@ -25,8 +24,7 @@ import {
   recordSecurityEvidence,
   type SecurityEvidenceSink
 } from './security-recovery-evidence.ts'
-import { type SeedRoster } from './workspace-membership.ts'
-import { Workspace, fabricateSeedMember, toWorkspace } from './workspace-identity.ts'
+import { Workspace, toWorkspace } from './workspace-identity.ts'
 import {
   WorkspaceSuspensionService,
   type WorkspaceSuspended
@@ -113,157 +111,6 @@ const { callBinding } = makeBindingCaller<
   noBindingReason: 'no_lifecycle_binding',
   Rejected: WorkspaceChangeRejected
 })
-
-/**
- * In-memory lifecycle, never Better Auth. Workspace identities live in a shared
- * catalog; renames and removals act on the workspace resolved by the
- * seed `WorkspaceContext`, mirroring how the live adapter acts on the one the
- * live context resolves. The shared roster receives the creator as owner so
- * the membership fixtures stay consistent with the new workspace.
- *
- * Mutations record the same `workspace.*` audit events the Live adapter
- * records, read ambiently via `Effect.serviceOption`: the Seed composition
- * (`layers.ts`) shares one fixture log so records land where the contract
- * cases read them, while a harness that provides no log simply gets no
- * records.
- */
-export function SeedWorkspaceLifecycle(options: {
-  readonly roster?: SeedRoster | undefined
-  readonly workspace: Workspace
-  readonly catalog?: Ref.Ref<ReadonlyArray<Workspace>> | undefined
-  /** The same optional sink the Live adapter takes; see `SeedWorkspaceMembership`. */
-  readonly securityEvidence?: SecurityEvidenceSink | undefined
-}): Layer.Layer<
-  WorkspaceLifecycle,
-  never,
-  WorkspaceSuspensionService | AssistantDirectory | Billing
-> {
-  return Layer.effect(WorkspaceLifecycle)(
-    Effect.gen(function* () {
-      const catalog =
-        options.catalog ??
-        (yield* Ref.make<ReadonlyArray<Workspace>>([options.workspace]))
-      const suspension = yield* WorkspaceSuspensionService
-      const conversations = yield* AssistantDirectory
-      const billing = yield* Billing
-
-      // oxlint-disable-next-line starter/named-effect-operation -- local validation inside create/update has no I/O or independent operation to trace
-      const requireAvailableSlug = Effect.fnUntraced(function* (
-        slug: string,
-        taken: ReadonlyArray<string>
-      ) {
-        if (taken.includes(slug)) {
-          return yield* new WorkspaceChangeRejected({ reason: 'slug_taken' })
-        }
-      })
-
-      return {
-        create: Effect.fn('WorkspaceLifecycle.create')(function* (input) {
-          const existing = yield* Ref.get(catalog)
-          yield* requireAvailableSlug(
-            input.slug,
-            existing.map((each) => each.slug)
-          )
-          const id = WorkspaceId.make(yield* newCapabilityId('wrk'))
-          const workspace: CreatedWorkspace = {
-            id,
-            slug: input.slug,
-            name: input.name,
-            planId: 'starter'
-          }
-          yield* Ref.update(catalog, (rows) => [...rows, workspace])
-          if (options.roster) {
-            yield* Ref.update(options.roster, (members) => [
-              ...members,
-              // Fabricates the identity fields the fixture has no `user`
-              // table to join; the creator enters as owner.
-              fabricateSeedMember(input.userId, 'owner')
-            ])
-          }
-          // Identity-keyed: no `WorkspaceContext` to read the attribution
-          // from, so the event names the created workspace and its creator
-          // directly — the exact shape the Live adapter records.
-          const audit = yield* Effect.serviceOption(AuditEventLog)
-          if (Option.isSome(audit)) {
-            yield* audit.value.record({
-              workspaceId: workspace.id,
-              actorUserId: input.userId,
-              actorType: 'user',
-              eventType: 'workspace.created',
-              targetType: 'workspace',
-              targetId: workspace.id,
-              metadata: { name: workspace.name, slug: workspace.slug }
-            })
-          }
-          return workspace
-        }),
-        rename: Effect.fn('WorkspaceLifecycle.rename')(function* (input) {
-          const ctx = yield* WorkspaceContext
-          yield* suspension.requireAllowed(ctx.workspace.id, 'product')
-          const renamed: Workspace = { ...ctx.workspace, name: input.name }
-          yield* Ref.update(catalog, (rows) => {
-            const next: Array<Workspace> = []
-            for (const each of rows) {
-              if (each.id === ctx.workspace.id) {
-                next.push({ ...each, name: input.name })
-              } else {
-                next.push(each)
-              }
-            }
-            return next
-          })
-          const audit = yield* Effect.serviceOption(AuditEventLog)
-          if (Option.isSome(audit)) {
-            yield* recordCompletedMutationAudit(
-              audit.value,
-              {
-                eventType: 'workspace.renamed',
-                targetType: 'workspace',
-                targetId: ctx.workspace.id,
-                metadata: { name: input.name }
-              },
-              'workspace_lifecycle.rename'
-            )
-          }
-          return renamed
-        }),
-        remove: Effect.gen(function* () {
-          const ctx = yield* WorkspaceContext
-          yield* suspension.requireAllowed(ctx.workspace.id, 'product')
-          if (!(yield* billing.workspaceDeletionAllowed(ctx.workspace.id))) {
-            return yield* new WorkspaceChangeRejected({ reason: 'billing_obligations' })
-          }
-          // Captured before the delete, as in Live: the audit event must
-          // still name what was removed.
-          const removed = ctx.workspace
-          yield* conversations.fence({ workspaceId: removed.id })
-          yield* Ref.update(catalog, (rows) =>
-            rows.filter((each) => each.id !== ctx.workspace.id)
-          )
-          yield* recordSecurityEvidence(
-            { kind: 'workspace_deleted', subjectId: removed.id },
-            options.securityEvidence,
-            'seed'
-          )
-          // Unscoped on purpose, matching Live: the trail stays readable
-          // after the workspace it describes is gone. The actor stays the
-          // deleting user — only the workspace attribution is dropped.
-          const audit = yield* Effect.serviceOption(AuditEventLog)
-          if (Option.isSome(audit)) {
-            yield* audit.value.record({
-              ...workspaceAuditAttribution(ctx),
-              workspaceId: null,
-              eventType: 'workspace.deleted',
-              targetType: 'workspace',
-              targetId: removed.id,
-              metadata: {}
-            })
-          }
-        }).pipe(Effect.withSpan('WorkspaceLifecycle.remove'))
-      }
-    })
-  )
-}
 
 export function LiveWorkspaceLifecycle(
   binding?: WorkspaceLifecycleBinding,

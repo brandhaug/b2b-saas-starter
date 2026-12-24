@@ -1,20 +1,19 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
-import { NotificationFeed, type SeedNotification } from './notification-feed.ts'
+import { NotificationFeed, type Notification } from './notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 
 /**
- * The notification feed contract, written once and run against both adapters —
- * capabilities invariant 4, the same shape as the audit / membership /
- * invitation / lifecycle contracts.
+ * The notification feed contract: the behavior cases
+ * `notification-feed.live.test.ts` runs on D1.
  *
- * Each case carries the dataset it needs: three rows — one unread broadcast,
- * one already-read broadcast, one unread row addressed to `usr_alice` — so the
- * cases are order-independent. Seed rebuilds the fixture per test; the Live
- * suite mints unique row ids against persistent D1 per case.
+ * Each case carries the dataset it needs: three rows (one unread broadcast,
+ * one already-read broadcast, one unread row addressed to `usr_alice`), so the
+ * cases are order-independent. The suite mints unique row ids per case, because
+ * its D1 persists between them.
  */
 
 export type NotificationFeedContractDataset = {
@@ -28,7 +27,7 @@ export type NotificationFeedContractDataset = {
 
 export function notificationFeedContractDataset(
   ids: NotificationFeedContractDataset
-): ReadonlyArray<SeedNotification> {
+): ReadonlyArray<Notification & { readonly userId?: UserId }> {
   return [
     {
       id: ids.broadcastUnread,
@@ -60,7 +59,7 @@ export function notificationFeedContractDataset(
 
 export type NotificationFeedContractCase = {
   readonly name: string
-  /** The rows this case needs; each adapter installs them before the assert. */
+  /** The rows this case needs; the suite inserts them before the assert. */
   readonly dataset: NotificationFeedContractDataset
   readonly assert: Effect.Effect<
     void,
@@ -70,8 +69,7 @@ export type NotificationFeedContractCase = {
 }
 
 export function notificationFeedContractCases(
-  freshIds: () => NotificationFeedContractDataset,
-  expect: ContractExpect
+  freshIds: () => NotificationFeedContractDataset
 ): ReadonlyArray<NotificationFeedContractCase> {
   // Each case mints its own dataset: the cases mutate the feed, so one shared
   // dataset would let case order decide the outcome.
@@ -178,9 +176,9 @@ export function notificationFeedContractCases(
         // Zero clamps up to one row; the default covers both visible rows
         // and names no next page.
         const zero = yield* feed.listPage({ limit: 0 })
-        expect(zero.items.length).toBe(1)
+        expect(zero.items).toHaveLength(1)
         const whole = yield* feed.listPage()
-        expect(whole.items.length).toBe(2)
+        expect(whole.items).toHaveLength(2)
         expect(whole.nextCursor).toBe(null)
       })
     )

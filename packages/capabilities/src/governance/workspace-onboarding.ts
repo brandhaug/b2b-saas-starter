@@ -1,9 +1,9 @@
-import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
-import { Context, DateTime, Effect, Layer, Ref } from 'effect'
+import { Context, DateTime, Effect, Layer } from 'effect'
 import { and, eq, isNull } from 'drizzle-orm'
 
 import {
@@ -57,66 +57,6 @@ export class WorkspaceOnboarding extends Context.Service<
   WorkspaceOnboarding,
   WorkspaceOnboardingInterface
 >()('@b2b-saas-starter/capabilities/WorkspaceOnboarding') {}
-
-// ---------------------------------------------------------------------------
-// Seed layer
-// ---------------------------------------------------------------------------
-
-export type SeedWorkspaceOnboardingOptions = {
-  /** User ids whose fixture account has two-factor enabled. */
-  readonly twoFactorUserIds?: ReadonlyArray<UserId> | undefined
-  /** Workspaces whose checklist starts dismissed, keyed by workspace id. */
-  readonly dismissedAt?: ReadonlyMap<string, string> | undefined
-}
-
-export function SeedWorkspaceOnboarding(
-  options: SeedWorkspaceOnboardingOptions = {}
-): Layer.Layer<WorkspaceOnboarding, never, AuditEventLog> {
-  return Layer.effect(WorkspaceOnboarding)(
-    Effect.gen(function* () {
-      const audit = yield* AuditEventLog
-      const twoFactorUserIds = new Set(options.twoFactorUserIds ?? [])
-      // Mutable, so a dismissal reads back within the same layer — the same
-      // read-your-write shape Live gets from the row.
-      const dismissals = yield* Ref.make<ReadonlyMap<string, string>>(
-        new Map(options.dismissedAt ?? [])
-      )
-
-      return {
-        dismissedAt: Effect.gen(function* () {
-          const ctx = yield* WorkspaceContext
-          const map = yield* Ref.get(dismissals)
-          return map.get(ctx.workspace.id) ?? null
-        }).pipe(Effect.withSpan('WorkspaceOnboarding.dismissedAt')),
-        actorTwoFactorEnabled: Effect.gen(function* () {
-          const ctx = yield* WorkspaceContext
-          return ctx.actor !== null && twoFactorUserIds.has(ctx.actor.userId)
-        }).pipe(Effect.withSpan('WorkspaceOnboarding.actorTwoFactorEnabled')),
-        dismiss: Effect.gen(function* () {
-          const ctx = yield* WorkspaceContext
-          const current = yield* Ref.get(dismissals)
-          if (current.has(ctx.workspace.id)) {
-            return false
-          }
-          const now = yield* DateTime.now
-          yield* Ref.update(dismissals, (map) => {
-            const next = new Map(map)
-            next.set(ctx.workspace.id, DateTime.formatIso(now))
-            return next
-          })
-          yield* audit.record({
-            ...workspaceAuditAttribution(ctx),
-            eventType: 'workspace.onboarding_dismissed',
-            targetType: 'workspace',
-            targetId: ctx.workspace.id,
-            metadata: {}
-          })
-          return true
-        }).pipe(Effect.withSpan('WorkspaceOnboarding.dismiss'))
-      }
-    })
-  )
-}
 
 // ---------------------------------------------------------------------------
 // Live layer

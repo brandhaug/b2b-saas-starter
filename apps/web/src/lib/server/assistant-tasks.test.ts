@@ -1,6 +1,8 @@
 import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 // oxlint-disable-next-line import/no-unassigned-import -- Authenticated session fixture for server-function boundaries.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { fixtureAuthModule } from '@/test/fixture-session'
 import type * as AuthModule from './auth'

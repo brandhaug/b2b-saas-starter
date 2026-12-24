@@ -7,8 +7,8 @@ import {
  * The owner of the `billing_synchronization.status` machine (ADR 0077). The
  * status is not a stateful walk: every stored value is the classification of
  * one synchronization outcome, so the transition set is total over these
- * events and Seed and Live derive the same status from the same outcome
- * instead of restating the rules.
+ * events and every writer derives the status here instead of restating the
+ * rules.
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `billing_synchronization_unresolved_status_idx` filters on

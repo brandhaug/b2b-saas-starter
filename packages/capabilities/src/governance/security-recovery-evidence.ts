@@ -26,14 +26,7 @@ export const SecurityEvidenceRecord = Schema.Struct({
   subjectId: Schema.String,
   workspaceId: Schema.NullOr(WorkspaceId),
   creatorUserId: Schema.optionalKey(UserId),
-  occurredAt: Schema.String,
-  /**
-   * Which adapter recorded it. `'seed'` never reaches a real evidence store
-   * — no deployment binds a sink to the fixture layers — but both adapters
-   * record, so the contract can assert the evidence rather than trusting
-   * that the Live half was not forgotten.
-   */
-  source: Schema.Literals(['live', 'seed'])
+  occurredAt: Schema.String
 })
 export type SecurityEvidenceRecord = typeof SecurityEvidenceRecord.Type
 
@@ -100,19 +93,17 @@ export type EvidenceOutcome = 'recorded' | 'gap'
 /** Record a completed mutation. A failed write is alerted and never undoes it. */
 export function recordSecurityEvidence(
   input: SecurityEvidenceInput,
-  sink: SecurityEvidenceSink | undefined,
-  source: SecurityEvidenceRecord['source'] = 'live'
+  sink: SecurityEvidenceSink | undefined
 ): Effect.Effect<EvidenceOutcome> {
   if (sink === undefined) {
     return Effect.succeed('recorded')
   }
-  return appendSecurityEvidence(input, sink, source)
+  return appendSecurityEvidence(input, sink)
 }
 
 const appendSecurityEvidence = Effect.fn('SecurityEvidence.record')(function* (
   input: SecurityEvidenceInput,
-  sink: SecurityEvidenceSink,
-  source: SecurityEvidenceRecord['source']
+  sink: SecurityEvidenceSink
 ): Effect.fn.Return<EvidenceOutcome> {
   const now = yield* DateTime.now
   let record: SecurityEvidenceRecord = {
@@ -120,8 +111,7 @@ const appendSecurityEvidence = Effect.fn('SecurityEvidence.record')(function* (
     kind: input.kind,
     subjectId: input.subjectId,
     workspaceId: input.workspaceId ?? null,
-    occurredAt: DateTime.formatIso(now),
-    source
+    occurredAt: DateTime.formatIso(now)
   }
   if (input.creatorUserId !== undefined) {
     record = { ...record, creatorUserId: input.creatorUserId }

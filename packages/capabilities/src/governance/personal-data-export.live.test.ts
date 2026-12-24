@@ -51,11 +51,9 @@ const addSession = Effect.fn('test.addExportSession')(function* (
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'personal data export Live',
   (it) => {
-    // The Seed half of this same list runs in
-    // `personal-data-export.seed.test.ts`. Its subject is planted here
-    // rather than by the shared harness: only this suite needs the five
-    // account tables filled, and a row in `oauth_client` or `passkey` would
-    // otherwise show up in every other live suite's reads.
+    // The subject is planted here rather than by the shared harness: only this
+    // suite needs the five account tables filled, and a row in `oauth_client`
+    // or `passkey` would otherwise show up in every other live suite's reads.
     describe('live personal data export contract', () => {
       const plantContractSubject = Effect.gen(function* () {
         const db = yield* Database
@@ -139,36 +137,31 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         yield* Effect.ignore(addSession(UserId.make('usr_owner'), 'pde-owner-session'))
       })
 
-      const cases = personalDataExportContractCases(
-        {
-          userId: UserId.make('usr_pde'),
-          sessionId: 'pde-session',
-          otherSessionId: 'pde-other-session',
-          otherUser: {
-            userId: UserId.make('usr_owner'),
-            sessionId: 'pde-owner-session'
-          },
-          unknownUserId: UserId.make('usr_never_existed'),
-          expected: {
-            workspaceIds: [WorkspaceId.make('wrk_live')],
-            notifications: [
-              { id: 'not_pde', workspaceId: WorkspaceId.make('wrk_live') }
-            ],
-            sessionIds: ['pde-session', 'pde-other-session'],
-            linkedAccountIds: ['acc_pde'],
-            oauthClientIds: ['pde-client'],
-            oauthConsentIds: ['con_pde'],
-            passkeyIds: ['pky_pde']
-          },
-          secrets: [
-            'pde-private-client-secret',
-            'pde-private-password-hash',
-            'pde-private-public-key',
-            'secret-pde-session'
-          ]
+      const cases = personalDataExportContractCases({
+        userId: UserId.make('usr_pde'),
+        sessionId: 'pde-session',
+        otherSessionId: 'pde-other-session',
+        otherUser: {
+          userId: UserId.make('usr_owner'),
+          sessionId: 'pde-owner-session'
         },
-        expect
-      )
+        unknownUserId: UserId.make('usr_never_existed'),
+        expected: {
+          workspaceIds: [WorkspaceId.make('wrk_live')],
+          notifications: [{ id: 'not_pde', workspaceId: WorkspaceId.make('wrk_live') }],
+          sessionIds: ['pde-session', 'pde-other-session'],
+          linkedAccountIds: ['acc_pde'],
+          oauthClientIds: ['pde-client'],
+          oauthConsentIds: ['con_pde'],
+          passkeyIds: ['pky_pde']
+        },
+        secrets: [
+          'pde-private-client-secret',
+          'pde-private-password-hash',
+          'pde-private-public-key',
+          'secret-pde-session'
+        ]
+      })
       for (const contractCase of cases) {
         it.effect(contractCase.name, () =>
           Effect.flatMap(plantContractSubject, () =>

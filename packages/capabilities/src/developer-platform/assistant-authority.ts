@@ -194,16 +194,6 @@ function authorityService(
   }
 }
 
-/** Explicit fixture adapter. Callers mutate their fixture to model authority changes. */
-export function SeedAssistantAuthority(
-  resource: string | undefined,
-  current: (
-    input: AssistantAuthorityInput
-  ) => Effect.Effect<AssistantAuthorityState | null, CapabilityUnavailable>
-): Layer.Layer<AssistantAuthority> {
-  return Layer.succeed(AssistantAuthority)(authorityService(resource, current))
-}
-
 export function LiveAssistantAuthority(
   resource: string | undefined
 ): Layer.Layer<AssistantAuthority, never, Database | McpClientConnections> {

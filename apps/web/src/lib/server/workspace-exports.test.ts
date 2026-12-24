@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { exportQueueMessages } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -7,9 +8,8 @@ import { requestWorkspaceExportHandler } from './workspace-exports.effects'
 import type * as AuthModule from './auth'
 
 /**
- * The export request through its handler, against the Seed layer (the inert
- * `cloudflare:workers` shim under Vitest): `usr_demo` owns `starter-lab`,
- * `usr_ops` is its admin, `usr_dev` a plain member — the statement is
+ * The export request through its handler, against the seeded D1: `usr_demo`
+ * owns `starter-lab`, `usr_ops` is its admin, `usr_dev` a plain member — the statement is
  * owner-only. Plain `it`: `@effect/vitest`'s TestClock would date the
  * export in 1970.
  */
@@ -29,6 +29,9 @@ describe('requestWorkspaceExportHandler', () => {
       workspaceSlug: 'starter-lab'
     })
     expect(requested.status).toBe('pending')
+    expect(exportQueueMessages.map((message) => message.exportId)).toEqual([
+      requested.id
+    ])
   })
 
   it('refuses an admin — the statement is owner-only', async () => {

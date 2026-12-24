@@ -2,11 +2,11 @@ import { SEED_READONLY_API_TOKEN } from '@b2b-saas-starter/capabilities/develope
 import { authorize, tokenPrincipal } from '@b2b-saas-starter/authz/client'
 import { AssistantBearerAuth } from '@b2b-saas-starter/api/assistant-conversations'
 import { BearerAuth, rateLimitBucketFor, StarterApi } from '@b2b-saas-starter/api'
-import { describe, expect, it } from '@effect/vitest'
+import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { describe, expect, layer, test } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { type HttpApiEndpoint } from 'effect/http-api'
-import { buildWebHandler } from './http.ts'
-import { jsonBody } from './test-utils.ts'
+import { ApiHandler, jsonBody, seededApi } from './test-utils.ts'
 import {
   mirroredRestPath,
   mutationOperations,
@@ -58,8 +58,8 @@ function makeRequest(method: string, path: string, body?: Schema.Json): Request 
   })
 }
 
-function send(request: Request): Effect.Effect<Response> {
-  return Effect.promise(() => buildWebHandler({}).handler(request))
+function send(request: Request) {
+  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
 }
 
 type GatedOperation = {
@@ -210,8 +210,8 @@ const HTTP_METHODS = new Set([
   'options'
 ])
 
-describe('permission matrix', () => {
-  it('write scope permits webhook operations but cannot manage tokens or export data', () => {
+describe('permission policy', () => {
+  test('write scope permits webhook operations but cannot manage tokens or export data', () => {
     expect(
       mutationOperations()
         .filter((op) => authorize(tokenPrincipal(['write']), op.permission).success)
@@ -227,7 +227,7 @@ describe('permission matrix', () => {
     ])
   })
 
-  it('pins endpoint permissions to the reviewed authorization policy', () => {
+  test('pins endpoint permissions to the reviewed authorization policy', () => {
     // Independent policy oracle: changing a catalog permission must not change
     // the expected answer. Full objects also catch extra required permissions.
     expect(
@@ -268,6 +268,31 @@ describe('permission matrix', () => {
     })
   })
 
+  /**
+   * The bucket a group draws from is a row in the contract's table; the
+   * middleware dies on a group without one, so assert the table covers every
+   * group that carries the gate.
+   */
+  test('every group behind the gate names a rate-limit bucket', () => {
+    const gated = Object.values(StarterApi.groups)
+      .filter((group) =>
+        Object.values(group.endpoints).some(
+          (endpoint: HttpApiEndpoint.Top) =>
+            endpoint.middlewares.has(BearerAuth) ||
+            endpoint.middlewares.has(AssistantBearerAuth)
+        )
+      )
+      .map((group) => group.identifier)
+    expect(gated.length).toBeGreaterThan(0)
+    expect(
+      gated.filter((identifier) => rateLimitBucketFor(identifier) === undefined)
+    ).toEqual([])
+    // `/health` is the contract's only public group; it must stay ungated.
+    expect(gated).not.toContain('health')
+  })
+})
+
+layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('permission matrix', (it) => {
   it.effect('covers every gated operation the served contract advertises', () =>
     Effect.gen(function* () {
       const res = yield* send(new Request('https://api.test/openapi.json'))
@@ -311,29 +336,6 @@ describe('permission matrix', () => {
       )
     })
   )
-
-  /**
-   * The bucket a group draws from is a row in the contract's table; the
-   * middleware dies on a group without one, so assert the table covers every
-   * group that carries the gate.
-   */
-  it('every group behind the gate names a rate-limit bucket', () => {
-    const gated = Object.values(StarterApi.groups)
-      .filter((group) =>
-        Object.values(group.endpoints).some(
-          (endpoint: HttpApiEndpoint.Top) =>
-            endpoint.middlewares.has(BearerAuth) ||
-            endpoint.middlewares.has(AssistantBearerAuth)
-        )
-      )
-      .map((group) => group.identifier)
-    expect(gated.length).toBeGreaterThan(0)
-    expect(
-      gated.filter((identifier) => rateLimitBucketFor(identifier) === undefined)
-    ).toEqual([])
-    // `/health` is the contract's only public group; it must stay ungated.
-    expect(gated).not.toContain('health')
-  })
 
   describe.each(MATRIX)('$operation ($permission)', (entry) => {
     it.effect('answers a read-only token with the expected status', () =>

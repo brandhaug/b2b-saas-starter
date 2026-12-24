@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { executeSql, seededDatabase } from '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 
@@ -16,17 +17,16 @@ import type * as AuthModule from './auth'
  * The member-management surface, driven through its handlers. The session
  * gate is the one thing a request would add, so the mock answers
  * `requireRequestSession` with the fixture identity under test and
- * everything else is the real path: `runWorkspaceCapabilities` resolves the
- * inert `cloudflare:workers` shim under Vitest (vite.config.ts), so `DB` is
- * undefined and the in-memory Seed roster answers. The seed workspace
+ * everything else is the real path over the seeded D1. The organization plugin
+ * needs a signed-in request, so its endpoints are stand-ins that write the same
+ * rows. The seed workspace
  * `starter-lab` has two owners (`usr_demo`, `usr_martin`), an admin
  * (`usr_ops`), and a plain member (`usr_dev`) — the matrix's member verbs
  * read exactly off those roles.
  *
- * Each call builds its own Seed layer, so a mutation asserts its own call's
- * outcome (the returned member, the resolved void) rather than a follow-up
- * read. The ownership refusals (sole owner) stay where the roster shape can
- * be staged for them: the membership capability's contract tests.
+ * Writes persist, so the cases run in roster order: `usr_ops` is re-roled, then
+ * removed, and `usr_dev` leaves last. The ownership refusals (sole owner) stay
+ * where the roster shape can be staged for them: the membership capability's contract tests.
  *
  * Real clock on purpose: plain `it`, not `it.effect`.
  */
@@ -35,6 +35,24 @@ const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
+
+vi.mock('./member-binding', async () => {
+  const { fakeMemberBinding } =
+    await import('@b2b-saas-starter/capabilities/testing/live-harness')
+  const { binding } = fakeMemberBinding(seededDatabase)
+  return {
+    webMemberBinding: {
+      ...binding,
+      // The plugin resolves the leaver from the session; here that is `actor`.
+      leave: (input: { readonly workspaceId: string }) =>
+        executeSql(
+          'DELETE FROM workspace_members WHERE workspaceId = ? AND userId = ?',
+          input.workspaceId,
+          actor.userId
+        )
+    }
+  }
+})
 
 function actingAs(userId: UserId): void {
   actor.userId = userId
@@ -118,6 +136,10 @@ describe('removeMemberHandler', () => {
         userId: UserId.make('usr_ops')
       })
     ).resolves.toBeUndefined()
+    const { members } = await loadWorkspaceMembersHandler({
+      workspaceSlug: 'starter-lab'
+    })
+    expect(members.map((member) => member.id)).not.toContain('usr_ops')
   })
 })
 
@@ -127,5 +149,8 @@ describe('leaveWorkspaceHandler', () => {
     await expect(
       leaveWorkspaceHandler({ workspaceSlug: 'starter-lab' })
     ).resolves.toBeUndefined()
+    await expect(
+      loadWorkspaceMembersHandler({ workspaceSlug: 'starter-lab' })
+    ).rejects.toEqual({ isNotFound: true })
   })
 })

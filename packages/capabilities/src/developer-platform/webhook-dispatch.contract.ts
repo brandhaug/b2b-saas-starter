@@ -1,5 +1,5 @@
 import { Effect, Redacted } from 'effect'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { WebhookDispatch } from './webhook-dispatch.ts'
 import { WebhookEndpoints } from './webhook-endpoints.ts'
@@ -19,13 +19,10 @@ type WebhookDispatchContractCase = {
 /**
  * Signing secrets cross from capabilities into `apps/background` (dispatch)
  * and into the response encoders (create/rotate reveal), where spans, logs
- * and failure causes serialize whatever they hold. Run against
- * both adapters: Seed in `webhook-dispatch.test.ts`, Live in
- * `webhook-endpoints.live.test.ts`.
+ * and failure causes serialize whatever they hold.
+ * `webhook-endpoints.live.test.ts` runs these cases on D1.
  */
-export function webhookDispatchContractCases(
-  expect: ContractExpect
-): ReadonlyArray<WebhookDispatchContractCase> {
+export function webhookDispatchContractCases(): ReadonlyArray<WebhookDispatchContractCase> {
   return [
     {
       name: 'create, rotate and the dispatch target carry signing secrets redacted',
@@ -55,7 +52,7 @@ export function webhookDispatchContractCases(
         // oxlint-disable-next-line effect/noGlobals -- the assertion is what JSON serialization (logs, spans, causes) exposes
         const serialized = JSON.stringify({ created, rotated, target })
         for (const plaintext of [createdSecret, rotatedSecret]) {
-          expect(serialized.includes(plaintext)).toBe(false)
+          expect(serialized).not.toContain(plaintext)
         }
         // The plaintext still reaches the signer, current secret first.
         expect(target.signingSecrets.map((secret) => Redacted.value(secret))).toEqual([

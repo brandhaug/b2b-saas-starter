@@ -178,7 +178,7 @@ export default defineRule({
         }
         context.report({
           node: property,
-          message: `Service operation '${name}' runs a bare Effect.gen with no span. Use ${replacement}, with the same label as the sibling Seed/Live adapter. A deliberately untraced operation uses Effect.fnUntraced with a reasoned suppression.`
+          message: `Service operation '${name}' runs a bare Effect.gen with no span. Use ${replacement}, with the same label as the sibling operations. A deliberately untraced operation uses Effect.fnUntraced with a reasoned suppression.`
         })
       }
     }

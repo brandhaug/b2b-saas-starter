@@ -16,7 +16,7 @@ cp .env.example .env
 pnpm run dev
 ```
 
-Open <http://localhost:3071>. Optional providers stay inactive until configured. For credential sign-in, [migrate and seed local D1](docs/setup.md#database), then restart the dev server.
+Open <http://localhost:3071>. The first start migrates and seeds a local D1, so the [demo accounts](docs/setup.md#database) can sign in without a Cloudflare account. Optional providers stay inactive until configured.
 
 ## Architecture
 

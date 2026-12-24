@@ -18,7 +18,7 @@ import { NotificationFeed } from '../notifications/notification-feed.ts'
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live workspace suspension',
   (it) => {
-    for (const testCase of workspaceSuspensionContractCases(expect)) {
+    for (const testCase of workspaceSuspensionContractCases()) {
       it.effect(testCase.name, () =>
         inWorkspace('live-lab', testCase.assert, undefined)
       )
@@ -152,6 +152,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(
             yield* lifecycle.rename({ name: 'Forbidden rename' }).pipe(Effect.result)
           ).toMatchObject({ _tag: 'Failure', failure: { _tag: 'WorkspaceSuspended' } })
+          expect(yield* lifecycle.remove.pipe(Effect.result)).toMatchObject({
+            _tag: 'Failure',
+            failure: { _tag: 'WorkspaceSuspended' }
+          })
           yield* suspension.transition({
             workspaceId: WorkspaceId.make('wrk_live'),
             action: 'unsuspend',

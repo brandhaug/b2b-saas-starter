@@ -64,22 +64,6 @@ export class AssistantDirectory extends Context.Service<
   AssistantDirectoryInterface
 >()('@b2b-saas-starter/capabilities/AssistantDirectory') {}
 
-export function matchesDeletionScope(
-  row: ConversationDirectoryEntry,
-  scope: ConversationDeletionScope
-): boolean {
-  if ('conversationId' in scope) {
-    return row.id === scope.conversationId
-  }
-  if ('workspaceId' in scope) {
-    return (
-      row.workspaceId === scope.workspaceId &&
-      (scope.creatorUserId === undefined || row.creatorUserId === scope.creatorUserId)
-    )
-  }
-  return row.creatorUserId === scope.creatorUserId
-}
-
 /** Notifies each conversation host in the caller's fiber; hosts recheck authority themselves. */
 export type ConversationInvalidationBinding = (
   addresses: ReadonlyArray<
@@ -106,48 +90,10 @@ export type ConversationInvalidationBinding = (
  *   cleaned_at is null`; the admission reserve INSERT in `admission.live.ts`
  *   requires `deleted_at is null`.
  *
- * `directory.seed.ts` applies the same writes through
- * `nextConversationLifecycleStatus`; the shared contract pins both adapters.
+ * The row has no status column to declare transitions over, so those guards and
+ * the two predicates below are the whole machine. `directory.contract.ts` lists
+ * the behavior the D1 writes must satisfy.
  */
-export type ConversationLifecycleStatus = 'live' | 'deleted' | 'cleaned'
-
-/** The evidence that moves a tombstone; each write is audited as named above. */
-export type ConversationLifecycleEvent =
-  | { readonly kind: 'fenced' }
-  | { readonly kind: 'cleaned' }
-
-const conversationLifecycleTransitions = {
-  live: { fenced: 'deleted', cleaned: null },
-  deleted: { fenced: null, cleaned: 'cleaned' },
-  cleaned: { fenced: null, cleaned: null }
-} as const satisfies Record<
-  ConversationLifecycleStatus,
-  Record<ConversationLifecycleEvent['kind'], ConversationLifecycleStatus | null>
->
-
-/** Derives the tombstone state from the stored timestamps. */
-export function conversationLifecycleStatus(
-  entry: Pick<ConversationDirectoryEntry, 'deletedAt' | 'cleanedAt'>
-): ConversationLifecycleStatus {
-  if (entry.cleanedAt !== null) {
-    return 'cleaned'
-  }
-  if (entry.deletedAt !== null) {
-    return 'deleted'
-  }
-  return 'live'
-}
-
-/**
- * Applies one event; `null` refuses it. Only a live row can fence and only a
- * deleted-not-cleaned row can clean, so no write ever rewrites a timestamp.
- */
-export function nextConversationLifecycleStatus(
-  status: ConversationLifecycleStatus,
-  event: ConversationLifecycleEvent
-): ConversationLifecycleStatus | null {
-  return conversationLifecycleTransitions[status][event.kind]
-}
 
 /** Whether the conversation is visible: no deletion fence has been written. */
 export function isLiveConversation(
@@ -161,11 +107,4 @@ export function isDeletedConversation(
   entry: Pick<ConversationDirectoryEntry, 'deletedAt'>
 ): boolean {
   return entry.deletedAt !== null
-}
-
-/** Whether object cleanup has completed; the terminal tombstone state. */
-export function isCleanedConversation(
-  entry: Pick<ConversationDirectoryEntry, 'cleanedAt'>
-): boolean {
-  return entry.cleanedAt !== null
 }

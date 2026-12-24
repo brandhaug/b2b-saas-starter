@@ -2,9 +2,9 @@ import { Cause, Exit, Option, Schema } from 'effect'
 
 /**
  * A `Cause`'s failure value carries no static type once it reaches a contract
- * case — the cases run against both adapters and assert only on the tag. The
- * schema names the one field they read, so the "is this a tagged error?"
- * question is a decode rather than a hand-written probe.
+ * case, which asserts only on the tag. The schema names the one field the cases
+ * read, so the "is this a tagged error?" question is a decode rather than a
+ * hand-written probe.
  */
 const TaggedError = Schema.Struct({ _tag: Schema.String })
 

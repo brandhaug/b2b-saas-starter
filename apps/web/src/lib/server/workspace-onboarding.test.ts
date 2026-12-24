@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { executeSql } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -10,8 +11,7 @@ import type * as AuthModule from './auth'
 /**
  * Dismissal through its handler: the session gate is answered by the mock
  * with the fixture identity under test, and the rest is the real path
- * (`runWorkspaceCapabilities` over the Seed layer — the inert
- * `cloudflare:workers` shim under Vitest). `usr_demo` owns `starter-lab`,
+ * over the seeded D1. `usr_demo` owns `starter-lab`,
  * `usr_ops` is its admin, `usr_dev` a plain member. The once-only rule
  * (a second dismissal resolves `false`, no second audit row) is the
  * capability's own contract. Real clock on purpose: plain `it`.
@@ -21,6 +21,9 @@ const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
+
+// Dismissal is once per workspace, so every case starts from an open checklist.
+beforeEach(() => executeSql('UPDATE workspaces SET onboardingDismissedAt = NULL'))
 
 describe('dismissOnboardingChecklistHandler', () => {
   beforeEach(() => {
@@ -48,7 +51,7 @@ describe('dismissOnboardingChecklistHandler', () => {
   })
 })
 
-// The dashboard loader against the Seed layer: `usr_demo` owns `starter-lab`,
+// The dashboard loader against the seeded D1: `usr_demo` owns `starter-lab`,
 // `usr_dev` is a plain member of it.
 describe('loadWorkspaceDashboardHandler progress', () => {
   beforeEach(() => {

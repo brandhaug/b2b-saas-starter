@@ -3,32 +3,29 @@ import { Effect } from 'effect'
 
 import { AccountLifecycle } from './account-lifecycle.ts'
 import { AuditEventLog } from './audit-event-log.ts'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type AccountDeletionBlocked, type AccountDeletionRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
 
 /**
- * The account-lifecycle contract, written once and run against both adapters
- * — capabilities invariant 4, the same shape as the membership and lifecycle
- * contracts.
+ * The account-lifecycle contract: the behavior cases
+ * `account-lifecycle.live.test.ts` runs on D1.
  *
- * Every shared case runs against one fixture state both adapters can express:
- * a single workspace holding a sole owner, a plain admin, and a plain member.
- * That state is enough for the two plan shapes every caller depends on
- * (`blocked_sole_owner` and `leave`) and for both refusal paths. The mixed
- * happy path needs a second workspace, which the one-workspace seed fixture
- * cannot express — each adapter's test file covers it against its own
- * throwaway state, like the workspace-lifecycle deletion case.
+ * Every case runs against one fixture state: a single workspace holding a sole
+ * owner, a plain admin, and a plain member. That state is enough for the two
+ * plan shapes every caller depends on (`blocked_sole_owner` and `leave`) and
+ * for both refusal paths. The mixed happy path needs more workspaces and
+ * destroys them, so the suite covers it against its own rows.
  */
 export type AccountLifecycleContractIds = {
   /** The workspace's only owner, among several members: blocked. */
   readonly stuckOwner: UserId
   /** A non-owner member of the same workspace: their plan is `leave`. */
   readonly planner: UserId
-  /** The password the adapters accept in `deleteAccount` cases. */
+  /** The password the binding accepts in `deleteAccount` cases. */
   readonly password: string
-  /** A credential the adapters refuse — the seed models the check with the empty string. */
+  /** A credential the binding refuses. */
   readonly wrongPassword: ''
 }
 
@@ -42,8 +39,7 @@ export type AccountLifecycleContractCase = {
 }
 
 export function accountLifecycleContractCases(
-  ids: AccountLifecycleContractIds,
-  expect: ContractExpect
+  ids: AccountLifecycleContractIds
 ): ReadonlyArray<AccountLifecycleContractCase> {
   return [
     {
@@ -52,7 +48,7 @@ export function accountLifecycleContractCases(
         const lifecycle = yield* AccountLifecycle
         const plan = yield* lifecycle.planDeletion(ids.stuckOwner)
         expect(plan.canDelete).toBe(false)
-        expect(plan.steps.length).toBe(1)
+        expect(plan.steps).toHaveLength(1)
         expect(plan.steps[0]?.action).toBe('blocked_sole_owner')
       })
     },
@@ -62,7 +58,7 @@ export function accountLifecycleContractCases(
         const lifecycle = yield* AccountLifecycle
         const plan = yield* lifecycle.planDeletion(ids.planner)
         expect(plan.canDelete).toBe(true)
-        expect(plan.steps.length).toBe(1)
+        expect(plan.steps).toHaveLength(1)
         expect(plan.steps[0]?.action).toBe('leave')
       })
     },
@@ -85,7 +81,7 @@ export function accountLifecycleContractCases(
         )
         const after = yield* lifecycle.planDeletion(ids.stuckOwner)
         // The membership survives, so the user can still go transfer ownership.
-        expect(after.steps.length).toBe(1)
+        expect(after.steps).toHaveLength(1)
         expect(after.steps[0]?.action).toBe('blocked_sole_owner')
       })
     },
@@ -101,7 +97,7 @@ export function accountLifecycleContractCases(
         // teardown ran, which is the whole reason the delete rides the
         // store's own endpoint.
         const after = yield* lifecycle.planDeletion(ids.planner)
-        expect(after.steps.length).toBe(1)
+        expect(after.steps).toHaveLength(1)
       })
     },
     {

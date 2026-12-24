@@ -1,13 +1,23 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { user } from '@b2b-saas-starter/db/schema/auth'
+import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
+import { Database } from '@b2b-saas-starter/db/service'
 import {
   NotificationFeed,
   type NotificationEmailContext,
   type DigestWindow
 } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import { layerWithoutDependencies as NotificationEmailEligibilityLayer } from '@b2b-saas-starter/capabilities/notifications/notification-email-eligibility'
-import { SeedNotificationPreferences } from '@b2b-saas-starter/capabilities/notifications/notification-preferences'
-import { SeedAuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
-import { SeedEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.seed'
+import {
+  LiveNotificationPreferences,
+  NotificationPreferences
+} from '@b2b-saas-starter/capabilities/notifications/notification-preferences'
+import { LiveAuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log.live'
+import {
+  LIVE_SUITE_TIMEOUT,
+  TestDatabase
+} from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
 import {
   WorkspaceSuspended,
   WorkspaceSuspensionService
@@ -19,23 +29,13 @@ import {
   type EmailMessage
 } from '@b2b-saas-starter/email'
 import { render } from 'react-email'
-import { describe, expect, it, vi } from '@effect/vitest'
+import { describe, expect, layer, test, vi } from '@effect/vitest'
 import { WideEventLoggerLive, withTriggerScope } from '@b2b-saas-starter/logger'
 import { Console, Duration, Effect, Layer, References } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import { buildDigests, runNotificationDigest } from './notification-digest.ts'
 
-const owner = {
-  userId: UserId.make('usr_owner'),
-  email: 'owner@example.com',
-  name: 'Owner'
-}
-const member = {
-  userId: UserId.make('usr_member'),
-  email: 'member@example.com',
-  name: 'Member'
-}
 const workspace = {
   id: WorkspaceId.make('wrk_1'),
   slug: 'starter-lab',
@@ -43,7 +43,7 @@ const workspace = {
 }
 
 function candidate(
-  recipient: typeof owner,
+  recipient: NotificationEmailContext['recipient'],
   id: string,
   kind: NotificationEmailContext['notification']['kind'],
   createdAt: string
@@ -63,7 +63,18 @@ function candidate(
 }
 
 describe('buildDigests', () => {
-  it('groups per recipient, keeps digest kinds only, newest first', () => {
+  const owner = {
+    userId: UserId.make('usr_owner'),
+    email: 'owner@example.com',
+    name: 'Owner'
+  }
+  const member = {
+    userId: UserId.make('usr_member'),
+    email: 'member@example.com',
+    name: 'Member'
+  }
+
+  test('groups per recipient, keeps digest kinds only, newest first', () => {
     const digests = buildDigests([
       candidate(owner, 'n1', 'webhook.delivery_failed', '2026-09-02T09:00:00.000Z'),
       candidate(owner, 'n2', 'announcement', '2026-09-02T10:00:00.000Z')
@@ -80,7 +91,7 @@ describe('buildDigests', () => {
     })
   })
 
-  it('orders digests by recipient email so a run is deterministic', () => {
+  test('orders digests by recipient email so a run is deterministic', () => {
     const digests = buildDigests([
       candidate(owner, 'n1', 'announcement', '2026-09-02T10:00:00.000Z'),
       candidate(member, 'n1', 'announcement', '2026-09-02T10:00:00.000Z')
@@ -92,7 +103,56 @@ describe('buildDigests', () => {
   })
 })
 
-describe('runNotificationDigest', () => {
+/** The workspace every candidate below belongs to. */
+const DigestWorkspace = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const db = yield* Database
+    yield* db.insert(workspaces).values(workspace)
+  })
+)
+
+const DigestStores = Layer.mergeAll(
+  LiveEmailDelivery,
+  LiveNotificationPreferences.pipe(Layer.provide(LiveAuditEventLog)),
+  DigestWorkspace
+).pipe(Layer.provideMerge(TestDatabase))
+
+/**
+ * One case's recipients. Send records are keyed by recipient and window, and
+ * every case runs the same window, so each case needs its own accounts. The
+ * member turned webhook failures off; everything else is on defaults.
+ */
+const digestRecipients = Effect.fn('NotificationDigestTest.digestRecipients')(
+  function* (name: string) {
+    const db = yield* Database
+    const preferences = yield* NotificationPreferences
+    const owner = {
+      userId: UserId.make(`usr_${name}_owner`),
+      email: `owner-${name}@live.test`,
+      name: 'Owner'
+    }
+    const member = {
+      userId: UserId.make(`usr_${name}_member`),
+      email: `member-${name}@live.test`,
+      name: 'Member'
+    }
+    yield* db.insert(user).values(
+      [owner, member].map((recipient) => ({
+        id: recipient.userId,
+        email: recipient.email,
+        name: recipient.name
+      }))
+    )
+    yield* preferences.set({
+      userId: member.userId,
+      kind: 'webhook.delivery_failed',
+      channel: 'off'
+    })
+    return { owner, member }
+  }
+)
+
+layer(DigestStores, { timeout: LIVE_SUITE_TIMEOUT })('runNotificationDigest', (it) => {
   /** The frozen "now" the cron would fire at: 08:00 UTC. */
   const FROZEN_NOW = Date.UTC(2026, 8, 3, 8, 0, 0)
   /** The window end the scheduled handler passes for that tick. */
@@ -110,7 +170,7 @@ describe('runNotificationDigest', () => {
       markRead: () => Effect.die('unused in digest tests'),
       notifyUser: () => Effect.die('unused in digest tests'),
       prepareWorkspaceOwners: () =>
-        Effect.succeed({ writes: [], commit: Effect.void, publish: Effect.void }),
+        Effect.succeed({ writes: [], publish: Effect.void }),
       notifyWorkspaceOwners: () => Effect.die('unused in digest tests'),
       create: () => Effect.die('unused in digest tests'),
       loadForEmail: () => Effect.die('unused in digest tests'),
@@ -152,14 +212,6 @@ describe('runNotificationDigest', () => {
     })
   }
 
-  const preferences = SeedNotificationPreferences([
-    // The member turned webhook failures off; everything else is on defaults.
-    {
-      userId: UserId.make(member.userId),
-      kind: 'webhook.delivery_failed',
-      channel: 'off'
-    }
-  ]).pipe(Layer.provide(SeedAuditEventLog([])))
   const activeSuspension = Layer.succeed(WorkspaceSuspensionService)({
     list: Effect.succeed([]),
     get: () => Effect.die('unused'),
@@ -172,16 +224,12 @@ describe('runNotificationDigest', () => {
     dispatcher: Layer.Layer<EmailDispatcher>,
     suspension: Layer.Layer<WorkspaceSuspensionService> = activeSuspension
   ) {
-    const dependencies = Layer.mergeAll(
-      feed,
-      preferences,
-      SeedEmailDelivery(),
-      suspension
+    return Layer.merge(
+      NotificationEmailEligibilityLayer.pipe(
+        Layer.provide(Layer.merge(feed, suspension))
+      ),
+      dispatcher
     )
-    const eligibility = NotificationEmailEligibilityLayer.pipe(
-      Layer.provide(dependencies)
-    )
-    return Layer.mergeAll(dependencies, eligibility, dispatcher)
   }
 
   it.effect(
@@ -201,26 +249,30 @@ describe('runNotificationDigest', () => {
         },
         transition: () => Effect.die('unused')
       })
-      const rows = [
-        candidate(owner, 'suspended-1', 'announcement', '2026-09-03T07:00:00.000Z')
-      ]
       return Effect.gen(function* () {
+        const { owner } = yield* digestRecipients('suspended')
         yield* TestClock.setTime(FROZEN_NOW)
-        const first = yield* runNotificationDigest('https://app.test', WINDOW_END)
-        suspended = false
-        const second = yield* runNotificationDigest('https://app.test', WINDOW_END)
-        expect(first.sent).toBe(0)
-        expect(second.sent).toBe(0)
-      }).pipe(
-        Effect.provide(
-          layersFor(stubFeed([], rows), stubDispatcher([], false), suspension)
+        const rows = [
+          candidate(owner, 'suspended-1', 'announcement', '2026-09-03T07:00:00.000Z')
+        ]
+        yield* Effect.gen(function* () {
+          const first = yield* runNotificationDigest('https://app.test', WINDOW_END)
+          suspended = false
+          const second = yield* runNotificationDigest('https://app.test', WINDOW_END)
+          expect(first.sent).toBe(0)
+          expect(second.sent).toBe(0)
+        }).pipe(
+          Effect.provide(
+            layersFor(stubFeed([], rows), stubDispatcher([], false), suspension)
+          )
         )
-      )
+      })
     }
   )
 
   it.effect('cuts a 24h window ending now and sends one digest per recipient', () =>
     Effect.gen(function* () {
+      const { owner, member } = yield* digestRecipients('window')
       yield* TestClock.setTime(FROZEN_NOW)
       const seen: Array<DigestWindow> = []
       const sent: Array<EmailMessage> = []
@@ -255,8 +307,8 @@ describe('runNotificationDigest', () => {
         failed: 0
       })
       expect(sent.map((message) => message.to)).toEqual([
-        'member@example.com',
-        'owner@example.com'
+        'member-window@live.test',
+        'owner-window@live.test'
       ])
       expect(sent[1]?.subject).toContain('3 unread')
       expect(sent[0]?.subject).toContain('1 unread')
@@ -273,6 +325,7 @@ describe('runNotificationDigest', () => {
 
   it.effect('sends nothing when the window holds no digest-channel rows', () =>
     Effect.gen(function* () {
+      const { owner } = yield* digestRecipients('instant')
       yield* TestClock.setTime(FROZEN_NOW)
       const sent: Array<EmailMessage> = []
       const summary = yield* Effect.scoped(
@@ -302,24 +355,23 @@ describe('runNotificationDigest', () => {
 
   it.effect('does not resend a provider-accepted digest in the same window', () => {
     const sent: Array<EmailMessage> = []
-    const rows = [candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z')]
-    const layers = layersFor(stubFeed([], rows), stubDispatcher(sent, true))
-    return Effect.scoped(
-      Effect.gen(function* () {
-        yield* TestClock.setTime(FROZEN_NOW)
+    return Effect.gen(function* () {
+      const { owner } = yield* digestRecipients('accepted')
+      yield* TestClock.setTime(FROZEN_NOW)
+      const rows = [candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z')]
+      yield* Effect.gen(function* () {
         const first = yield* runNotificationDigest('https://app.test', WINDOW_END)
         const second = yield* runNotificationDigest('https://app.test', WINDOW_END)
         expect(first).toMatchObject({ sent: 1, failed: 0 })
         expect(second).toMatchObject({ sent: 0, failed: 0 })
         expect(sent).toHaveLength(1)
-      })
-    ).pipe(Effect.provide(layers))
+      }).pipe(Effect.provide(layersFor(stubFeed([], rows), stubDispatcher(sent, true))))
+    })
   })
 
   it.effect('retries a failed digest later in the same retry window', () => {
     const sent: Array<EmailMessage> = []
     let attempts = 0
-    const rows = [candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z')]
     const dispatcher = Layer.succeed(EmailDispatcher)({
       send: (message) => {
         attempts += 1
@@ -344,10 +396,11 @@ describe('runNotificationDigest', () => {
         })
       }
     })
-    const layers = layersFor(stubFeed([], rows), dispatcher)
-    return Effect.scoped(
-      Effect.gen(function* () {
-        yield* TestClock.setTime(FROZEN_NOW)
+    return Effect.gen(function* () {
+      const { owner } = yield* digestRecipients('retried')
+      yield* TestClock.setTime(FROZEN_NOW)
+      const rows = [candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z')]
+      yield* Effect.gen(function* () {
         const first = yield* runNotificationDigest('https://app.test', WINDOW_END)
         yield* TestClock.adjust(Duration.minutes(3))
         const second = yield* runNotificationDigest('https://app.test', WINDOW_END)
@@ -355,38 +408,39 @@ describe('runNotificationDigest', () => {
         expect(second).toMatchObject({ sent: 1, failed: 0 })
         expect(attempts).toBe(2)
         expect(sent).toHaveLength(1)
-      })
-    ).pipe(Effect.provide(layers))
+      }).pipe(Effect.provide(layersFor(stubFeed([], rows), dispatcher)))
+    })
   })
 
   it.effect(
     'emits one canonical summary for partial send failures without recipient content',
     () => {
-      const rows = [
-        candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z'),
-        candidate(member, 'n2', 'announcement', '2026-09-03T07:00:00.000Z')
-      ]
-      const dispatcher = Layer.succeed(EmailDispatcher)({
-        send: (message) => {
-          if (message.to === owner.email) {
-            return Effect.fail(
-              new EmailSendError({
-                message: 'PRIVATE_DIGEST_SENTINEL',
-                to: message.to,
-                subject: message.subject,
-                failureKind: 'transient'
-              })
-            )
-          }
-          return Effect.succeed({
-            mode: 'log',
-            to: message.to,
-            subject: message.subject
-          })
-        }
-      })
       return Effect.gen(function* () {
+        const { owner, member } = yield* digestRecipients('partial')
         yield* TestClock.setTime(FROZEN_NOW)
+        const rows = [
+          candidate(owner, 'n1', 'announcement', '2026-09-03T07:00:00.000Z'),
+          candidate(member, 'n2', 'announcement', '2026-09-03T07:00:00.000Z')
+        ]
+        const dispatcher = Layer.succeed(EmailDispatcher)({
+          send: (message) => {
+            if (message.to === owner.email) {
+              return Effect.fail(
+                new EmailSendError({
+                  message: 'PRIVATE_DIGEST_SENTINEL',
+                  to: message.to,
+                  subject: message.subject,
+                  failureKind: 'transient'
+                })
+              )
+            }
+            return Effect.succeed({
+              mode: 'log',
+              to: message.to,
+              subject: message.subject
+            })
+          }
+        })
         const lines: Array<string> = []
         const logs = vi
           .spyOn(console, 'log')

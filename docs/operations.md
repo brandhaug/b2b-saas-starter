@@ -171,8 +171,7 @@ Each request body has this shape:
   "kind": "api_token_revoked",
   "subjectId": "tok_...",
   "workspaceId": "wrk_...",
-  "occurredAt": "2026-09-07T12:10:00.000Z",
-  "source": "live"
+  "occurredAt": "2026-09-07T12:10:00.000Z"
 }
 ```
 
@@ -212,8 +211,7 @@ time maintenance stopped writes:
       "kind": "workspace_access_removed",
       "subjectId": "usr_...",
       "workspaceId": "wrk_...",
-      "occurredAt": "2026-09-07T12:10:00.000Z",
-      "source": "live"
+      "occurredAt": "2026-09-07T12:10:00.000Z"
     }
   ]
 }

@@ -282,6 +282,16 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
       const handle = yield* storage(id)
       yield* Effect.promise(() => handle.exec(sql))
     })
+    /** How many questions the object's own storage holds. */
+    const storedQuestions = Effect.fn('ConversationHostTest.storedQuestions')(
+      function* (id: string) {
+        const handle = yield* storage(id)
+        const rows = yield* Effect.promise(() =>
+          handle.exec('SELECT 1 FROM assistant_questions')
+        )
+        return rows.length
+      }
+    )
     const failedRequestEvents = Effect.fn('ConversationHostTest.failedRequestEvents')(
       (count: number) =>
         Effect.sync(() =>
@@ -348,6 +358,7 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
     return {
       transcriptProbe,
       executeInConversation,
+      storedQuestions,
       failedRequestEvents,
       waitForRelease,
       waitForPersistedText,

@@ -25,6 +25,38 @@ export class RawD1 extends Context.Service<RawD1, D1Binding>()(
   '@b2b-saas-starter/db/RawD1'
 ) {}
 
+function refuseQuery(): Promise<never> {
+  // oxlint-disable-next-line effect/noNewPromise, effect/noNewError -- D1Binding is a Promise API; this stands in for a binding whose calls reject
+  return Promise.reject(new Error('The DB binding is missing'))
+}
+
+const unboundStatement: ReturnType<D1Binding['prepare']> = {
+  bind: () => unboundStatement,
+  first: refuseQuery,
+  run: refuseQuery,
+  all: refuseQuery,
+  raw: refuseQuery
+}
+
+/**
+ * Stands in for an absent `DB` binding: the web app's build shim, or a deploy
+ * that lost it. Every query rejects, so callers see the typed unavailability
+ * an unreachable D1 produces, while routes that never query (`/health`, the
+ * public site) keep answering. No data is ever fabricated.
+ */
+const unboundD1: D1Binding = {
+  prepare: () => unboundStatement,
+  batch: refuseQuery,
+  exec: refuseQuery,
+  // oxlint-disable-next-line typescript/no-deprecated -- D1Binding still requires the member
+  dump: refuseQuery,
+  withSession: () => ({
+    prepare: () => unboundStatement,
+    batch: refuseQuery,
+    getBookmark: () => null
+  })
+}
+
 /**
  * The `orDie` is what lets this return `Layer.Layer<Database | RawD1>` with no
  * error channel. Building a drizzle client over a D1 binding that already exists fails
@@ -34,7 +66,10 @@ export class RawD1 extends Context.Service<RawD1, D1Binding>()(
  * `SqlError` onto every consumer of the database layer for a case none of them can
  * act on.
  */
-export function layerFromD1(d1: D1Binding): Layer.Layer<Database | RawD1> {
+export function layerFromD1(
+  binding: D1Binding | undefined
+): Layer.Layer<Database | RawD1> {
+  const d1 = binding ?? unboundD1
   return Layer.mergeAll(
     Layer.succeed(RawD1)(d1),
     Layer.effect(Database)(SQLiteD1Drizzle.makeWithDefaults({})).pipe(

@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import {
   UserId,
   WebhookDeliveryId,
@@ -5,26 +6,25 @@ import {
   WorkspaceId
 } from '@b2b-saas-starter/db/ids'
 import { RateLimiter } from '@b2b-saas-starter/api'
-import { SeedLayer } from '@b2b-saas-starter/capabilities/layers'
 import { McpClientConnections } from '@b2b-saas-starter/capabilities/developer-platform/mcp-client-connections'
 import {
   StrongAuthentication,
   StrongAuthenticationRequired
 } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
 import { WebhookPublisher } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-import { SeedWebhooks } from '@b2b-saas-starter/capabilities/developer-platform/webhooks.seed'
+import { LiveWebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints.live'
+import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import {
-  seedWebhookEndpoints,
-  seedDeliveries
-} from '@b2b-saas-starter/capabilities/seed-fixture'
-import {
-  CapabilityUnavailable,
-  orUnavailable
-} from '@b2b-saas-starter/failure/capability'
+  LIVE_SUITE_TIMEOUT,
+  TestD1
+} from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
+import { layerFromD1 } from '@b2b-saas-starter/db/service'
+import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WideEventLoggerLive, withHttpInvocation } from '@b2b-saas-starter/logger'
 import { vi } from 'vite-plus/test'
-import { expect, it } from '@effect/vitest'
+import { expect, layer } from '@effect/vitest'
 import { Effect, Layer, Logger, Schema, Result } from 'effect'
 import { HttpRouter, HttpServerRequest } from 'effect/http'
 import { mcpProtocolLayer } from './mcp.ts'
@@ -33,7 +33,14 @@ import { webRequest } from './request-guards.ts'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { OAuthTokenVerifier } from './oauth-access-token.ts'
-import { mcpClient, jsonBody } from './test-utils.ts'
+import {
+  acceptingWebhookQueue,
+  exportStorage,
+  jsonBody,
+  mcpClient,
+  readyExport,
+  seededWebHandler
+} from './test-utils.ts'
 
 const result = Schema.Struct({
   result: Schema.Struct({
@@ -45,11 +52,21 @@ const decodeTelemetry = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.JsonObject)
 )
 
+const storage = exportStorage()
+const archive = new Uint8Array(gzipSync('workspace export'))
+
 /** The MCP protocol behind the API's wide-event middleware, with a substituted publisher. */
-function observedMcpServer(publisher: Layer.Layer<WebhookPublisher>) {
-  const webhooks = SeedWebhooks(seedWebhookEndpoints, seedDeliveries).pipe(
+const observedMcpServer = Effect.fn('ApiTest.observedMcpServer')(function* (
+  publisher: Layer.Layer<WebhookPublisher>
+) {
+  const DB = yield* TestD1
+  const capabilities = selectCapabilitiesLayer({ DB })
+  // A layer build memoizes by reference: without `fresh` this would reuse the
+  // adapter `capabilities` already built around the unconfigured publisher.
+  const webhooks = Layer.fresh(LiveWebhookEndpoints).pipe(
     Layer.provide(publisher),
-    Layer.provide(SeedLayer)
+    Layer.provide(capabilities),
+    Layer.provide(layerFromD1(DB))
   )
   const observation = HttpRouter.middleware(
     (effect) =>
@@ -69,10 +86,10 @@ function observedMcpServer(publisher: Layer.Layer<WebhookPublisher>) {
   )
   return HttpRouter.toWebHandler(
     Layer.mergeAll(
-      mcpProtocolLayer({}).pipe(
+      mcpProtocolLayer({ DB }).pipe(
         Layer.provide(
           Layer.mergeAll(
-            SeedLayer,
+            capabilities,
             webhooks,
             Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) }),
             Layer.succeed(OAuthTokenVerifier)({
@@ -85,82 +102,8 @@ function observedMcpServer(publisher: Layer.Layer<WebhookPublisher>) {
     ),
     { disableLogger: true }
   )
-}
+})
 
-it.live('names the narrowed failure behind an MCP tool error on the wide event', () =>
-  Effect.gen(function* () {
-    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const info = vi.spyOn(console, 'log').mockImplementation(() => {})
-    const server = observedMcpServer(
-      Layer.succeed(WebhookPublisher)({
-        publish: () => Effect.void,
-        publishForWorkspace: () => Effect.void,
-        enqueue: () =>
-          Effect.fail({ _tag: 'SqlError' }).pipe(orUnavailable('webhook-publisher'))
-      })
-    )
-    try {
-      const client = mcpClient(server.handler, `Bearer ${SEED_API_TOKEN}`)
-      yield* Effect.promise(() => client.initialize())
-      info.mockClear()
-      const response = yield* call(client, 'send_webhook_test_event', {
-        endpointId: WebhookEndpointId.make('wh_release')
-      })
-      expect(response.isError).toBe(true)
-      const lines = [...info.mock.calls, ...error.mock.calls].map((args) =>
-        decodeTelemetry(String(args[0]))
-      )
-      expect(lines).toHaveLength(1)
-      expect(lines[0]).toMatchObject({
-        annotations: { errorTag: 'CapabilityUnavailable', causeTag: 'SqlError' }
-      })
-    } finally {
-      yield* Effect.promise(() => server.dispose())
-      info.mockRestore()
-      error.mockRestore()
-    }
-  })
-)
-
-it.live(
-  'reports a mutation defect once while preserving the MCP tool-error response',
-  () =>
-    Effect.gen(function* () {
-      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-      const info = vi.spyOn(console, 'log').mockImplementation(() => {})
-      const publisher = Layer.succeed(WebhookPublisher)({
-        publish: () => Effect.void,
-        publishForWorkspace: () => Effect.void,
-        enqueue: () => Effect.die(new TypeError('private-provider-payload'))
-      })
-      const server = observedMcpServer(publisher)
-      try {
-        const client = mcpClient(server.handler, `Bearer ${SEED_API_TOKEN}`)
-        yield* Effect.promise(() => client.initialize())
-        info.mockClear()
-        const response = yield* call(client, 'send_webhook_test_event', {
-          endpointId: WebhookEndpointId.make('wh_release')
-        })
-        expect(response.isError).toBe(true)
-        expect(info).not.toHaveBeenCalled()
-        expect(error).toHaveBeenCalledTimes(1)
-        const serialized = String(error.mock.calls[0]?.[0])
-        expect(decodeTelemetry(serialized)).toMatchObject({
-          annotations: {
-            statusCode: 200,
-            status: 'error',
-            errorKind: 'defect',
-            errorSummary: expect.stringContaining('TypeError')
-          }
-        })
-        expect(serialized).not.toContain('private-provider-payload')
-      } finally {
-        yield* Effect.promise(() => server.dispose())
-        info.mockRestore()
-        error.mockRestore()
-      }
-    })
-)
 const decodeAudit = Schema.decodeUnknownEffect(
   Schema.fromJsonString(
     Schema.Struct({
@@ -207,7 +150,8 @@ function visibleTools(client: ReturnType<typeof mcpClient>) {
 /** Real protocol and authorization, with an issuer and mutable consent fixture. */
 const encodeTelemetry = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown))
 
-function authorityHarness() {
+const authorityHarness = Effect.fn('ApiTest.authorityHarness')(function* () {
+  const DB = yield* TestD1
   const telemetry: Array<string> = []
   const logger = Logger.layer([
     Logger.map(Logger.formatStructured, (event) => {
@@ -295,15 +239,27 @@ function authorityHarness() {
     }
   })
   const limiter = Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
-  const handler = HttpRouter.toWebHandler(
-    mcpProtocolLayer({}).pipe(
-      Layer.provide(Layer.mergeAll(SeedLayer, grants, issuer, limiter, assurance)),
-      HttpRouter.provideRequest(logger)
+  const capabilities = selectCapabilitiesLayer({
+    DB,
+    WEBHOOK_QUEUE: acceptingWebhookQueue,
+    ...storage.env
+  })
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        mcpProtocolLayer({ DB }).pipe(
+          Layer.provide(
+            Layer.mergeAll(capabilities, grants, issuer, limiter, assurance)
+          ),
+          HttpRouter.provideRequest(logger)
+        ),
+        { disableLogger: true }
+      )
     ),
-    { disableLogger: true }
-  ).handler
+    (active) => Effect.promise(() => active.dispose())
+  )
   return {
-    handler,
+    handler: server.handler,
     telemetry,
     setUser: (id: UserId) => {
       userId = id
@@ -342,136 +298,231 @@ function authorityHarness() {
       qualified = false
     }
   }
-}
+})
 
-it.effect('OAuth privileged calls fail without current session-bound assurance', () =>
-  Effect.gen(function* () {
-    const harness = authorityHarness()
-    const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
-    yield* Effect.promise(() => oauth.initialize())
-    harness.clearSession()
-    expect(yield* visibleTools(oauth)).toEqual([])
-    expect(
-      (yield* call(oauth, 'create_api_token', {
-        name: 'missing session',
-        scopes: ['read']
-      })).isError
-    ).toBe(true)
-    harness.staleAssurance()
-    expect(
-      (yield* call(oauth, 'create_api_token', {
-        name: 'stale assurance',
-        scopes: ['read']
-      })).isError
-    ).toBe(true)
-  })
+const decodeCreated = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ id: Schema.String, token: Schema.String }))
+)
+const decodeRotated = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ signingSecret: Schema.String }))
+)
+const decodeLink = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ url: Schema.String }))
 )
 
-it.effect(
-  'OAuth sensitive writes require recent proof while reads retain privileged access',
-  () =>
+// Exports expire against the wall clock the worker handler reads.
+layer(SeedWorkspaceDatabase, {
+  timeout: LIVE_SUITE_TIMEOUT,
+  excludeTestServices: true
+})('MCP write authority', (it) => {
+  it.effect(
+    'names the narrowed failure behind an MCP tool error on the wide event',
+    () =>
+      Effect.gen(function* () {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const info = vi.spyOn(console, 'log').mockImplementation(() => {})
+        const server = yield* observedMcpServer(
+          Layer.succeed(WebhookPublisher)({
+            publish: () => Effect.void,
+            publishForWorkspace: () => Effect.void,
+            enqueue: () =>
+              Effect.fail({ _tag: 'SqlError' }).pipe(orUnavailable('webhook-publisher'))
+          })
+        )
+        try {
+          const client = mcpClient(server.handler, `Bearer ${SEED_API_TOKEN}`)
+          yield* Effect.promise(() => client.initialize())
+          info.mockClear()
+          const response = yield* call(client, 'send_webhook_test_event', {
+            endpointId: WebhookEndpointId.make('wh_release')
+          })
+          expect(response.isError).toBe(true)
+          const lines = [...info.mock.calls, ...error.mock.calls].map((args) =>
+            decodeTelemetry(String(args[0]))
+          )
+          expect(lines).toHaveLength(1)
+          expect(lines[0]).toMatchObject({
+            annotations: { errorTag: 'CapabilityUnavailable', causeTag: 'SqlError' }
+          })
+        } finally {
+          yield* Effect.promise(() => server.dispose())
+          info.mockRestore()
+          error.mockRestore()
+        }
+      })
+  )
+
+  it.effect(
+    'reports a mutation defect once while preserving the MCP tool-error response',
+    () =>
+      Effect.gen(function* () {
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const info = vi.spyOn(console, 'log').mockImplementation(() => {})
+        const publisher = Layer.succeed(WebhookPublisher)({
+          publish: () => Effect.void,
+          publishForWorkspace: () => Effect.void,
+          enqueue: () => Effect.die(new TypeError('private-provider-payload'))
+        })
+        const server = yield* observedMcpServer(publisher)
+        try {
+          const client = mcpClient(server.handler, `Bearer ${SEED_API_TOKEN}`)
+          yield* Effect.promise(() => client.initialize())
+          info.mockClear()
+          const response = yield* call(client, 'send_webhook_test_event', {
+            endpointId: WebhookEndpointId.make('wh_release')
+          })
+          expect(response.isError).toBe(true)
+          expect(info).not.toHaveBeenCalled()
+          expect(error).toHaveBeenCalledTimes(1)
+          const serialized = String(error.mock.calls[0]?.[0])
+          expect(decodeTelemetry(serialized)).toMatchObject({
+            annotations: {
+              statusCode: 200,
+              status: 'error',
+              errorKind: 'defect',
+              errorSummary: expect.stringContaining('TypeError')
+            }
+          })
+          expect(serialized).not.toContain('private-provider-payload')
+        } finally {
+          yield* Effect.promise(() => server.dispose())
+          info.mockRestore()
+          error.mockRestore()
+        }
+      })
+  )
+
+  it.effect('OAuth privileged calls fail without current session-bound assurance', () =>
     Effect.gen(function* () {
-      const harness = authorityHarness()
+      const harness = yield* authorityHarness()
       const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
       yield* Effect.promise(() => oauth.initialize())
-      harness.expireRecent()
-      expect(yield* visibleTools(oauth)).not.toContain('create_api_token')
-      expect(yield* visibleTools(oauth)).toContain('list_api_tokens')
-      const denied = yield* call(oauth, 'create_api_token', {
-        name: 'must not exist',
-        scopes: ['read']
-      })
-      expect(denied.isError).toBe(true)
-      const listed = yield* call(oauth, 'list_api_tokens', {})
-      expect(listed.isError).not.toBe(true)
-      // oxlint-disable-next-line effect/noGlobals -- inspect the complete protocol result for leaked mutation output
-      expect(JSON.stringify(listed)).not.toContain('must not exist')
+      harness.clearSession()
+      expect(yield* visibleTools(oauth)).toEqual([])
+      expect(
+        (yield* call(oauth, 'create_api_token', {
+          name: 'missing session',
+          scopes: ['read']
+        })).isError
+      ).toBe(true)
+      harness.staleAssurance()
+      expect(
+        (yield* call(oauth, 'create_api_token', {
+          name: 'stale assurance',
+          scopes: ['read']
+        })).isError
+      ).toBe(true)
     })
-)
+  )
 
-it.effect(
-  'MCP authorization checks system admins even with a member workspace role',
-  () =>
-    Effect.gen(function* () {
-      const caller: McpCaller = {
-        kind: 'oauth',
-        token: {
-          userId: UserId.make('usr_system_member'),
-          workspaceId: WorkspaceId.make('wrk_starter'),
-          workspaceSlug: 'starter-lab',
-          workspaceRole: 'member',
-          scopes: ['mcp:read'],
-          clientId,
-          consentBinding: 'binding:current',
-          sessionId: 'session:current'
-        }
-      }
-      const callerUserId = UserId.make('usr_system_member')
-      const connections = Layer.succeed(McpClientConnections)({
-        getGrant: () =>
-          Effect.succeed({ binding: 'binding:current', scopes: ['mcp:read'] }),
-        describeClient: () => Effect.succeed(null),
-        listForUser: () => Effect.succeed([]),
-        recordGrant: () => Effect.void,
-        revoke: () => Effect.succeed(false)
-      })
-      const suspension = Layer.succeed(WorkspaceSuspensionService)({
-        list: Effect.succeed([]),
-        get: () => Effect.die('unused'),
-        requireAllowed: () => Effect.void,
-        transition: () => Effect.die('unused')
-      })
-      function context(systemRole: 'admin' | 'user') {
-        return Layer.succeed(WorkspaceContext)({
-          workspace: {
-            id: WorkspaceId.make('wrk_starter'),
-            slug: 'starter-lab',
-            name: 'Starter',
-            planId: 'starter'
-          },
-          actor: { userId: callerUserId, role: 'member', systemRole, banned: false },
-          actorType: 'user'
+  it.effect(
+    'OAuth sensitive writes require recent proof while reads retain privileged access',
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* authorityHarness()
+        const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+        yield* Effect.promise(() => oauth.initialize())
+        harness.expireRecent()
+        expect(yield* visibleTools(oauth)).not.toContain('create_api_token')
+        expect(yield* visibleTools(oauth)).toContain('list_api_tokens')
+        const denied = yield* call(oauth, 'create_api_token', {
+          name: 'must not exist',
+          scopes: ['read']
         })
-      }
-      const weakAssurance = Layer.succeed(StrongAuthentication)({
-        status: () =>
-          Effect.succeed({
-            qualified: false,
-            recent: false,
-            recovering: false,
-            hasFactors: true,
-            passwordVerified: false
-          }),
-        requireRecent: () => Effect.fail(new StrongAuthenticationRequired()),
-        require: () => Effect.fail(new StrongAuthenticationRequired())
+        expect(denied.isError).toBe(true)
+        const listed = yield* call(oauth, 'list_api_tokens', {})
+        expect(listed.isError).not.toBe(true)
+        // oxlint-disable-next-line effect/noGlobals -- inspect the complete protocol result for leaked mutation output
+        expect(JSON.stringify(listed)).not.toContain('must not exist')
       })
-      function authorize(systemRole: 'admin' | 'user') {
-        return authorizeMcpOperation(
-          caller,
-          { notification: ['read'] },
-          'mcp:read'
-        ).pipe(
-          Effect.result,
-          Effect.provide(
-            Layer.mergeAll(context(systemRole), connections, suspension, weakAssurance)
-          )
-        )
-      }
-      const denied = yield* authorize('admin')
-      expect(Result.isFailure(denied)).toBe(true)
-      if (Result.isFailure(denied)) {
-        expect(denied.failure._tag).toBe('StrongAuthenticationRequired')
-      }
-      const member = yield* authorize('user')
-      expect(member._tag).toBe('Success')
-    })
-)
+  )
 
-it.effect(
-  'OAuth writes require a write grant and current role; token minting cannot exceed it',
-  () =>
+  it.effect(
+    'MCP authorization checks system admins even with a member workspace role',
+    () =>
+      Effect.gen(function* () {
+        const caller: McpCaller = {
+          kind: 'oauth',
+          token: {
+            userId: UserId.make('usr_system_member'),
+            workspaceId: WorkspaceId.make('wrk_starter'),
+            workspaceSlug: 'starter-lab',
+            workspaceRole: 'member',
+            scopes: ['mcp:read'],
+            clientId,
+            consentBinding: 'binding:current',
+            sessionId: 'session:current'
+          }
+        }
+        const callerUserId = UserId.make('usr_system_member')
+        const connections = Layer.succeed(McpClientConnections)({
+          getGrant: () =>
+            Effect.succeed({ binding: 'binding:current', scopes: ['mcp:read'] }),
+          describeClient: () => Effect.succeed(null),
+          listForUser: () => Effect.succeed([]),
+          recordGrant: () => Effect.void,
+          revoke: () => Effect.succeed(false)
+        })
+        const suspension = Layer.succeed(WorkspaceSuspensionService)({
+          list: Effect.succeed([]),
+          get: () => Effect.die('unused'),
+          requireAllowed: () => Effect.void,
+          transition: () => Effect.die('unused')
+        })
+        function context(systemRole: 'admin' | 'user') {
+          return Layer.succeed(WorkspaceContext)({
+            workspace: {
+              id: WorkspaceId.make('wrk_starter'),
+              slug: 'starter-lab',
+              name: 'Starter',
+              planId: 'starter'
+            },
+            actor: { userId: callerUserId, role: 'member', systemRole, banned: false },
+            actorType: 'user'
+          })
+        }
+        const weakAssurance = Layer.succeed(StrongAuthentication)({
+          status: () =>
+            Effect.succeed({
+              qualified: false,
+              recent: false,
+              recovering: false,
+              hasFactors: true,
+              passwordVerified: false
+            }),
+          requireRecent: () => Effect.fail(new StrongAuthenticationRequired()),
+          require: () => Effect.fail(new StrongAuthenticationRequired())
+        })
+        function authorize(systemRole: 'admin' | 'user') {
+          return authorizeMcpOperation(
+            caller,
+            { notification: ['read'] },
+            'mcp:read'
+          ).pipe(
+            Effect.result,
+            Effect.provide(
+              Layer.mergeAll(
+                context(systemRole),
+                connections,
+                suspension,
+                weakAssurance
+              )
+            )
+          )
+        }
+        const denied = yield* authorize('admin')
+        expect(Result.isFailure(denied)).toBe(true)
+        if (Result.isFailure(denied)) {
+          expect(denied.failure._tag).toBe('StrongAuthenticationRequired')
+        }
+        const member = yield* authorize('user')
+        expect(member._tag).toBe('Success')
+      })
+  )
+
+  it.effect('OAuth writes require a write grant', () =>
     Effect.gen(function* () {
-      const harness = authorityHarness()
+      const harness = yield* authorityHarness()
       const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
       yield* Effect.promise(() => oauth.initialize())
       harness.setScopes(['mcp:read'])
@@ -483,7 +534,14 @@ it.effect(
           .isError
       ).toBe(true)
       expect(yield* call(oauth, 'list_audit_events')).toEqual(before)
-      harness.setScopes(['mcp:read', 'mcp:write'])
+    })
+  )
+
+  it.effect('OAuth token minting and replacement cannot exceed the current role', () =>
+    Effect.gen(function* () {
+      const harness = yield* authorityHarness()
+      const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+      yield* Effect.promise(() => oauth.initialize())
       const source = yield* call(oauth, 'create_api_token', {
         name: 'replacement source',
         scopes: ['admin', 'read']
@@ -519,6 +577,14 @@ it.effect(
           scopes: ['write']
         })).isError
       ).not.toBe(true)
+    })
+  )
+
+  it.effect('OAuth writes follow the current role, membership and Workspace', () =>
+    Effect.gen(function* () {
+      const harness = yield* authorityHarness()
+      const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+      yield* Effect.promise(() => oauth.initialize())
       harness.setUser(UserId.make('usr_dev'))
       expect(yield* visibleTools(oauth)).not.toContain('delete_webhook')
       expect(
@@ -542,211 +608,195 @@ it.effect(
         })).isError
       ).toBe(true)
     })
-)
+  )
 
-for (const revoke of ['revoke', 'reduceGrant', 'oldCredential'] satisfies ReadonlyArray<
-  'revoke' | 'reduceGrant' | 'oldCredential'
->) {
-  it.effect(
-    `OAuth ${revoke} is resolved on the next invocation of the same session`,
-    () =>
-      Effect.gen(function* () {
-        const harness = authorityHarness()
-        const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
-        yield* Effect.promise(() => client.initialize())
-        expect(
-          (yield* call(client, 'create_api_token', { name: 'first', scopes: ['read'] }))
-            .isError
-        ).not.toBe(true)
-        const observer = mcpClient(harness.handler, `Bearer ${SEED_API_TOKEN}`)
-        yield* Effect.promise(() => observer.initialize())
-        const before = yield* call(observer, 'list_audit_events')
-        harness[revoke]()
-        expect(yield* visibleTools(client)).toEqual([])
-        const resources = yield* Effect.promise(() =>
-          client.rpc('resources/list')
-        ).pipe(
-          Effect.flatMap((response) =>
-            jsonBody(
-              response,
-              Schema.Struct({
-                result: Schema.Struct({ resources: Schema.Array(Schema.Unknown) })
-              })
+  for (const revoke of [
+    'revoke',
+    'reduceGrant',
+    'oldCredential'
+  ] satisfies ReadonlyArray<'revoke' | 'reduceGrant' | 'oldCredential'>) {
+    it.effect(
+      `OAuth ${revoke} is resolved on the next invocation of the same session`,
+      () =>
+        Effect.gen(function* () {
+          const harness = yield* authorityHarness()
+          const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+          yield* Effect.promise(() => client.initialize())
+          expect(
+            (yield* call(client, 'create_api_token', {
+              name: 'first',
+              scopes: ['read']
+            })).isError
+          ).not.toBe(true)
+          const observer = mcpClient(harness.handler, `Bearer ${SEED_API_TOKEN}`)
+          yield* Effect.promise(() => observer.initialize())
+          const before = yield* call(observer, 'list_audit_events')
+          harness[revoke]()
+          expect(yield* visibleTools(client)).toEqual([])
+          const resources = yield* Effect.promise(() =>
+            client.rpc('resources/list')
+          ).pipe(
+            Effect.flatMap((response) =>
+              jsonBody(
+                response,
+                Schema.Struct({
+                  result: Schema.Struct({ resources: Schema.Array(Schema.Unknown) })
+                })
+              )
             )
           )
+          expect(resources.result.resources).toEqual([])
+          expect(
+            (yield* call(client, 'delete_webhook', {
+              endpointId: WebhookEndpointId.make('wh_release')
+            })).isError
+          ).toBe(true)
+          expect((yield* call(client, 'list_audit_events')).isError).toBe(true)
+          expect(yield* call(observer, 'list_audit_events')).toEqual(before)
+        })
+    )
+  }
+
+  it.effect(
+    'API token and OAuth writes record truthful actor provenance without secret telemetry',
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* authorityHarness()
+        const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+        const apiToken = mcpClient(harness.handler, `Bearer ${SEED_API_TOKEN}`)
+        yield* Effect.promise(() => oauth.initialize())
+        yield* Effect.promise(() => apiToken.initialize())
+        for (const client of [oauth, apiToken]) {
+          expect(
+            (yield* call(client, 'create_api_token', {
+              name: 'attribution',
+              scopes: ['read']
+            })).isError
+          ).not.toBe(true)
+        }
+        const audit = yield* call(oauth, 'list_audit_events')
+        const page = yield* decodeAudit(audit.content[0]?.text)
+        const created = page.items
+          .filter((event) => event.eventType === 'api_token.created')
+          .slice(0, 2)
+        expect(created).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({ actorType: 'user', actor: 'Demo Admin' }),
+            expect.objectContaining({ actorType: 'api_token', actor: 'system' })
+          ])
         )
-        expect(resources.result.resources).toEqual([])
+      })
+  )
+
+  it.effect(
+    'failed queue writes retain one pending row and are never retried or reported as queued',
+    () =>
+      Effect.gen(function* () {
+        let attempts = 0
+        const DB = yield* TestD1
+        const pendingDeliveries = Effect.promise(() =>
+          DB.prepare(
+            `SELECT id FROM webhook_deliveries WHERE endpoint_id='wh_release' AND status='pending'`
+          ).all()
+        ).pipe(Effect.map((rows) => rows.results.length))
+        const handler = yield* seededWebHandler({
+          WEBHOOK_QUEUE: {
+            send: () => {
+              attempts += 1
+              return Promise.reject('send acknowledgement lost')
+            },
+            sendBatch: () => Promise.resolve()
+          }
+        })
+        const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
+        yield* Effect.promise(() => client.initialize())
+        const pendingBefore = yield* pendingDeliveries
+        for (const [name, args] of [
+          [
+            'send_webhook_test_event',
+            { endpointId: WebhookEndpointId.make('wh_release') }
+          ],
+          [
+            'replay_webhook_delivery',
+            { deliveryId: WebhookDeliveryId.make('whd_seed_failed') }
+          ]
+        ] satisfies ReadonlyArray<[string, Schema.Json]>) {
+          const failure = yield* call(client, name, args)
+          expect(failure.isError).toBe(true)
+          expect(failure.content[0]?.text).toContain(
+            'pending delivery may have been saved'
+          )
+        }
+        expect(attempts).toBe(2)
+        expect(yield* pendingDeliveries).toBe(pendingBefore + 2)
+        const deliveries = yield* call(client, 'list_webhook_deliveries', {
+          endpointId: WebhookEndpointId.make('wh_release')
+        })
+        expect(deliveries.content[0]?.text).toContain('pending')
+      })
+  )
+
+  it.effect('one-time secrets and signed URLs never enter invocation telemetry', () =>
+    Effect.gen(function* () {
+      const harness = yield* authorityHarness()
+      const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+      yield* Effect.promise(() => client.initialize())
+      const created = yield* call(client, 'create_api_token', {
+        name: 'telemetry test',
+        scopes: ['read']
+      })
+      const rotated = yield* call(client, 'rotate_webhook_secret', {
+        endpointId: WebhookEndpointId.make('wh_release')
+      })
+      const exportId = yield* readyExport(storage, archive)
+      const link = yield* call(client, 'get_workspace_export_download_link', {
+        exportId
+      })
+      const token = yield* decodeCreated(created.content[0]?.text)
+      const replaced = yield* call(client, 'replace_api_token', {
+        tokenId: token.id,
+        scopes: ['read'],
+        overlapSeconds: 0
+      })
+      expect(replaced.isError).not.toBe(true)
+      const replacement = yield* decodeCreated(replaced.content[0]?.text)
+      const secret = yield* decodeRotated(rotated.content[0]?.text)
+      // The tool result is the one-time reveal: plaintext on the wire, once.
+      expect(secret.signingSecret).toMatch(/^whsec_/)
+      expect(rotated.content[0]?.text.split(secret.signingSecret)).toHaveLength(2)
+      const signed = yield* decodeLink(link.content[0]?.text)
+      expect(harness.telemetry.length).toBeGreaterThan(0)
+      const telemetry = harness.telemetry.join('\n')
+      expect(telemetry).toContain('grant resolved in invocation')
+      for (const value of [
+        token.token,
+        replacement.token,
+        secret.signingSecret,
+        signed.url,
+        new URL(signed.url).search
+      ]) {
+        expect(telemetry).not.toContain(value)
+      }
+    })
+  )
+
+  for (const change of ['reconsent', 'restoreGrant'] satisfies ReadonlyArray<
+    'reconsent' | 'restoreGrant'
+  >) {
+    it.effect(`OAuth ${change} cannot revive a previously issued credential`, () =>
+      Effect.gen(function* () {
+        const harness = yield* authorityHarness()
+        const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+        yield* Effect.promise(() => client.initialize())
+        harness.revoke()
+        harness.reduceGrant()
+        harness[change]()
         expect(
           (yield* call(client, 'delete_webhook', {
             endpointId: WebhookEndpointId.make('wh_release')
           })).isError
         ).toBe(true)
-        expect((yield* call(client, 'list_audit_events')).isError).toBe(true)
-        expect(yield* call(observer, 'list_audit_events')).toEqual(before)
       })
-  )
-}
-
-it.effect(
-  'API token and OAuth writes record truthful actor provenance without secret telemetry',
-  () =>
-    Effect.gen(function* () {
-      const harness = authorityHarness()
-      const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
-      const apiToken = mcpClient(harness.handler, `Bearer ${SEED_API_TOKEN}`)
-      yield* Effect.promise(() => oauth.initialize())
-      yield* Effect.promise(() => apiToken.initialize())
-      for (const client of [oauth, apiToken]) {
-        expect(
-          (yield* call(client, 'create_api_token', {
-            name: 'attribution',
-            scopes: ['read']
-          })).isError
-        ).not.toBe(true)
-      }
-      const audit = yield* call(oauth, 'list_audit_events')
-      const page = yield* decodeAudit(audit.content[0]?.text)
-      const created = page.items
-        .filter((event) => event.eventType === 'api_token.created')
-        .slice(0, 2)
-      expect(created).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ actorType: 'user', actor: 'Demo Admin' }),
-          expect.objectContaining({ actorType: 'api_token', actor: 'system' })
-        ])
-      )
-    })
-)
-
-it.effect(
-  'failed queue writes retain one pending row and are never retried or reported as queued',
-  () =>
-    Effect.gen(function* () {
-      let attempts = 0
-      const publisher = Layer.succeed(WebhookPublisher)({
-        publish: () => Effect.void,
-        publishForWorkspace: () => Effect.void,
-        enqueue: () =>
-          Effect.suspend(() => {
-            attempts += 1
-            return Effect.fail(
-              new CapabilityUnavailable({
-                capability: 'webhook-publisher',
-                reason: 'unavailable'
-              })
-            )
-          })
-      })
-      const webhooks = SeedWebhooks(seedWebhookEndpoints, seedDeliveries).pipe(
-        Layer.provide(publisher),
-        Layer.provide(SeedLayer)
-      )
-      const limiter = Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
-      const verifier = Layer.succeed(OAuthTokenVerifier)({
-        verify: () => Effect.die('unexpected OAuth')
-      })
-      const handler = HttpRouter.toWebHandler(
-        mcpProtocolLayer({}).pipe(
-          Layer.provide(
-            Layer.mergeAll(SeedLayer, webhooks, limiter, verifier, WideEventLoggerLive)
-          )
-        ),
-        { disableLogger: true }
-      ).handler
-      const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
-      yield* Effect.promise(() => client.initialize())
-      for (const [name, args] of [
-        [
-          'send_webhook_test_event',
-          { endpointId: WebhookEndpointId.make('wh_release') }
-        ],
-        [
-          'replay_webhook_delivery',
-          { deliveryId: WebhookDeliveryId.make('whd_seed_failed') }
-        ]
-      ] satisfies ReadonlyArray<[string, Schema.Json]>) {
-        const failure = yield* call(client, name, args)
-        expect(failure.isError).toBe(true)
-        expect(failure.content[0]?.text).toContain(
-          'pending delivery may have been saved'
-        )
-      }
-      expect(attempts).toBe(2)
-      const deliveries = yield* call(client, 'list_webhook_deliveries', {
-        endpointId: WebhookEndpointId.make('wh_release')
-      })
-      expect(deliveries.content[0]?.text).toContain('pending')
-    })
-)
-
-const decodeCreated = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ id: Schema.String, token: Schema.String }))
-)
-const decodeRotated = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ signingSecret: Schema.String }))
-)
-const decodeLink = Schema.decodeUnknownEffect(
-  Schema.fromJsonString(Schema.Struct({ url: Schema.String }))
-)
-it.effect('one-time secrets and signed URLs never enter invocation telemetry', () =>
-  Effect.gen(function* () {
-    const harness = authorityHarness()
-    const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
-    yield* Effect.promise(() => client.initialize())
-    const created = yield* call(client, 'create_api_token', {
-      name: 'telemetry test',
-      scopes: ['read']
-    })
-    const rotated = yield* call(client, 'rotate_webhook_secret', {
-      endpointId: WebhookEndpointId.make('wh_release')
-    })
-    const link = yield* call(client, 'get_workspace_export_download_link', {
-      exportId: 'exp_seed_ready'
-    })
-    const token = yield* decodeCreated(created.content[0]?.text)
-    const replaced = yield* call(client, 'replace_api_token', {
-      tokenId: token.id,
-      scopes: ['read'],
-      overlapSeconds: 0
-    })
-    expect(replaced.isError).not.toBe(true)
-    const replacement = yield* decodeCreated(replaced.content[0]?.text)
-    const secret = yield* decodeRotated(rotated.content[0]?.text)
-    // The tool result is the one-time reveal: plaintext on the wire, once.
-    expect(secret.signingSecret).toMatch(/^whsec_/)
-    expect(rotated.content[0]?.text.split(secret.signingSecret)).toHaveLength(2)
-    const signed = yield* decodeLink(link.content[0]?.text)
-    expect(harness.telemetry.length).toBeGreaterThan(0)
-    const telemetry = harness.telemetry.join('\n')
-    expect(telemetry).toContain('grant resolved in invocation')
-    for (const value of [
-      token.token,
-      replacement.token,
-      secret.signingSecret,
-      signed.url,
-      new URL(signed.url).search
-    ]) {
-      expect(telemetry).not.toContain(value)
-    }
-  })
-)
-
-for (const change of ['reconsent', 'restoreGrant'] satisfies ReadonlyArray<
-  'reconsent' | 'restoreGrant'
->) {
-  it.effect(`OAuth ${change} cannot revive a previously issued credential`, () =>
-    Effect.gen(function* () {
-      const harness = authorityHarness()
-      const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
-      yield* Effect.promise(() => client.initialize())
-      harness.revoke()
-      harness.reduceGrant()
-      harness[change]()
-      expect(
-        (yield* call(client, 'delete_webhook', {
-          endpointId: WebhookEndpointId.make('wh_release')
-        })).isError
-      ).toBe(true)
-    })
-  )
-}
+    )
+  }
+})

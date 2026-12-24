@@ -236,9 +236,8 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
       }
 
       /**
-       * Every workspace's events, newest first — `/admin`'s cross-workspace
-       * read. `id` breaks `createdAt` ties so the order is total and the Seed
-       * adapter can reproduce it row for row.
+       * Every workspace's events, newest first: `/admin`'s cross-workspace
+       * read. `id` breaks `createdAt` ties so the order is total.
        */
       const globalRows = orUnavailable('audit-event-log')(
         db

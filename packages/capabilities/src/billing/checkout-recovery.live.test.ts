@@ -11,6 +11,7 @@ import { expect, layer } from '@effect/vitest'
 
 import { Billing } from '@b2b-saas-starter/billing/billing'
 import {
+  auditsOf,
   baseClaim,
   reset,
   stripeFixture,
@@ -96,6 +97,16 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) =
               .where(eq(billingCheckoutClaims.id, 'claim_operator')))[0]
             expect(claim?.status).toBe('created')
             expect(claim?.stripeSessionId).toBe('cs_operator')
+            expect(yield* auditsOf('billing.checkout_started')).toMatchObject([
+              {
+                actorUserId: null,
+                actorType: 'system',
+                metadata: {
+                  checkoutSessionId: 'cs_operator',
+                  reason: 'checkout_recovered'
+                }
+              }
+            ])
             expect(
               yield* db
                 .select()

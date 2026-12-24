@@ -15,14 +15,12 @@ import { type WorkspaceContext } from '../workspace-context.ts'
 /**
  * The API token contract: the wire schemas, the service tag, the documented
  * fixture credentials, the `lastUsedAt` throttle policy, and the stored-hash
- * scheme. The in-memory adapter lives in
- * [`api-token-registry.seed.ts`](./api-token-registry.seed.ts), the D1 adapter
- * in [`api-token-registry.live.ts`](./api-token-registry.live.ts).
+ * scheme. The D1 adapter lives in
+ * [`api-token-registry.live.ts`](./api-token-registry.live.ts).
  *
- * The two `SEED_*` token constants stay here rather than in the Seed adapter:
- * they are published fixture credentials — the API worker's tests and the
- * local-development docs quote them — not an implementation detail of the
- * layer that happens to accept them.
+ * The two `SEED_*` token constants are published credentials of the Seed
+ * Workspace: `seed-fixture.ts` stores them as ordinary token rows, and the API
+ * worker's tests authenticate with them.
  */
 
 export const ApiTokenScope = Schema.Literals(apiTokenScopes)
@@ -161,17 +159,15 @@ export class ApiTokenRegistry extends Context.Service<
 >()('@b2b-saas-starter/capabilities/ApiTokenRegistry') {}
 
 /**
- * The full-power bearer token the Seed layer accepts. Documented fixture
- * credential for local development and tests — it carries every scope.
+ * The full-power bearer token of the Seed Workspace. Documented fixture
+ * credential for local development and tests. It carries every scope.
  */
 export const SEED_API_TOKEN = 'bsk_seed_0000000000000000'
 
 /**
- * A second fixture token carrying the `read` scope only. It exists so the
- * denial half of the permission matrix is reachable without a live D1: with
- * one all-powerful fixture token, no Seed-backed test could ever observe a
- * 403. Both adapters also accept credentials they issue, and reject unknown,
- * revoked, or expired credentials with `AuthorizationDenied`.
+ * A second fixture token carrying the `read` scope only, so local development
+ * and tests can reach the denial half of the permission matrix: one
+ * all-powerful token can never produce a 403.
  */
 export const SEED_READONLY_API_TOKEN = 'bsk_seed_readonly000000'
 

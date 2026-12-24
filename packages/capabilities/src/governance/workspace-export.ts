@@ -16,10 +16,9 @@ import { type WorkspaceContext } from '../workspace-context.ts'
  *
  * This is the contract: the wire schemas, the queue message, the two binding
  * ports (queue and bucket), the signed-link recipe both workers agree on, and
- * the service tag. The in-memory adapter is
- * [`workspace-export.seed.ts`](./workspace-export.seed.ts), the D1 + queue +
- * R2 adapter is [`workspace-export.live.ts`](./workspace-export.live.ts), and
- * the archive itself is [`workspace-export-archive.ts`](./workspace-export-archive.ts).
+ * the service tag. The D1 + queue + R2 adapter is
+ * [`workspace-export.live.ts`](./workspace-export.live.ts), and the archive
+ * itself is [`workspace-export-archive.ts`](./workspace-export-archive.ts).
  */
 
 export const WorkspaceExportStatus = Schema.Literals(workspaceExportStatuses)
@@ -57,42 +56,16 @@ export type WorkspaceExport = typeof WorkspaceExport.Type
  */
 
 /** The status a request births; the only status the worker settles. */
-export const initialWorkspaceExportStatus: WorkspaceExportStatus = 'pending'
-
-/** The statuses a settled export holds — retention's eligible set. */
-export const settledWorkspaceExportStatuses: ReadonlyArray<WorkspaceExportStatus> = [
-  'ready',
-  'failed'
-]
-
-/**
- * The status a completed build writes. Every write site guards on the
- * pending status first (`pendingWhere` in Live, `findPending` in Seed), so
- * the target is legal by the map below.
- */
-export const completedWorkspaceExportStatus: WorkspaceExportStatus = 'ready'
-
-/**
- * The status a failed build writes, under the same pending guards as
- * {@link completedWorkspaceExportStatus}.
- */
-export const failedWorkspaceExportStatus: WorkspaceExportStatus = 'failed'
-
-export function isPendingWorkspaceExport(status: WorkspaceExportStatus): boolean {
-  return status === initialWorkspaceExportStatus
-}
-
-/** The signed-link gate: only a completed export has an artifact to serve. */
-export function isReadyWorkspaceExport(status: WorkspaceExportStatus): boolean {
-  return status === completedWorkspaceExportStatus
-}
+export const initialWorkspaceExportStatus = 'pending' satisfies WorkspaceExportStatus
 
 /** The outcomes that settle a pending export. */
-export type WorkspaceExportSettlement = 'completed' | 'failed'
+type WorkspaceExportSettlement = 'completed' | 'failed'
 
 /**
  * The declared transition map: `pending` settles either way; `ready` and
- * `failed` are terminal and refuse everything.
+ * `failed` are terminal and refuse everything. The statuses below are read
+ * from it, so the adapter's writes and retention's filters cannot disagree
+ * with it.
  */
 const workspaceExportTransitions = {
   pending: { completed: 'ready', failed: 'failed' },
@@ -103,12 +76,23 @@ const workspaceExportTransitions = {
   Record<WorkspaceExportSettlement, WorkspaceExportStatus | null>
 >
 
-/** The status a settlement produces; `null` refuses it — settled exports never move. */
-export function nextWorkspaceExportStatus(
-  status: WorkspaceExportStatus,
-  settlement: WorkspaceExportSettlement
-): WorkspaceExportStatus | null {
-  return workspaceExportTransitions[status][settlement]
+/** The statuses a settled export holds — retention's eligible set. */
+export const settledWorkspaceExportStatuses: ReadonlyArray<WorkspaceExportStatus> =
+  workspaceExportStatuses.filter((status) =>
+    Object.values(workspaceExportTransitions[status]).every((target) => target === null)
+  )
+
+/** The status a completed build writes; every write guards on pending (`pendingWhere`). */
+export const completedWorkspaceExportStatus: WorkspaceExportStatus =
+  workspaceExportTransitions[initialWorkspaceExportStatus].completed
+
+/** The status a failed build writes, under the same pending guards. */
+export const failedWorkspaceExportStatus: WorkspaceExportStatus =
+  workspaceExportTransitions[initialWorkspaceExportStatus].failed
+
+/** The signed-link gate: only a completed export has an artifact to serve. */
+export function isReadyWorkspaceExport(status: WorkspaceExportStatus): boolean {
+  return status === completedWorkspaceExportStatus
 }
 
 /**
@@ -391,8 +375,7 @@ function equalHex(left: string, right: string): boolean {
 
 /**
  * Verifies a presented link against the stored secret: not yet expired at
- * `now`, and the signature matches. Shared by both adapters so Seed refuses
- * exactly what Live refuses.
+ * `now`, and the signature matches.
  */
 export const verifyWorkspaceExportDownload = Effect.fn(
   'WorkspaceExports.verifyDownload'
@@ -422,8 +405,8 @@ export const verifyWorkspaceExportDownload = Effect.fn(
 
 /**
  * Whether a stored export can still be downloaded: `ready`, and its artifact
- * not past the retention horizon. The one rule both adapters apply before
- * issuing or honouring a link.
+ * not past the retention horizon. The one rule applied both before issuing a
+ * link and before honouring one.
  */
 export function isWorkspaceExportDownloadable(
   record: Pick<WorkspaceExport, 'status' | 'expiresAt'>,

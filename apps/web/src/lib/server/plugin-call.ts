@@ -12,10 +12,8 @@ import { currentRequest } from '../request-context'
  * app half of the binding ports `@b2b-saas-starter/capabilities` declares.
  *
  * They live here, in a server-only module, rather than beside `starterEnv` in
- * `../capabilities.ts`: that module is bundled for the browser too (client-side
- * navigations re-run loaders against the Seed layer), and importing
- * `packages/auth` there would drag the whole Better Auth server instance into
- * the client bundle. Server functions pass an adapter in per call instead.
+ * `../capabilities.ts`: importing `packages/auth` there would load the whole
+ * Better Auth server instance for every module that only selects a layer. Server functions pass an adapter in per call instead.
  *
  * Rejections are left raw so the capability's classifier can read the plugin
  * error's `statusCode` (see `plugin-binding-failure.ts` in the capabilities

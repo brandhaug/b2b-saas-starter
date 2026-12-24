@@ -4,7 +4,8 @@ import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { eq } from 'drizzle-orm'
 import { Effect, Layer } from 'effect'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { SeedLayer } from '../layers.ts'
+import { makeLiveCapabilitiesLayer } from '../layers.ts'
+import { NotificationFeed } from '../notifications/notification-feed.ts'
 import { AuditEventLog } from './audit-event-log.ts'
 import { LivePlatformUserAdmin } from './platform-user-admin.live.ts'
 import { describe, expect, layer } from '@effect/vitest'
@@ -39,7 +40,6 @@ const UserAdminDatabase = Layer.effectDiscard(
   })
 ).pipe(Layer.provideMerge(TestDatabase))
 
-// The Seed half of this same list runs in index.test.ts.
 layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live platform user admin',
   (it) => {
@@ -59,9 +59,7 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
                 admin: UserId.make('usr_sysadmin')
               },
-              records,
-              'live',
-              expect
+              records
             ),
             { userId: UserId.make('usr_owner') },
             {
@@ -76,6 +74,42 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             }
           )
         })
+    )
+
+    it.effect('tells the impersonated user, and nobody else, in their feed', () =>
+      Effect.gen(function* () {
+        const db = yield* Database
+        yield* inWorkspace(
+          'live-lab',
+          Effect.gen(function* () {
+            const admin = yield* PlatformUserAdmin
+            yield* admin.startImpersonation({
+              userId: UserId.make('usr_owner'),
+              actorUserId: UserId.make('usr_sysadmin')
+            })
+          }),
+          undefined,
+          { userAdminBinding: fakeUserAdminBinding(db) }
+        )
+        function noticesFor(userId: UserId) {
+          return inWorkspace(
+            'user-admin-contract',
+            Effect.flatMap(NotificationFeed, (feed) => feed.list),
+            { userId }
+          ).pipe(
+            Effect.map((notices) =>
+              notices.filter(
+                (notice) => notice.title === 'A System Admin accessed your account'
+              )
+            )
+          )
+        }
+        const [notice, ...others] = yield* noticesFor(UserId.make('usr_owner'))
+        expect(others).toEqual([])
+        expect(notice?.message).toContain('Sys Admin')
+        expect(notice?.read).toBe(false)
+        expect(yield* noticesFor(UserId.make('usr_sysadmin'))).toEqual([])
+      })
     )
 
     // Failure modes: plugin refusal must not emit; a completed write must emit
@@ -103,7 +137,7 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 })
             })
           ),
-          Layer.provide(SeedLayer)
+          Layer.provide(makeLiveCapabilitiesLayer({}))
         )
         yield* Effect.gen(function* () {
           const admin = yield* PlatformUserAdmin
@@ -283,16 +317,13 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         })
     )
     describe('live platform user admin contract', () => {
-      for (const contractCase of platformUserAdminContractCases(
-        {
-          existing: UserId.make('usr_owner'),
-          outsider: UserId.make('usr_outsider'),
-          unknown: UserId.make('usr_nobody'),
-          workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
-          admin: UserId.make('usr_sysadmin')
-        },
-        expect
-      )) {
+      for (const contractCase of platformUserAdminContractCases({
+        existing: UserId.make('usr_owner'),
+        outsider: UserId.make('usr_outsider'),
+        unknown: UserId.make('usr_nobody'),
+        workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
+        admin: UserId.make('usr_sysadmin')
+      })) {
         it.effect(contractCase.name, () =>
           Effect.gen(function* () {
             const db = yield* Database

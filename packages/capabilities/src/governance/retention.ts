@@ -96,7 +96,7 @@ export const RetentionResult = Schema.Struct({
   deleted: RetentionCounts,
   failed: Schema.Finite,
   backlog: Schema.Finite,
-  status: Schema.Literals(['success', 'disabled', 'failed', 'inactive']),
+  status: Schema.Literals(['success', 'disabled', 'failed']),
   records: Schema.Array(RetentionRuleResult),
   recovery: Schema.Struct({
     exports: Schema.Finite,

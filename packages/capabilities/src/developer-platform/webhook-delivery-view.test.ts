@@ -1,30 +1,8 @@
 import { describe, expect, it } from '@effect/vitest'
-import { Effect, Exit, Layer, Schema } from 'effect'
-import { SeedLayer } from '../layers.ts'
-import { SeedWebhooks } from './webhooks.seed.ts'
-import { adminDeliveryFixtures } from './webhook-delivery-admin.contract.ts'
-import {
-  deliveryViewEndpoints,
-  deliveryViewFilterContract,
-  deliveryViewWorkspaces
-} from './webhook-delivery-view.contract.ts'
+import { Exit, Schema } from 'effect'
 import { DeliveryView } from './webhook-delivery-view.ts'
 
 const decodeView = Schema.decodeUnknownExit(DeliveryView)
-
-describe('Seed delivery view filters', () => {
-  it.effect('interprets filters with the shared table-filter semantics', () =>
-    deliveryViewFilterContract(expect).pipe(
-      Effect.provide(
-        SeedWebhooks(
-          deliveryViewEndpoints,
-          adminDeliveryFixtures,
-          deliveryViewWorkspaces
-        ).pipe(Layer.provideMerge(SeedLayer))
-      )
-    )
-  )
-})
 
 describe('delivery view input', () => {
   // How it could fail: the schema accepts any operator on any field, so a

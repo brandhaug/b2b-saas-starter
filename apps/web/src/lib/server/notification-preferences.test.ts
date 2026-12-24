@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { loadNotificationPreferencesHandler } from './notification-preferences.effects'
 import { isNotificationKind } from './notification-preferences'
@@ -8,9 +10,7 @@ import type * as AuthModule from './auth'
 
 /**
  * The loader through its handler: the session gate is answered by the mock
- * with the fixture identity under test, and the Seed layer answers (the
- * inert `cloudflare:workers` shim under Vitest leaves `DB` undefined) — the
- * same fixture the landing demo and the D1 seed script read.
+ * with the fixture identity under test, and the seeded D1 answers.
  */
 const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 

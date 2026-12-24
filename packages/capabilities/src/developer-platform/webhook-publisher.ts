@@ -182,14 +182,6 @@ export class WebhookPublisher extends Context.Service<
   WebhookPublisherInterface
 >()('@b2b-saas-starter/capabilities/WebhookPublisher') {}
 
-export const SeedWebhookPublisher: Layer.Layer<WebhookPublisher> = Layer.succeed(
-  WebhookPublisher
-)({
-  publish: () => Effect.void,
-  publishForWorkspace: () => Effect.void,
-  enqueue: () => Effect.void
-})
-
 /**
  * Best-effort fan-out to subscribed endpoints: a queue outage annotates the
  * wide event but never fails the mutation that produced the event. The

@@ -26,7 +26,7 @@ type KeysetColumns = {
  *   its position in the list's order. ISO timestamps compare
  *   lexicographically, so plain column comparison is correct.
  * - `empty` — an undecodable cursor addresses no position; the caller serves
- *   an empty page rather than failing, exactly as the Seed adapters do.
+ *   an empty page rather than failing.
  */
 type KeysetResume =
   | { readonly kind: 'first' }

@@ -101,7 +101,7 @@ export const finishConversationAttempt = Effect.fn('AssistantConversation.finish
   }
 )
 
-/** Both hosts execute this workflow; adapters own text persistence and provider event delivery. */
+/** The answer workflow; the host owns text persistence and event delivery. */
 export const executeConversationAnswer = Effect.fn('AssistantConversation.execute')(
   function* <R>(input: {
     readonly conversationId: string

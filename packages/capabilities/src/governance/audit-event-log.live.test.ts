@@ -19,9 +19,8 @@ import { auditEventLogContractCases } from './audit-event-log.contract.ts'
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live audit event log', (it) => {
   describe('live audit event read contract', () => {
-    const cases = auditEventLogContractCases(
-      (input) => Effect.flatMap(AuditEventLog, (log) => log.list(input)),
-      expect
+    const cases = auditEventLogContractCases((input) =>
+      Effect.flatMap(AuditEventLog, (log) => log.list(input))
     )
     for (const contractCase of cases) {
       it.effect(contractCase.name, () => inWorkspace('audit-lab', contractCase.assert))
@@ -86,11 +85,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live audit event log', (it
     )
   })
 
-  // Live-only: the Seed adapter has no store whose column could hold an
-  // uninterpretable value, and every in-repo caller is typed. What this
-  // covers is the boundary an untyped one would arrive at — a decoded
-  // payload, a future consumer without `satisfies` — where the column has no
-  // CHECK constraint to fall back on.
+  // Every in-repo caller is typed. What this covers is the boundary an untyped
+  // one would arrive at (a decoded payload, a future consumer without
+  // `satisfies`), where the column has no CHECK constraint to fall back on.
   describe('live audit event provenance', () => {
     it.effect('refuses to record or prepare a write with no actor type', () =>
       inWorkspace(

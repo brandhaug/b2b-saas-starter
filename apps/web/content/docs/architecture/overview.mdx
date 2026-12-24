@@ -15,9 +15,9 @@ lives in `packages/logger`.
 The web Worker calls capabilities in-process. External clients use the API
 Worker. Both enforce the shared permission rules in `packages/authz`.
 
-Capabilities select D1-backed Live adapters when a `DB` binding exists and
-in-memory Seed adapters otherwise. Local development uses persisted local D1;
-Seed adapters let capability tests run without a Worker.
+Each capability has one D1-backed adapter. Local development uses persisted local
+D1, and capability tests run on a temporary one. Without a `DB` binding, capability
+calls fail with `CapabilityUnavailable`, while `/health` and public pages still answer.
 
 Private Assistant Conversations use one SQLite Durable Object in the web Worker for saved history and replay. D1 owns directory identity, content permissions, deletion fences and shared Member admission; Effect owns model execution. The API and background Workers bind to the same host within their stage.
 
@@ -27,4 +27,4 @@ page requests lets it retry independently. See [Workers](/docs/architecture/work
 for the entry points.
 
 Follow [First business feature](/docs/getting-started/first-business-feature) to add
-a workspace-owned resource through D1, Effect adapters, permissions, UI, and REST.
+a workspace-owned resource through D1, an Effect capability, permissions, UI, and REST.

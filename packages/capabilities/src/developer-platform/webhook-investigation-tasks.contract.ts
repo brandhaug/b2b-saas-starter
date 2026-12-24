@@ -7,7 +7,7 @@ import { Effect, Exit } from 'effect'
 
 import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { failureTag } from '../internal/failure-tag.ts'
 import { type Workspace } from '../governance/workspace-identity.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
@@ -56,8 +56,8 @@ type PreparedDelivery = {
 }
 
 /**
- * Builds delivery evidence through the endpoint service so both task adapters
- * receive the same persisted source shape without reaching into storage.
+ * Builds delivery evidence through the endpoint and dispatch services, so the
+ * task cases read persisted source rows without reaching into storage.
  */
 export function prepareInvestigationDelivery(
   suffix: string,
@@ -112,9 +112,7 @@ const foreignWorkspace = {
   planId: 'team'
 } satisfies Workspace
 
-export function webhookInvestigationTaskContractCases(
-  expect: ContractExpect
-): ReadonlyArray<WebhookInvestigationTaskContractCase> {
+export function webhookInvestigationTaskContractCases(): ReadonlyArray<WebhookInvestigationTaskContractCase> {
   return [
     {
       name: 'saves bounded typed evidence without payload, headers, or response body',

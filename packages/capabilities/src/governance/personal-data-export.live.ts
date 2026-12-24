@@ -315,9 +315,7 @@ export const LivePersonalDataExports: Layer.Layer<
     ) {
       const now = yield* Clock.currentTimeMillis
       yield* requireLiveSession(userId, sessionId, now)
-      // `expires_at > now` is the SQL mirror of the owner's expired
-      // predicate, named in personal-data-export.ts; the row a download
-      // may serve is exactly one that predicate refuses.
+      // The expiry instant itself is no longer served.
       const rows = yield* unavailable(
         db
           .select()

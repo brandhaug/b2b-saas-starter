@@ -123,8 +123,8 @@ before activation. External readiness probes and dashboards remain operator-mana
 Set `MAINTENANCE_MODE=true` on all three Workers to close customer requests and
 business scheduled work. Pause provider queue delivery as well, since retries
 consume the queue's retention and attempt budgets. `/ready` returns 503 while
-maintenance is enabled or its bounded D1 schema probe fails. Local Seed mode
-without D1 fails readiness.
+maintenance is enabled or its bounded D1 schema probe fails. A Worker without a
+`DB` binding fails readiness.
 
 ## Runtime evidence and alert policy
 

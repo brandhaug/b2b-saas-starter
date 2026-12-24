@@ -1,7 +1,8 @@
 import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { insertUser } from '@/test/seeded-worker-env'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { fixtureSession } from '@/test/fixture-session'
 import {
   loadFailedDeliveriesHandler,
@@ -39,6 +40,9 @@ vi.mock('./auth', async (importOriginal) => {
     }
   }
 })
+
+// Replay writes an audit row naming its actor, so the admin has to exist.
+beforeAll(() => insertUser('usr_global_admin', 'admin'))
 
 describe('admin failed deliveries boundary', () => {
   beforeEach(() => {

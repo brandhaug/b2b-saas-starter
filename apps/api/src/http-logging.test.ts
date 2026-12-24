@@ -1,9 +1,15 @@
-import { describe, expect, it } from '@effect/vitest'
+import {
+  LIVE_SUITE_TIMEOUT,
+  TestD1
+} from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
+import { expect, layer } from '@effect/vitest'
 import { vi } from 'vite-plus/test'
 import { Effect, Schema } from 'effect'
 import { HttpServerResponse } from 'effect/http'
 import type * as Http from 'effect/http'
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
+import { type ApiEnv } from './env.ts'
 import { buildWebHandler } from './http.ts'
 
 // ESM exports are immutable; retain the real HTTP module behind a replaceable serializer for fault injection.
@@ -28,8 +34,11 @@ const decodeEvent = Schema.decodeUnknownSync(
 
 // Failure modes: handler scopes miss encoded status and gates; nested scopes
 // duplicate completions; returned 503 looks successful; paths or credentials leak.
-describe('API canonical HTTP logging', () => {
-  it.live('keeps a defect findable after translating it to an opaque HTTP 500', () =>
+layer(SeedWorkspaceDatabase, {
+  timeout: LIVE_SUITE_TIMEOUT,
+  excludeTestServices: true
+})('API canonical HTTP logging', (it) => {
+  it.effect('keeps a defect findable after translating it to an opaque HTTP 500', () =>
     Effect.gen(function* () {
       const info = vi.spyOn(console, 'log').mockImplementation(() => {})
       const error = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -92,11 +101,15 @@ describe('API canonical HTTP logging', () => {
       authenticated: true
     }
   ]) {
-    it.live(`records one sanitized completion for ${path}`, () =>
+    it.effect(`records one sanitized completion for ${path}`, () =>
       Effect.gen(function* () {
         const info = vi.spyOn(console, 'log').mockImplementation(() => {})
         const error = vi.spyOn(console, 'error').mockImplementation(() => {})
-        const runtime = buildWebHandler({ ENVIRONMENT: 'test' })
+        let env: ApiEnv = { ENVIRONMENT: 'test' }
+        if (authenticated) {
+          env = { ...env, DB: yield* TestD1 }
+        }
+        const runtime = buildWebHandler(env)
         try {
           const headers = new Headers()
           if (authenticated) {

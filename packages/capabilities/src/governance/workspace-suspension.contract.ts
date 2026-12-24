@@ -1,9 +1,9 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type expect as vitestExpect } from '@effect/vitest'
+import { expect } from '@effect/vitest'
 import { WorkspaceSuspensionService } from './workspace-suspension.ts'
 
-export function workspaceSuspensionContractCases(expect: typeof vitestExpect) {
+export function workspaceSuspensionContractCases() {
   return [
     {
       name: 'suspends, denies product work, permits recovery, then reactivates',
@@ -138,14 +138,13 @@ export function workspaceSuspensionContractCases(expect: typeof vitestExpect) {
     },
     {
       // The operator console renders this list as-is, so its order is part of
-      // the contract. Both harnesses hold more than one workspace and neither
-      // declares them in name order, so an adapter that returned insertion
-      // order fails here.
+      // the contract. The harness holds more than one workspace and does not
+      // declare them in name order, so insertion order fails here.
       name: 'lists workspaces by name, with ids breaking ties',
       assert: Effect.gen(function* () {
         const suspension = yield* WorkspaceSuspensionService
         const listed = yield* suspension.list
-        expect(listed.length > 1).toBe(true)
+        expect(listed.length).toBeGreaterThan(1)
         // `\u0000` sorts below every printable character, so comparing the
         // joined key is comparing `(name, id)` — SQLite's BINARY collation.
         const keys = listed.map((row) => `${row.name}\u0000${row.id}`)

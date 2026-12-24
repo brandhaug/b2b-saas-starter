@@ -16,7 +16,7 @@ All three Workers ──> packages/capabilities ────┤
 | [Web Worker](apps/web/AGENTS.md)                    | Public content, authenticated UI, server functions, and Better Auth endpoints. Calls capabilities in-process.                       |
 | [API Worker](apps/api/AGENTS.md)                    | REST, OpenAPI/Scalar reference, and stateful streamable-HTTP MCP. Both interfaces dispatch through the workspace operation catalog. |
 | [Background Worker](apps/background/AGENTS.md)      | Webhook delivery, workspace exports, billing reconciliation, notification email and fenced conversation cleanup.                    |
-| [Capabilities](packages/capabilities/AGENTS.md)     | Business use cases with Effect contracts and equivalent Seed/Live adapters.                                                         |
+| [Capabilities](packages/capabilities/AGENTS.md)     | Business use cases as Effect services, each with one D1-backed adapter.                                                             |
 | [Billing](packages/billing/AGENTS.md)               | Stripe projections, checkout recovery, subscription lifecycle, and resource entitlements.                                           |
 | [Database](packages/db/AGENTS.md)                   | Drizzle schema and migrations for shared D1 persistence.                                                                            |
 | [Auth](packages/auth/AGENTS.md)                     | Better Auth configuration and structural callback ports.                                                                            |
@@ -62,18 +62,18 @@ and [operator procedures](docs/billing-operator-runbook.md).
 
 ## Private Assistant Conversations
 
-A creator keeps multiple private conversations in an immutable Workspace. The web
-Worker hosts one SQLite Durable Object per conversation using AIChatAgent for
-saved messages and replay. Web capabilities call it in-process through the host
-binding; member-OAuth REST and background cleanup use the same stage's host.
-Effect owns context preparation, streaming model execution and typed interruption.
-Capabilities owns the shared answer workflow, authorization, terminal transitions,
-and SSE replay protocol used by both Seed and the native host. The native host
-adapts SDK message persistence, sockets, and durable recovery scheduling. A single
-protocol adapter contains SDK lifecycle interception. Retaining SDK persistence
-and replay avoids replacing tested recovery behavior; authority checks remain
-application-owned at every entry and disclosure. The host composes only directory,
-admission, authority, read-only task evidence, and audit services.
+A creator keeps multiple private conversations in an immutable Workspace. The
+web Worker hosts one SQLite Durable Object per conversation using AIChatAgent
+for saved messages and replay. Web capabilities call it in-process through the
+host binding; member-OAuth REST and background cleanup use the same stage's
+host. Effect owns context preparation, streaming model execution and typed
+interruption. Capabilities owns the shared answer workflow, authorization,
+terminal transitions, and SSE replay protocol. The native host adapts SDK
+message persistence, sockets, and durable recovery scheduling. A single protocol
+adapter contains SDK lifecycle interception. Retaining SDK persistence and
+replay avoids replacing tested recovery behavior; authority checks remain
+application-owned at every entry and disclosure. The host composes only
+directory, admission, authority, read-only task evidence, and audit services.
 
 D1 holds the directory, immutable identities, monotonic evidence permissions and
 policy revision, export manifests, deletion fences and shared Member reservations.
@@ -166,9 +166,10 @@ System Admin and Workspace owner/admin access require session-bound password plu
 The auth catchall applies rate limiting, Turnstile where configured, SSO enforcement, impersonation restrictions, and audit capture. Cloudflare rate-limit bindings use `cf-connecting-ip`; local development and tests use the in-memory fallback. Production required-env checks reject insecure auth configuration.
 
 Auth availability is explicit at the web boundary. Without D1, session reads
-return anonymous and auth requests return setup guidance without constructing
-the plugin. The exchange catalog owns audit and recovery-evidence policy;
-destructive session operations resolve their target before the plugin deletes it.
+return anonymous, auth requests return setup guidance without constructing the
+plugin, and capability calls fail with `CapabilityUnavailable`. The exchange
+catalog owns audit and recovery-evidence policy; destructive session operations
+resolve their target before the plugin deletes it.
 
 SSO connections belong to Workspaces. The app enforces enabled/required status at the auth boundary. Provisioning can assign member or admin, never owner. See [SSO decision](docs/adr/0069-workspace-scoped-sso.md) for domain-verification limitations.
 

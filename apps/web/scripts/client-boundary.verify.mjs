@@ -49,7 +49,7 @@ export { value }
     source: `import { Schema } from 'effect'
 import { ApiTokenId } from '@b2b-saas-starter/db/ids'
 import { ApiToken } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
-import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/governance/workspace-identity.seed'
+import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-identity'
 import { createAuthClient } from 'better-auth/react'
 import type { Database } from '@b2b-saas-starter/db/service'
 export const value = [Schema.is(ApiTokenId)('token'), Schema.is(ApiToken)({}), seedWorkspaceRecord, createAuthClient]`,
@@ -91,8 +91,8 @@ export const value = createServerFn().handler(async () => {
   },
   {
     name: 'capability-adapter',
-    source: `export * as value from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry.seed'`,
-    denied: 'api-token-registry.seed'
+    source: `export * as value from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry.live'`,
+    denied: 'api-token-registry.live'
   },
   {
     name: 'monolithic-capability-implementation',

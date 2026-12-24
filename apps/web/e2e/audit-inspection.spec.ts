@@ -29,6 +29,9 @@ test('invalid calendar filters offer safe recovery after a full-page load', asyn
     path: testInfo.outputPath('calendar-filter-refusal.png'),
     fullPage: true
   })
+  await page
+    .locator('header [data-slot="select-trigger"]:enabled')
+    .waitFor({ state: 'attached' })
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click()
   await expect(page).toHaveURL(`${auditPath}?actor=usr_ops`)
   await expect(
