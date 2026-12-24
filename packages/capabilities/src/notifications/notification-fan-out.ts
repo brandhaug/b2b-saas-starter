@@ -36,10 +36,10 @@ type InstantFanOutInput = {
 const QUEUE_BATCH_LIMIT = 100
 
 /**
- * The instant half of a Notification's email fan-out, shared by both feed
- * adapters: resolve the recipients' channel for the kind and enqueue one
- * message per `instant` recipient, one preference read and one `sendBatch`
- * per batch of at most {@link QUEUE_BATCH_LIMIT} recipients.
+ * The instant half of a Notification's email fan-out: resolve the recipients'
+ * channel for the kind and enqueue one message per `instant` recipient, one
+ * preference read and one `sendBatch` per batch of at most
+ * {@link QUEUE_BATCH_LIMIT} recipients.
  *
  * Provider-light and best-effort, like `publishWebhookEventWith`: no binding
  * means nothing is enqueued, and a failed batch annotates the wide event

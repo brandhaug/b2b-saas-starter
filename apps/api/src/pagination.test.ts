@@ -1,16 +1,16 @@
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { walkKeysetPages } from '@b2b-saas-starter/capabilities/internal/keyset-cursor'
-import { describe, expect, it } from '@effect/vitest'
+import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { expect, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { buildWebHandler } from './http.ts'
-import { jsonBody } from './test-utils.ts'
+import { ApiHandler, jsonBody, seededApi } from './test-utils.ts'
 
 /**
  * The REST paging contract, end to end over the worker's web handler
  * (ADR 0057): every list endpoint answers `{ items, nextCursor }`, honors
  * `limit`, resumes from `cursor`, and clamps or empties gracefully. The
  * cursor codec's stability-across-inserts is proven at the capability
- * contracts (Seed and Live); what this file owns is the wire surface.
+ * contracts; what this file owns is the wire surface.
  */
 
 const bearer = { authorization: `Bearer ${SEED_API_TOKEN}` }
@@ -24,8 +24,8 @@ function get(path: string): Request {
   return new Request(`https://api.test${path}`, { headers: bearer })
 }
 
-function send(request: Request): Effect.Effect<Response> {
-  return Effect.promise(() => buildWebHandler({}).handler(request))
+function send(request: Request) {
+  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
 }
 
 /** Walks one endpoint cursor-to-cursor, collecting item ids. */
@@ -59,7 +59,7 @@ function walk(path: string) {
   })
 }
 
-describe('REST list paging', () => {
+layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('REST list paging', (it) => {
   it.effect('every list endpoint answers the Page shape with no params', () =>
     Effect.gen(function* () {
       for (const path of [
@@ -120,7 +120,7 @@ describe('REST list paging', () => {
     Effect.gen(function* () {
       const response = yield* send(get('/workspaces/starter-lab/audit-events?limit=1'))
       const page = yield* jsonBody(response, PageBody)
-      // The seed fixture holds two workspace-scoped audit events, so the
+      // The fixture holds several workspace-scoped audit events, so the
       // newest-first first page holds one and names the next.
       expect(page.items).toHaveLength(1)
       expect(page.items[0]?.id).toBe('aud_export')

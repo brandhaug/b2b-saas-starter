@@ -19,8 +19,8 @@ import { webWorkspaceLifecycleBinding } from './workspace-binding'
 export const webAccountLifecycleBinding: AccountLifecycleBinding = {
   // Both writes are the same plugin endpoints the membership and workspace
   // bindings already wrap, called under the deleting user's own session.
-  // `input.memberId` is redundant here (the session is the member) but stays
-  // on the port for the Seed adapter, which resolves by row id.
+  // `input.memberId` is redundant here (the session is the member); the admin
+  // binding, which has no session of the target's, deletes by it.
   leaveWorkspace: (input) => webMemberBinding.leave({ workspaceId: input.workspaceId }),
   deleteWorkspace: (input) =>
     webWorkspaceLifecycleBinding.remove({ workspaceId: input.workspaceId }),

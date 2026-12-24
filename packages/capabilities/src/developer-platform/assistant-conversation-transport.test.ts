@@ -1,8 +1,10 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { expect, it } from '@effect/vitest'
+import { expect, it, layer } from '@effect/vitest'
 import { Deferred, Effect, Fiber, Layer } from 'effect'
 import { AssistantDirectory } from '../assistant/directory.ts'
-import { SeedAssistantDirectory } from '../assistant/directory.seed.ts'
+import { LiveAssistantDirectory } from '../assistant/directory.live.ts'
+import { LiveAuditEventLog } from '../governance/audit-event-log.live.ts'
+import { LIVE_SUITE_TIMEOUT, TestDatabase } from '../testing/live-harness.ts'
 import {
   AssistantConversationLifecycle,
   AssistantConversationLifecycleLayer
@@ -185,71 +187,84 @@ it.effect('notifies every immutable address and reports a failed invalidation', 
 function lifecycleOver(namespace: ConversationNamespace) {
   return AssistantConversationLifecycleLayer(
     conversationLifecycleBinding(namespace)
-  ).pipe(Layer.provideMerge(SeedAssistantDirectory))
+  ).pipe(
+    Layer.provideMerge(LiveAssistantDirectory().pipe(Layer.provide(LiveAuditEventLog)))
+  )
 }
 
-it.effect(
-  'reports a conversation host outage to export callers with its typed reason',
-  () =>
-    Effect.gen(function* () {
-      const directory = yield* AssistantDirectory
-      yield* directory.create(address)
-      const lifecycle = yield* AssistantConversationLifecycle
-      expect(
-        yield* lifecycle
-          .collectForExport(UserId.make('user'), 'session')
-          .pipe(Effect.result)
-      ).toMatchObject({
-        _tag: 'Failure',
-        failure: {
-          _tag: 'CapabilityUnavailable',
-          capability: 'assistant-lifecycle',
-          reason: 'conversation_host_storage'
-        }
-      })
-    }).pipe(
-      Effect.provide(
-        lifecycleOver({
-          getByName: () => ({
-            fetch: () => Promise.resolve(new Response(null, { status: 503 }))
-          })
-        })
-      )
-    )
-)
+const liveAddress = {
+  workspaceId: WorkspaceId.make('wrk_live'),
+  creatorUserId: UserId.make('usr_owner')
+}
 
-it.effect(
-  'interrupting an export revalidation aborts the in-flight object request',
-  () => {
-    const started = Deferred.makeUnsafe<boolean>()
-    const aborted = Deferred.makeUnsafe<boolean>()
-    return Effect.gen(function* () {
-      const directory = yield* AssistantDirectory
-      const row = yield* directory.create(address)
-      const lifecycle = yield* AssistantConversationLifecycle
-      const validation = yield* lifecycle
-        .validateExport(UserId.make('user'), 'session', [
-          { id: row.id, policyRevision: row.policyRevision }
-        ])
-        .pipe(Effect.forkChild)
-      yield* Deferred.await(started)
-      yield* Fiber.interrupt(validation)
-      yield* Deferred.await(aborted)
-    }).pipe(
-      Effect.provide(
-        lifecycleOver({
-          getByName: () => ({
-            fetch: (request) => {
-              request.signal.addEventListener('abort', () =>
-                Deferred.doneUnsafe(aborted, Effect.succeed(true))
-              )
-              Deferred.doneUnsafe(started, Effect.succeed(true))
-              // Never settles: only the caller's interruption can end this request.
-              return new Promise<Response>(() => {})
+layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
+  'conversation lifecycle over D1',
+  // oxlint-disable-next-line no-shadow -- the Effect layer supplies its own fixture-bound test API
+  (it) => {
+    it.effect(
+      'reports a conversation host outage to export callers with its typed reason',
+      () =>
+        Effect.gen(function* () {
+          const directory = yield* AssistantDirectory
+          yield* directory.create({ ...liveAddress, id: 'host-outage' })
+          const lifecycle = yield* AssistantConversationLifecycle
+          expect(
+            yield* lifecycle
+              .collectForExport(liveAddress.creatorUserId, 'session')
+              .pipe(Effect.result)
+          ).toMatchObject({
+            _tag: 'Failure',
+            failure: {
+              _tag: 'CapabilityUnavailable',
+              capability: 'assistant-lifecycle',
+              reason: 'conversation_host_storage'
             }
           })
-        })
-      )
+        }).pipe(
+          Effect.provide(
+            lifecycleOver({
+              getByName: () => ({
+                fetch: () => Promise.resolve(new Response(null, { status: 503 }))
+              })
+            })
+          )
+        )
+    )
+
+    it.effect(
+      'interrupting an export revalidation aborts the in-flight object request',
+      () => {
+        const started = Deferred.makeUnsafe<boolean>()
+        const aborted = Deferred.makeUnsafe<boolean>()
+        return Effect.gen(function* () {
+          const directory = yield* AssistantDirectory
+          const row = yield* directory.create({ ...liveAddress, id: 'interrupted' })
+          const lifecycle = yield* AssistantConversationLifecycle
+          const validation = yield* lifecycle
+            .validateExport(liveAddress.creatorUserId, 'session', [
+              { id: row.id, policyRevision: row.policyRevision }
+            ])
+            .pipe(Effect.forkChild)
+          yield* Deferred.await(started)
+          yield* Fiber.interrupt(validation)
+          yield* Deferred.await(aborted)
+        }).pipe(
+          Effect.provide(
+            lifecycleOver({
+              getByName: () => ({
+                fetch: (request) => {
+                  request.signal.addEventListener('abort', () =>
+                    Deferred.doneUnsafe(aborted, Effect.succeed(true))
+                  )
+                  Deferred.doneUnsafe(started, Effect.succeed(true))
+                  // Never settles: only the caller's interruption can end this request.
+                  return new Promise<Response>(() => {})
+                }
+              })
+            })
+          )
+        )
+      }
     )
   }
 )

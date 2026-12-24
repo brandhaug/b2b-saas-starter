@@ -28,7 +28,7 @@ export class AssistantTaskEvidence extends Context.Service<
   }
 >()('@b2b-saas-starter/capabilities/AssistantTaskEvidence') {}
 
-/** Both compositions disclose the same bounded, sanitized task projection. */
+/** The bounded, sanitized task projection the assistant may read. */
 export const taskEvidence = Effect.fn('AssistantTaskEvidence.project')(function* (
   task: WebhookInvestigationTask
 ) {

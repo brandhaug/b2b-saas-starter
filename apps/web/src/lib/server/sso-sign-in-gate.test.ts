@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect, Option, Schema } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
@@ -22,8 +24,7 @@ const decodeRefusal = Schema.decodeUnknownSync(RefusalBody)
 
 /**
  * The decision cores are pure; the request-shaped wrappers run against the
- * app's default Seed layer (the test-mode shim leaves `DB` undefined), whose
- * one fixture connection is the **disabled** `sso_example_oidc` for
+ * seeded D1, whose one connection is the **disabled** `sso_example_oidc` for
  * `acme-corp.example` — exactly the row the disabled-connection refusal
  * exists for.
  */
@@ -112,7 +113,7 @@ describe('disabledConnectionResponse (the SSO half)', () => {
   })
 })
 
-describe('the request wrappers against the Seed layer', () => {
+describe('the request wrappers against the Seed Workspace', () => {
   it.effect('refuses a direct /sign-in/sso for the seeded disabled connection', () =>
     Effect.gen(function* () {
       const response = yield* refuseDisabledConnection(

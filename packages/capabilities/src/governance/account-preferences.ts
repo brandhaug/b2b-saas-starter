@@ -3,7 +3,7 @@ import { accountLocales } from '@b2b-saas-starter/db/enums'
 import { isLocale, type Locale } from '@b2b-saas-starter/i18n/locale'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
-import { Context, Effect, Layer, Ref, Schema } from 'effect'
+import { Context, Effect, Layer, Schema } from 'effect'
 import { eq, sql, type SQL } from 'drizzle-orm'
 
 import { AccountPreferencesRejected } from '../errors.ts'
@@ -33,11 +33,6 @@ export type SetAccountPreferencesInput = {
   readonly timeZone?: string | null | undefined
   /** Set the browser supplied timezone only when the account has none yet. */
   readonly initializeTimeZone?: boolean | undefined
-}
-
-export type SeedAccountPreference = AccountPreferences & {
-  readonly userId: UserId
-  readonly email?: string | undefined
 }
 
 export type AccountPreferencesInterface = {
@@ -80,112 +75,6 @@ function preferenceChanged(input: SetAccountPreferencesInput): RecordAuditEventI
     targetId: input.userId,
     metadata
   }
-}
-
-export function SeedAccountPreferences(
-  seed: ReadonlyArray<SeedAccountPreference>
-): Layer.Layer<AccountPreferencesService, never, AuditEventLog> {
-  return Layer.effect(AccountPreferencesService)(
-    Effect.gen(function* () {
-      const audit = yield* AuditEventLog
-      const store = yield* Ref.make(new Map(seed.map((row) => [row.userId, row])))
-      const byEmail = new Map<string, UserId>()
-      for (const row of seed) {
-        if (row.email !== undefined) {
-          byEmail.set(row.email.toLowerCase(), row.userId)
-        }
-      }
-      function get(userId: UserId) {
-        return Effect.map(Ref.get(store), (rows) => {
-          const row = rows.get(userId)
-          return {
-            locale: row?.locale ?? null,
-            timeZone: row?.timeZone ?? null
-          }
-        })
-      }
-      return {
-        get,
-        getByEmail: (email) => {
-          const userId = byEmail.get(email.toLowerCase())
-          if (userId === undefined) {
-            return Effect.succeed(null)
-          }
-          return Effect.map(get(userId), (preferences) => preferences)
-        },
-        set: Effect.fn('AccountPreferences.set')(function* (input) {
-          const stored = yield* Ref.get(store)
-          const row = stored.get(input.userId)
-          const current = {
-            locale: row?.locale ?? null,
-            timeZone: row?.timeZone ?? null
-          }
-          if (
-            row === undefined ||
-            (input.locale === undefined && input.timeZone === undefined)
-          ) {
-            return current
-          }
-          const rejected = validateInput(input)
-          if (rejected !== null) {
-            return yield* rejected
-          }
-          if (
-            input.locale === undefined &&
-            input.timeZone !== undefined &&
-            input.initializeTimeZone === true &&
-            current.timeZone !== null
-          ) {
-            return current
-          }
-          const result = yield* Ref.modify(
-            store,
-            (
-              rows
-            ): readonly [
-              { readonly preferences: AccountPreferences; readonly changed: boolean },
-              Map<UserId, SeedAccountPreference>
-            ] => {
-              const latest = rows.get(input.userId)
-              if (latest === undefined) {
-                return [{ preferences: current, changed: false }, rows]
-              }
-              const latestPreferences: AccountPreferences = {
-                locale: latest.locale ?? null,
-                timeZone: latest.timeZone ?? null
-              }
-              let nextLocale = latestPreferences.locale
-              if (input.locale !== undefined) {
-                nextLocale = input.locale
-              }
-              let nextTimeZone = latestPreferences.timeZone
-              if (input.timeZone !== undefined) {
-                nextTimeZone = input.timeZone
-              }
-              if (
-                input.initializeTimeZone === true &&
-                latestPreferences.timeZone !== null
-              ) {
-                nextTimeZone = latestPreferences.timeZone
-              }
-              const next: AccountPreferences = {
-                locale: nextLocale,
-                timeZone: nextTimeZone
-              }
-              return [
-                { preferences: next, changed: true },
-                new Map(rows).set(input.userId, { userId: input.userId, ...next })
-              ]
-            }
-          )
-          if (result.changed) {
-            yield* audit.record(preferenceChanged(input))
-          }
-          return result.preferences
-        })
-      }
-    })
-  )
 }
 
 const unavailable = orUnavailable('account-preferences')

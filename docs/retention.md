@@ -159,9 +159,8 @@ artifact. The policy version, durations, budget and target are part of approval.
 A changed value requires a matching new approval before scheduled deletion can
 resume. Set `RETENTION_CLEANUP_ENABLED=false` to return to previews.
 
-Provider-free Seed mode has no D1 history to clean and reports `inactive`.
 Credential, invitation and signed-download validity remain with their owning
-Seed and Live capabilities, independent of physical cleanup.
+capabilities, independent of physical cleanup.
 
 ## Private Assistant Conversations
 

@@ -43,7 +43,7 @@ export function defaultChannelFor(kind: NotificationKind): NotificationChannel {
 
 /**
  * The channel that applies: the stored choice when there is one, the kind's
- * default otherwise. Pure, so both adapters and the tests share it.
+ * default otherwise.
  */
 export function resolveChannel(
   kind: NotificationKind,

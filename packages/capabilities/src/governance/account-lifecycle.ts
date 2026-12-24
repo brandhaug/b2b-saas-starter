@@ -7,9 +7,8 @@ import { Workspace, WorkspaceRole } from './workspace-identity.ts'
 
 /**
  * Account lifecycle: what happens to a user's workspaces when the user deletes
- * their own account. The contract half — schemas, the ownership rule both
- * adapters enforce, the service, and the binding port. `account-lifecycle.seed.ts`
- * and `account-lifecycle.live.ts` are the adapters.
+ * their own account. The contract half: schemas, the ownership rule, the
+ * service, and the binding port. `account-lifecycle.live.ts` is the adapter.
  *
  * Identity-keyed throughout (no `WorkspaceContext`): the actor is asking about
  * every workspace they belong to at once, before any single one is selected —
@@ -47,13 +46,13 @@ export type AccountDeletionPlan = typeof AccountDeletionPlan.Type
 
 /**
  * One membership as the ownership rule needs it: the user's role plus the two
- * counts that decide the outcome. Both adapters resolve these from their own
- * store and hand them to `planAccountDeletion`, so the rule is written once.
+ * counts that decide the outcome. The adapter resolves these from D1 and hands
+ * them to `planAccountDeletion`.
  *
- * `memberId` is the membership row's own id — the plugin's `removeMember`
- * addresses a member by row id, so the leave binding needs it. It stays on
- * this adapter-internal shape on purpose: the wire plan carries no internal
- * row ids, so the adapters keep these memberships beside the plan.
+ * `memberId` is the membership row's own id, which the admin leave binding
+ * deletes by. It stays on this adapter-internal shape on purpose: the wire plan
+ * carries no internal row ids, so the adapter keeps these memberships beside
+ * the plan.
  */
 export type MembershipForDeletion = {
   readonly workspace: Workspace
@@ -126,8 +125,8 @@ type DeletionMetadata = {
 }
 
 /**
- * Both adapters end at this one mapper, so the event's shape cannot drift
- * between the fixture and D1.
+ * The event's one shape: the adapter and the app's account-delete hooks both
+ * derive it from the plan here.
  */
 export function deletionMetadata(plan: AccountDeletionPlan): DeletionMetadata {
   let workspacesLeft = 0
@@ -170,10 +169,10 @@ export type AccountLifecycleInterface = {
    * can go. Fails `AccountDeletionBlocked` without touching anything when any
    * step is blocked.
    *
-   * Live runs this from the store's own before-delete hook — after the
-   * password has been verified and before the user row is removed — so a
-   * wrong password never tears down a workspace. The app supplies that hook
-   * (see `AccountLifecycleBinding`). Seed runs it inline from `deleteAccount`.
+   * This runs from the store's own before-delete hook, after the password has
+   * been verified and before the user row is removed, so a wrong password never
+   * tears down a workspace. The app supplies that hook (see
+   * `AccountLifecycleBinding`).
    */
   readonly prepareDeletion: (
     userId: UserId
@@ -196,11 +195,11 @@ export type AccountLifecycleInterface = {
    * Self-service account deletion with password re-authentication. Plans
    * first and fails `AccountDeletionBlocked` before asking for anything;
    * then hands the delete to the store, whose hooks run `prepareDeletion`
-   * and `recordDeleted`. Seed executes the plan it returns. Live returns the
-   * plan it checked: the store's before-hook re-plans and runs its own copy
-   * (the one `recordDeleted` records), and that copy cannot cross the
-   * binding's `Promise<void>` — by the time this resolves the session is
-   * destroyed and the account is gone, so no caller can act on a stale one.
+   * and `recordDeleted`. Returns the plan it checked: the store's before-hook
+   * re-plans and runs its own copy (the one `recordDeleted` records), and that
+   * copy cannot cross the binding's `Promise<void>`. By the time this resolves
+   * the session is destroyed and the account is gone, so no caller can act on a
+   * stale one.
    */
   readonly deleteAccount: (
     input: DeleteAccountInput
@@ -231,10 +230,10 @@ export type AccountLifecycleBinding = {
   readonly leaveWorkspace: (input: {
     readonly workspaceId: WorkspaceId
     /**
-     * The membership row's own id — kept for the Seed adapter, which resolves
-     * members by row id. The Live binding uses the plugin's session-resolved
-     * leave endpoint instead, so a plain member can leave while deleting
-     * their account (no `member:delete` permission applies).
+     * The membership row's own id. The admin binding deletes by it. The web
+     * app's self-service binding ignores it and uses the plugin's
+     * session-resolved leave endpoint, so a plain member can leave while
+     * deleting their account (no `member:delete` permission applies).
      */
     readonly memberId: string
   }) => Promise<void>

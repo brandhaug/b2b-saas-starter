@@ -40,7 +40,6 @@ import {
   type Notification,
   type NotificationEmailContext,
   type NotifyWorkspaceOwnersInput,
-  type PreparedNotificationCondition,
   type PreparedWorkspaceOwnerNotifications,
   type NotificationFeedOptions,
   type NotificationWorkspace
@@ -101,7 +100,7 @@ function visibilityFilter(workspaceId: WorkspaceId, actor: Actor | null) {
 }
 
 /**
- * The SQL twin of `visibleToUser`: a broadcast (userId IS NULL) reaches
+ * Who sees a row: a broadcast (userId IS NULL) reaches
  * everyone in the workspace, an addressed row only its addressee. With no
  * viewer, only broadcasts.
  */
@@ -254,7 +253,7 @@ export function LiveNotificationFeed(
         'NotificationFeed.prepareWorkspaceOwners'
       )(function* (
         input: NotifyWorkspaceOwnersInput,
-        condition?: PreparedNotificationCondition
+        condition?: SQL
       ): Effect.fn.Return<PreparedWorkspaceOwnerNotifications, CapabilityUnavailable> {
         const prepared = yield* prepareOwners(input)
         const writes = prepared.created.map(({ row }) =>
@@ -272,12 +271,12 @@ export function LiveNotificationFeed(
                 createdAt: sql<string>`${row.createdAt}`.as('createdAt')
               })
               .from(sql`(select 1)`)
-              .where(condition?.sql)
+              .where(condition)
           )
         )
         // The rows ride the producer's batch, so there is nothing left to
-        // commit here; Seed's counterpart carries its write instead.
-        return { writes, commit: Effect.void, publish: prepared.publish }
+        // commit here.
+        return { writes, publish: prepared.publish }
       })
 
       return {

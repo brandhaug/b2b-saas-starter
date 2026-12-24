@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -24,7 +26,7 @@ vi.mock('@/lib/auth-client', async () => {
 
 /**
  * The payload comes from the real loader handler (`loadAccountPageHandler`)
- * against the Seed layer rather than a hand-written fixture, so a payload
+ * against the seeded D1 rather than a hand-written fixture, so a payload
  * shape change cannot pass here while failing in the app. The seed fixture
  * has `usr_demo` as one of two owners of `starter-lab`, so their plan is a
  * `leave` — the deletable state.

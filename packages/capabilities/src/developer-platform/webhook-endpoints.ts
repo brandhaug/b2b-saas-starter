@@ -44,7 +44,7 @@ export type WebhookEndpoint = typeof WebhookEndpoint.Type
 /**
  * The creation result: the projected endpoint plus the signing secret shown
  * once to the caller. The secret rides beside — never inside — the endpoint
- * projection, so adapters that publish the projection as an event payload
+ * projection, so publishing the projection as an event payload
  * (`webhook_endpoint.created`) cannot leak it to the endpoint being registered.
  */
 export type CreatedWebhookEndpoint = {
@@ -57,7 +57,7 @@ type CreateWebhookEndpointInput = {
   readonly url: string
   readonly events: ReadonlyArray<string>
   // `| undefined` on purpose: callers read `description` off an optional request
-  // field, and both adapters treat an absent key and an explicit `undefined` the
+  // field, and the adapter treats an absent key and an explicit `undefined` the
   // same way. Without it every caller has to hand-build the input key by key.
   readonly description?: string | undefined
 }
@@ -223,8 +223,7 @@ export class WebhookEndpoints extends Context.Service<
   WebhookEndpointsInterface
 >()('@b2b-saas-starter/capabilities/WebhookEndpoints') {}
 
-// Shared SSRF/shape guard — both layers must reject the same URLs so tests
-// against Seed exercise the same contract as Live.
+// The SSRF/shape guard that create and update both run before storing a URL.
 export function ensureValidWebhookUrl(
   url: string
 ): Effect.Effect<void, InvalidWebhookUrl> {

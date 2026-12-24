@@ -1,10 +1,25 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import {
+  executeSql,
+  insertUser,
+  seededD1,
+  seededDatabase
+} from '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vite-plus/test'
 import { Deferred, Effect, Layer, ManagedRuntime } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
 import { selectWorkspaceLayer } from '@b2b-saas-starter/capabilities/runtime'
+import { fakeInvitationBinding } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
 import { listInvitationEmailHistory } from '@b2b-saas-starter/capabilities/governance/invitation-email-history'
 import { EmailDispatcher, EmailSendError } from '@b2b-saas-starter/email'
@@ -16,7 +31,10 @@ function makeRuntime() {
   return ManagedRuntime.make(
     Layer.merge(
       selectWorkspaceLayer(
-        {},
+        {
+          DB: seededD1,
+          invitationBinding: fakeInvitationBinding(seededDatabase).binding
+        },
         'starter-lab',
         WorkspaceCaller.user(UserId.make('usr_demo'))
       ),
@@ -69,7 +87,12 @@ vi.mock('./auth-emails', () => ({
 }))
 
 describe('durable invitation resend', () => {
+  // The stand-in plugin records this account as the inviter.
+  beforeAll(() => insertUser('usr_owner'))
   beforeEach(async () => {
+    // Both cases invite one address and count its deliveries.
+    await executeSql('DELETE FROM workspace_invitations')
+    await executeSql('DELETE FROM email_deliveries')
     runtime = makeRuntime()
     started = await runtime.runPromise(Deferred.make<boolean>())
     release = await runtime.runPromise(Deferred.make<boolean>())

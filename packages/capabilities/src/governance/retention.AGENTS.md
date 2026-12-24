@@ -10,7 +10,7 @@ call the same implementation; they do not carry their own cleanup SQL.
 
 - `retention.ts` defines the service contract and result schemas;
   `retention-policy.ts` owns defaults, validation, approval, and environment
-  decoding; `retention.seed.ts` and `retention.live.ts` provide the adapters.
+  decoding; `retention.live.ts` provides the adapter.
 
 - Approval binds the policy version, durations, budget and database target. Any
   eligibility change must invalidate old approval by changing the policy version.
@@ -25,9 +25,8 @@ call the same implementation; they do not carry their own cleanup SQL.
   triggers because plugin transitions must keep ownership of the mutation.
 - OAuth refresh families and independent recovery evidence are outside generic
   cleanup. Sessions referenced by OAuth evidence must also survive.
-- Provider-free Seed maintenance reports inactive, pinned by `retention.seed.test.ts`.
-  Keep user-visible credential and download expiry equivalent in the owning Seed and
-  Live capabilities.
+- User-visible credential and download expiry belongs to the owning capabilities,
+  independent of cleanup.
 - `retention.live.test.ts` provisions through `withRawTestD1`, not `TestDatabase`:
   retention counts every table, so the shared fixture rows would be candidates it
   never planted.

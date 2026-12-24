@@ -1,20 +1,29 @@
 import { expect, it } from '@effect/vitest'
 import { Effect, Stream } from 'effect'
+import { type AssistantCredentialReference } from '@b2b-saas-starter/authz/assistant-access-token'
 import { ConversationModel } from '@b2b-saas-starter/ai/conversation'
 import { prepareConversationContext } from '@b2b-saas-starter/ai/conversation-context'
-import { makeSeedConversationLedger } from './assistant-conversation-ledger.seed.ts'
+import { makeTestConversationLedger } from '../testing/conversation-ledger.ts'
 import {
   readConversationHistory,
   prepareTranscriptContext
 } from './assistant-conversation-transcript.ts'
 import { type ConversationAttempt } from './assistant-conversation.ts'
-import { credential, modelLimits } from './assistant-conversation.seed-fixture.ts'
+import { demoUserIdentity } from '../seed-identity.ts'
+import { modelLimits } from '../testing/conversation-fixture.ts'
+
+const credential = {
+  kind: 'session',
+  userId: demoUserIdentity.id,
+  sessionId: 'ses_transcript',
+  expiresAt: Number.MAX_SAFE_INTEGER
+} satisfies AssistantCredentialReference
 
 it.effect(
   'pages whole exchanges and stops loading model history at the context budget',
   () =>
     Effect.gen(function* () {
-      const { ledger, texts } = makeSeedConversationLedger()
+      const { ledger, texts } = makeTestConversationLedger()
       const prompt = yield* prepareConversationContext(
         { workspaceSlug: 'starter-lab', question: 'Next', history: [] },
         modelLimits

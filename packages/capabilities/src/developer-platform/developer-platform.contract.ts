@@ -33,14 +33,12 @@ import { WebhookDeliveryAdmin } from './webhook-delivery-admin.ts'
 import { WebhookDispatch } from './webhook-dispatch.ts'
 
 /**
- * The developer-platform mutation contract, written once and run against both
- * adapters — capabilities invariant 4, the same pattern as the membership /
- * invitations / lifecycle contracts.
+ * The developer-platform mutation contract: the behavior cases
+ * `webhook-endpoints.live.test.ts` runs on D1.
  *
- * These cases exist because matching types were never enough: the Seed
- * adapters used to no-op their delivery and audit surfaces while satisfying
- * the same interface, so drift was invisible until someone read both files.
- * Every case asserts only what both adapters can honestly promise.
+ * Matching the interface types is not enough. An adapter whose delivery or
+ * audit surface does nothing still type-checks, so the cases assert the
+ * recorded evidence of each mutation.
  */
 
 /** The HTTP status a ladder-contract climb records for its attempt status. */
@@ -89,7 +87,7 @@ export function developerPlatformContractCases(
     ...webhookAttemptHistoryCases(expect),
     ...webhookCompletionCases(expect),
     {
-      name: 'the same token mutation records the invocation actor in both adapters',
+      name: 'the same token mutation records the invocation actor',
       assert: Effect.gen(function* () {
         const tokens = yield* ApiTokenRegistry
         const audit = yield* AuditEventLog
@@ -266,15 +264,14 @@ export function developerPlatformContractCases(
         const deliveries = yield* deliveryLog.listDeliveries({
           endpointId: endpoint.id
         })
-        // Newest first is a total order both adapters keep: `lastAttemptAt`
-        // desc with the row id as the tie-break, so even two rows recorded in
-        // the same instant (TestClock freezes time on the seed side) sequence
-        // deterministically.
+        // Newest first is a total order: `lastAttemptAt` desc with the row id as
+        // the tie-break, so even two rows recorded in the same instant
+        // (TestClock freezes time) sequence deterministically.
         expect(deliveries.map((row) => row.id)).toEqual([
           WebhookDeliveryId.make('whd_contract_second'),
           WebhookDeliveryId.make('whd_contract_first')
         ])
-        // Retryable attempts stay out of the governance log on both adapters.
+        // Retryable attempts stay out of the governance log.
         const auditsAfter = (yield* log.listGlobal).filter((event) =>
           event.eventType.startsWith('webhook.delivery')
         ).length
@@ -488,7 +485,7 @@ export function developerPlatformContractCases(
         )
         expect(failureTag(outcome)).toBe('WebhookEndpointNotFound')
 
-        // An updated URL re-validates against the SSRF guard on both adapters.
+        // An updated URL re-validates against the SSRF guard.
         const invalid = yield* Effect.exit(
           webhooks.update({ endpointId: endpoint.id, url: 'http://localhost/hook' })
         )
@@ -554,7 +551,7 @@ export function developerPlatformContractCases(
         })
         yield* webhooks.update({ endpointId: turnedOff.id, enabled: false })
 
-        // Fixed ids break timestamp ties in the same order in both adapters.
+        // Fixed ids make the order of timestamp ties assertable.
         yield* dispatch.recordDeliveryAttempt({
           id: WebhookDeliveryId.make('whd_contract_global_za'),
           endpointId: turnedOff.id,
@@ -841,10 +838,10 @@ export function developerPlatformContractCases(
 
 /**
  * The plan-limit contract runs under a **capped-plan** workspace context,
- * which each harness provides separately from its normal-case layer (Seed:
- * a `planId: 'starter'` fixture workspace; Live: a D1 row with the same
- * plan). Creating in a loop must eventually hit the interface's real error
- * channel instead of silently passing on an unreachable gate.
+ * which the suite provides separately from its normal-case layer: a D1
+ * workspace on the `starter` plan. Creating in a loop must eventually hit the
+ * interface's real error channel instead of silently passing on an unreachable
+ * gate.
  */
 export function planLimitContractCases(
   expect: ContractExpect

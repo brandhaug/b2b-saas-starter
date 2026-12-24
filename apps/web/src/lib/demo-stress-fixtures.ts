@@ -8,7 +8,7 @@ import {
 import {
   demoUserIdentity,
   seedWorkspaceRecord
-} from '@b2b-saas-starter/capabilities/governance/workspace-identity.seed'
+} from '@b2b-saas-starter/capabilities/seed-identity'
 import {
   demoDataset,
   type DemoAuditDetail,

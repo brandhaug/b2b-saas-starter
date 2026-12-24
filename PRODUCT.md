@@ -22,7 +22,7 @@ The Starter combines a Cloudflare-first deployment model with one shared applica
 
 The Showcase Site supports evaluation through public pages, docs, changelog, and a seeded Reference Application. Returning developers use the repository's setup guides and architecture decisions to run, extend, and deploy the Starter.
 
-Local development uses Vite+ and pnpm, with the web app at `http://localhost:3071`. Migrating and seeding local D1 enables credential sign-in and persisted workspace behavior without a Cloudflare account. Without that database, the development app uses the in-memory Seed adapter. [docs/setup.md](docs/setup.md) owns the commands and prerequisites.
+Local development uses Vite+ and pnpm, with the web app at `http://localhost:3071`. `pnpm run dev` migrates and seeds a local D1, so credential sign-in and persisted workspace behavior work offline without a Cloudflare account. [docs/setup.md](docs/setup.md) owns the commands and prerequisites.
 
 In the Reference Application, Members work within a Workspace. Owners and admins manage membership, Invitations, API Tokens, Webhook Endpoints, and workspace settings according to their permissions. Account settings and System Admin tools have separate scopes. The seeded owner and member accounts let evaluators inspect these permission differences.
 
@@ -31,14 +31,14 @@ In the Reference Application, Members work within a Workspace. Owners and admins
 - Workspace capabilities include membership and Invitations, API Tokens, outbound webhooks, Audit Events, Notifications, billing, and Workspace Export. Authentication includes local sign-in paths and optional external providers. See [ARCHITECTURE.md](ARCHITECTURE.md) for the implementation and security boundaries.
 - Cloudflare Workers, D1, Queues, and Email underpin the deployment model. Optional provider configuration controls activation; unconfigured integrations must remain visibly inactive.
 - The project has no production users. Refactors may rename concepts and replace stored shapes without compatibility layers. New architecture needs a concrete Starter use case.
-- The Seed and Live adapters must represent the same demo identity. `packages/capabilities/src/seed-fixture.ts` owns `usr_demo` and the `starter-lab` Workspace; `scripts/seed.ts` adds the password.
+- The demo identity has one definition. `packages/capabilities/src/seed-identity.ts` owns `usr_demo` and the `starter-lab` Workspace; `scripts/seed.ts` adds the password.
 - [CONTEXT.md](CONTEXT.md) owns domain terminology. Use Starter, Reference Application, Showcase Site, Workspace, and Member consistently. Workspace roles are owner, admin, and member; System Admin is a separate global permission.
 - Public Knowledge Content lives in versioned MDX. Workspace state comes through D1-backed capabilities.
 
 ## Evidence on Hand
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/adr](docs/adr) document the system and its decisions.
-- [packages/capabilities/src/seed-fixture.ts](packages/capabilities/src/seed-fixture.ts) supplies deterministic workspace evidence; [scripts/seed.ts](scripts/seed.ts) makes the authenticated local paths accessible.
+- [seed-identity.ts](packages/capabilities/src/seed-identity.ts) and [seed-fixture.ts](packages/capabilities/src/seed-fixture.ts) supply deterministic workspace evidence; [scripts/seed.ts](scripts/seed.ts) makes the authenticated local paths accessible.
 - [apps/web/content/docs](apps/web/content/docs) contains the public explanations and runnable examples.
 - [apps/web/e2e](apps/web/e2e) contains browser tests for the Reference Application. Test files describe intended coverage; passing claims require an observed run.
 - There are no production users to substantiate customer adoption claims. Do not invent customers, testimonials, usage metrics, or performance results. Provider-light billing examples must be identified as examples.

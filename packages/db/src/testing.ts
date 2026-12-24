@@ -1,8 +1,8 @@
 // Test-only helper: provisions a real local D1 (workerd via wrangler's
 // getPlatformProxy) with every committed migration applied, so tests can
-// exercise the Live layers against actual D1 semantics instead of the
-// in-memory Seed fixtures or a fake binding. Exported as the package's
-// `./testing` subpath — never import this from application code.
+// exercise the Live layers against actual D1 semantics instead of a fake
+// binding. Exported as the package's `./testing` subpath; never import this
+// from application code.
 //
 // The exported surface stays promise-based on purpose: it wraps wrangler's
 // promise API and is consumed from plain vitest lifecycle hooks. The work

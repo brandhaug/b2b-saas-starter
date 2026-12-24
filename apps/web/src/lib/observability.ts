@@ -324,8 +324,7 @@ function record(
 
 /**
  * No ambient request: emit a self-contained wide event of its own.
- * This is the client-side navigation path (loaders re-run in the browser
- * against the Seed layer) and the path unit tests take. It is also what a
+ * This is the path unit tests take. It is also what a
  * *missed* join degrades to, so the event says `scope: 'standalone'` — a second
  * line for one request is then visibly a missed join rather than normal traffic.
  *

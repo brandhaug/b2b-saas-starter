@@ -8,7 +8,7 @@
       "canonicalUrl": "/en/docs/architecture/effect-v4-backbone",
       "markdownUrl": "/agent-docs/architecture/effect-v4-backbone.md",
       "sourcePath": "apps/web/content/docs/architecture/effect-v4-backbone.mdx",
-      "digest": "sha256:6152d70ac0b98e72cc38928927d4ed9811e153ac6fced2ba2514057472d27c47"
+      "digest": "sha256:6a543ddff905678a3c903dbffb83274395239690e0a22be532ec4a1a065402c6"
     },
     {
       "id": "docs/architecture/overview",
@@ -17,7 +17,7 @@
       "canonicalUrl": "/en/docs/architecture/overview",
       "markdownUrl": "/agent-docs/architecture/overview.md",
       "sourcePath": "apps/web/content/docs/architecture/overview.mdx",
-      "digest": "sha256:9a7cf4a2bbb2763d5a0aa7ca361909cfc48871a63f07419b59a3f2928b76191b"
+      "digest": "sha256:d94307896dc37d6bb1a64038a7e8df55b2f0b845720f1fd1854894afe74bb3d6"
     },
     {
       "id": "docs/architecture/workers",
@@ -85,11 +85,11 @@
     {
       "id": "docs/getting-started/first-business-feature",
       "title": "First business feature",
-      "description": "Add workspace notes with D1 persistence, Effect adapters, permissions, an authenticated page, and REST.",
+      "description": "Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.",
       "canonicalUrl": "/en/docs/getting-started/first-business-feature",
       "markdownUrl": "/agent-docs/getting-started/first-business-feature.md",
       "sourcePath": "apps/web/content/docs/getting-started/first-business-feature.mdx",
-      "digest": "sha256:2856ee12f41303e48961664f2710006757895cf2bc36782bae9706bb41c95be7"
+      "digest": "sha256:856bbfddb440815e9ff12b9469c29fd2e15d4c9f072a52e8f8057b8b3e787099"
     },
     {
       "id": "docs/getting-started/optional-providers",
@@ -98,7 +98,7 @@
       "canonicalUrl": "/en/docs/getting-started/optional-providers",
       "markdownUrl": "/agent-docs/getting-started/optional-providers.md",
       "sourcePath": "apps/web/content/docs/getting-started/optional-providers.mdx",
-      "digest": "sha256:1e88c04278107afb706135873ede87de3d3e9d805b6bef4afde352394a1a52e4"
+      "digest": "sha256:4ef66ca352c52b9c4d8dec8664213cd488c65d37c3b68c2f6d3d8e8ba392dab5"
     },
     {
       "id": "docs/getting-started/quickstart",
@@ -107,7 +107,7 @@
       "canonicalUrl": "/en/docs/getting-started/quickstart",
       "markdownUrl": "/agent-docs/getting-started/quickstart.md",
       "sourcePath": "apps/web/content/docs/getting-started/quickstart.mdx",
-      "digest": "sha256:429a87a5c9ca9c8169e169d07a19092832281fa83e178148eebac0f20ab2242c"
+      "digest": "sha256:5910b97e15fbb9b549117b0f25df286314e76e4c1d890061778ce622bd4b6595"
     },
     {
       "id": "docs/getting-started/seed-workspace",
@@ -116,7 +116,7 @@
       "canonicalUrl": "/en/docs/getting-started/seed-workspace",
       "markdownUrl": "/agent-docs/getting-started/seed-workspace.md",
       "sourcePath": "apps/web/content/docs/getting-started/seed-workspace.mdx",
-      "digest": "sha256:e7944d5cf7731071b1158bafad5811e302c90f61d11c80e023a39dd196312b3c"
+      "digest": "sha256:0ba470d3afb158b11c64ff2f02ba6e6964e4bd0c6165c3dba2e2920f20db62c3"
     },
     {
       "id": "docs/governance/account-deletion",
@@ -125,7 +125,7 @@
       "canonicalUrl": "/en/docs/governance/account-deletion",
       "markdownUrl": "/agent-docs/governance/account-deletion.md",
       "sourcePath": "apps/web/content/docs/governance/account-deletion.mdx",
-      "digest": "sha256:67949e806f18de884b5c5a4afc9255f4751622eecedf10409aad313ae018a086"
+      "digest": "sha256:490262e4c0274bd5685a34cab5560aa4980a8cf7e6eab37d9866059df2d68fa5"
     },
     {
       "id": "docs/governance/data-export",
@@ -134,7 +134,7 @@
       "canonicalUrl": "/en/docs/governance/data-export",
       "markdownUrl": "/agent-docs/governance/data-export.md",
       "sourcePath": "apps/web/content/docs/governance/data-export.mdx",
-      "digest": "sha256:17da8379225ac8de33b4ef3c6d952b20f68ed7bac7d9e1e702736ad41a57565c"
+      "digest": "sha256:bbdda62b36f219f1029a12d399d0e104a8e673deab0e231a08a1ec8f004b92c3"
     },
     {
       "id": "docs/governance/members-invitations",

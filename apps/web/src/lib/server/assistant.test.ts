@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import {
   MockAssistantLayer,
   type AssistantService,
@@ -16,10 +18,10 @@ import type * as AuthModule from './auth'
 
 /**
  * The assistant surface through its handlers. The session gate is answered
- * by the mock; everything else is the real path over the Seed layer (the
- * inert `cloudflare:workers` shim under Vitest, whose env bag carries no
- * provider keys — the honest not-enabled state is what ships). `usr_demo`
- * owns `starter-lab`, `usr_dev` is a plain member.
+ * by the mock; everything else is the real path over the seeded D1 (the
+ * `cloudflare:workers` shim under Vitest carries no provider keys — the honest
+ * not-enabled state is what ships). `usr_demo` owns `starter-lab`, `usr_dev` is
+ * a plain member.
  *
  * The configured path stands on two env-derived decisions the worker makes
  * — "is a provider configured" and "which layer serves it" — so each is a

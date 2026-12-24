@@ -8,9 +8,8 @@ import {
  * is not walked state to state: concurrent worker isolates and out-of-order
  * provider webhooks write the same row, so legality is a monotonic evidence
  * lattice — lesser evidence never overwrites greater — surrounded by the
- * named sets, lease and windows below. Seed and Live share
- * `makeEmailDelivery`, and it routes every status decision through this
- * module.
+ * named sets, lease and windows below. `makeEmailDelivery` routes every status
+ * decision through this module.
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `email_deliveries_status_created_idx` (`status`, `created_at`) and

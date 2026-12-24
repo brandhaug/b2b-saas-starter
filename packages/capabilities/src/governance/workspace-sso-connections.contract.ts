@@ -11,20 +11,14 @@ import {
 } from './workspace-sso-connections.ts'
 
 /**
- * The SSO connection contract, written once and run against both adapters.
- *
- * Same reasoning as `workspace-membership.contract.ts`: capabilities invariant
- * 4 says Seed and Live must satisfy the same interface, and matching
- * TypeScript types do not prove it. The seed half runs in the capability's
- * `workspace-sso-connections.test.ts` harness with no D1; the live half runs
- * in `workspace-sso-connections.live.test.ts` against real D1 through the
+ * The SSO connection contract: the behavior cases
+ * `workspace-sso-connections.live.test.ts` runs on D1 through the
  * `fakeSsoBinding` stand-in.
  *
- * The cases are self-sufficient — each creates the connections it asserts on,
- * under its own domain, so neither harness plants fixtures for them. The
- * audit assertions count before/after rather than exact lengths, because the
- * two harnesses start from different audit histories. The cases assert only
- * what both adapters can honestly promise; generated ids are deliberately
+ * The cases are self-sufficient: each creates the connections it asserts on,
+ * under its own domain, so the suite plants no fixtures for them. The audit
+ * assertions count before/after rather than exact lengths, because the suite's
+ * workspace already has an audit history. Generated ids are deliberately
  * absent.
  */
 
@@ -56,7 +50,7 @@ function oidcCreate(domain: string): CreateSsoConnectionInput {
 
 /**
  * One fresh domain per case: the routing rule matches on domain, so cases
- * must not share one. Both harnesses call this with distinct slots.
+ * must not share one. `domainFor` maps a case's slot to its domain.
  */
 export function workspaceSsoConnectionsContractCases(
   domainFor: (slot: string) => string,

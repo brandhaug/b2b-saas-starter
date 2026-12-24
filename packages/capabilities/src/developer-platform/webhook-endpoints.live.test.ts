@@ -35,7 +35,6 @@ import { WebhookDispatch } from './webhook-dispatch.ts'
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live developer platform',
   (it) => {
-    // The Seed half of this same list runs in index.test.ts.
     describe('live developer-platform contract', () => {
       for (const contractCase of developerPlatformContractCases(expect)) {
         // Retention exercises more than one cleanup batch against real D1.
@@ -58,7 +57,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       }
     })
 
-    // The Seed half runs in webhook-dispatch.test.ts.
     describe('live webhook dispatch contract', () => {
       for (const contractCase of webhookDispatchContractCases(expect)) {
         it.effect(contractCase.name, () =>
@@ -78,7 +76,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
     })
 
     // Runs against a capped-plan workspace (see the live harness fixture) so the
-    // create loop actually reaches the gate. The Seed half runs in index.test.ts.
+    // create loop actually reaches the gate.
     describe('live developer-platform plan-limit contract', () => {
       for (const contractCase of planLimitContractCases(expect)) {
         it.effect(contractCase.name, () =>

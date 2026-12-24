@@ -18,7 +18,6 @@ import { workspaceInvitationsContractCases } from './workspace-invitations.contr
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live workspace invitations',
   (it) => {
-    // The Seed half of this same list runs in index.test.ts.
     describe('live workspace invitations contract', () => {
       const cases = workspaceInvitationsContractCases(
         {

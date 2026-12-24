@@ -9,11 +9,7 @@ import { workspaceExports } from '@b2b-saas-starter/db/schema/governance'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { session, passkey } from '@b2b-saas-starter/db/schema/auth'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
-import {
-  WorkspaceExports,
-  type WorkspaceExportBucketBinding,
-  type WorkspaceExportQueueBinding
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { WorkspaceExports } from '@b2b-saas-starter/capabilities/governance/workspace-export'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import {
   inWorkspace,
@@ -22,33 +18,7 @@ import {
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { buildWebHandler } from './http.ts'
-import { jsonBody } from './test-utils.ts'
-
-function exportStorage() {
-  const objects = new Map<string, Uint8Array>()
-  const reads: Array<string> = []
-  const queue: WorkspaceExportQueueBinding = { send: () => Promise.resolve() }
-  const bucket: WorkspaceExportBucketBinding = {
-    put: (key, bytes) => {
-      objects.set(key, new Uint8Array(bytes))
-      return Promise.resolve()
-    },
-    get: (key) => {
-      reads.push(key)
-      const bytes = objects.get(key)
-      if (!bytes) {
-        return Promise.resolve(null)
-      }
-      const copy = new ArrayBuffer(bytes.length)
-      new Uint8Array(copy).set(bytes)
-      return Promise.resolve({
-        size: bytes.length,
-        arrayBuffer: () => Promise.resolve(copy)
-      })
-    }
-  }
-  return { queue, bucket, objects, reads }
-}
+import { exportStorage, jsonBody } from './test-utils.ts'
 
 const DownloadLink = Schema.Struct({ url: Schema.String })
 const allow = { limit: () => Promise.resolve({ success: true }) }
@@ -78,8 +48,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT, excludeTestServices: true })(
           const bindings = { workspaceExports: storage }
           const env = {
             DB,
-            WORKSPACE_EXPORT_QUEUE: storage.queue,
-            WORKSPACE_EXPORT_BUCKET: storage.bucket,
+            ...storage.env,
             RATE_LIMITER_REST: allow
           }
           const server = yield* Effect.acquireRelease(
@@ -326,8 +295,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT, excludeTestServices: true })(
             Effect.sync(() =>
               buildWebHandler({
                 DB,
-                WORKSPACE_EXPORT_QUEUE: storage.queue,
-                WORKSPACE_EXPORT_BUCKET: storage.bucket,
+                ...storage.env,
                 RATE_LIMITER_REST: allow
               })
             ),

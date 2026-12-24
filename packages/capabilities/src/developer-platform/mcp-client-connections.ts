@@ -13,8 +13,7 @@ import { type RecordAuditEventInput } from '../governance/audit-event-log.ts'
  * also revoke the tokens the consent minted, something the plugin's own
  * delete-consent endpoint does not do), and the two Audit Events.
  *
- * Seed adapter: [`mcp-client-connections.seed.ts`](./mcp-client-connections.seed.ts);
- * Live adapter: [`mcp-client-connections.live.ts`](./mcp-client-connections.live.ts).
+ * D1 adapter: [`mcp-client-connections.live.ts`](./mcp-client-connections.live.ts).
  */
 
 /** What the consent page and the account list show about a client. */
@@ -57,10 +56,9 @@ type RevokeMcpClientInput = {
 }
 
 /**
- * The two audit payloads, defined once so Seed and Live cannot drift — the
- * drift that would matter most is the revoked event's `workspaceId`: a consent
- * can outlive its workspace (the column is deliberately FK-free), and the
- * audit row it leaves behind must carry `workspaceId: null` then, because
+ * The two audit payloads. The revoked event's `workspaceId` needs care: a
+ * consent can outlive its workspace (the column is deliberately FK-free), and
+ * the audit row it leaves behind must carry `workspaceId: null` then, because
  * `audit_events.workspace_id` cascades and a dangling id would fail the whole
  * write.
  */

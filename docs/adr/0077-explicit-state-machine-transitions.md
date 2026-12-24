@@ -4,19 +4,18 @@ Every stored status machine in this repository — checkout claims, provider
 events, synchronization, email deliveries, webhook deliveries, investigation
 tasks, API tokens, invitations, suspension, exports, assistant reservations,
 conversation tombstones — is made explicit through one owner module per
-machine. The module declares the states (imported from
-`@b2b-saas-starter/db` enums, never restated), the legal transition set as an
-exhaustive `satisfies` map (or one named decision function where a transition
-depends on richer evidence than an event, as billing access does), and the
-named predicate sets (`open`, `terminal`, `replayable`, `settled`) that
-surround it. Seed and Live adapters route status writes through the module and
-compose SQL filters from its exported sets instead of inline literals. Where
-SQL mirrors a predicate set — a partial index, a trigger guard, a retention
-`CASE` — the owner module's doc comment names that SQL by table and migration,
-so a vocabulary change surfaces every mirror that must follow. Contract tests
-pin the legal transitions and refuse the illegal ones for both adapters.
-Applied migration files are never edited to match; their SQL is named, not
-rewritten.
+machine. The module declares the states (imported from `@b2b-saas-starter/db`
+enums, never restated), the legal transition set as an exhaustive `satisfies`
+map (or one named decision function where a transition depends on richer
+evidence than an event, as billing access does), and the named predicate sets
+(`open`, `terminal`, `replayable`, `settled`) that surround it. Adapters route
+status writes through the module and compose SQL filters from its exported
+sets instead of inline literals. Where SQL mirrors a predicate set — a partial
+index, a trigger guard, a retention `CASE` — the owner module's doc comment
+names that SQL by table and migration, so a vocabulary change surfaces every
+mirror that must follow. Contract tests pin the legal transitions and refuse
+the illegal ones. Applied migration files are never edited to match; their SQL
+is named, not rewritten.
 
 ## Why not a state machine library
 

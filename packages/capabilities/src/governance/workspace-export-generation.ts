@@ -58,8 +58,8 @@ export type WorkspaceExportArchiveBuild = {
   readonly archive: Uint8Array
 }
 
-/** The shared collect→gzip implementation used by Seed and the queue worker. */
-export const buildWorkspaceExportArchiveEffect = Effect.fn(
+/** Collects the snapshot, then gzips it into the archive bytes. */
+const buildWorkspaceExportArchiveEffect = Effect.fn(
   'WorkspaceExportGeneration.buildArchive'
 )(function* (input: {
   readonly exportId: string

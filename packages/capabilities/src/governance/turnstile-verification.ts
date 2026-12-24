@@ -6,9 +6,8 @@ import { annotateWideEvent } from '@b2b-saas-starter/logger'
 /**
  * Cloudflare Turnstile server-side verification (ADR 0031). The widget proves
  * a human filled the form; this capability asks Cloudflare's `siteverify`
- * endpoint whether the token the widget produced is real. It holds no store —
- * unlike most capabilities there is no Seed/Live split, only one adapter whose
- * HTTP call is injectable for tests.
+ * endpoint whether the token the widget produced is real. It holds no store,
+ * and its HTTP call is injectable for tests.
  *
  * Provider-light by construction: built without a secret key it reports
  * `enabled: false` and every verification comes back `inactive`, so callers

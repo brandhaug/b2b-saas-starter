@@ -48,7 +48,7 @@ type ApiBindingTypes = {
 export type ApiEnv = Partial<Omit<ServerEnv, ApiBindingName>> &
   Readonly<Partial<{ [B in ApiBindingName]: ApiBindingTypes[B] }>>
 
-// Capability env: the D1 binding selects Live vs Seed, and the webhook queue
+// Capability env: the D1 binding backs every capability, and the webhook queue
 // binding enables real fan-out. Add the API-owned evidence sink at this boundary.
 export function starterEnv(env: ApiEnv) {
   return {

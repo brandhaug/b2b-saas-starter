@@ -8,7 +8,7 @@ import { type WebhookDeliveryAttempt } from '@b2b-saas-starter/capabilities/deve
 import {
   seedMembers,
   seedWorkspaceRecord
-} from '@b2b-saas-starter/capabilities/governance/workspace-identity.seed'
+} from '@b2b-saas-starter/capabilities/seed-identity'
 import { type Notification } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import { type NotificationPreview } from '@/components/live-notifications'
 import { LocalizedError } from '@/lib/localized-error'

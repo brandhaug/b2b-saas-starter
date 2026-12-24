@@ -104,5 +104,3 @@ export class BillingWebhookPublisher extends Context.Service<
   BillingWebhookPublisher,
   BillingWebhookPublisherPort
 >()('@b2b-saas-starter/billing/WebhookPublisher') {}
-
-export type BillingMember = { readonly id: UserId; readonly role: string }

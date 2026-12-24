@@ -1,10 +1,9 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { executeSql } from '@/test/seeded-worker-env'
+import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect } from 'effect'
-import {
-  AuditEventLog,
-  SeedAuditEventLog
-} from '@b2b-saas-starter/capabilities/governance/audit-event-log'
+import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
+import { runCapabilities } from '../capabilities'
 import {
   accountAuditInput,
   makeSocialAccountAuditHooks,
@@ -12,41 +11,33 @@ import {
 } from './social-account-audit'
 
 // The adapter is driven through the injected runner (the same port shape
-// `auth-audit` tests use). The runner provides the real Seed AuditEventLog,
-// so the assertions read back what the hook actually recorded through the
-// capability — not a mock of it. A fresh layer per test: the Seed store is
-// per-instance by design, and sharing one would leak rows across cases.
-
-function makeFixture() {
-  const seedLayer = SeedAuditEventLog([])
-  type AccountAuditEffect = Parameters<RunAccountAudit>[0]
-  function runAgainstSeed(effect: AccountAuditEffect) {
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the RunAccountAudit port is a Promise — the hooks under test are Better Auth promise callbacks
-    return Effect.runPromise(Effect.provide(effect, seedLayer))
-  }
-  function recordedEvents() {
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the RunAccountAudit port is a Promise — the hooks under test are Better Auth promise callbacks
-    return Effect.runPromise(
-      Effect.gen(function* () {
-        const audit = yield* AuditEventLog
-        return yield* audit.listGlobal
-      }).pipe(Effect.provide(seedLayer))
-    )
-  }
-  return { runAgainstSeed, recordedEvents }
+// `auth-audit` tests use). The runner is the app's own, over the seeded D1, so
+// the assertions read back what the hook actually recorded.
+function runAudit(effect: Parameters<RunAccountAudit>[0]) {
+  return runCapabilities(effect)
 }
+
+async function accountEvents() {
+  const events = await runCapabilities(
+    Effect.flatMap(AuditEventLog, (audit) => audit.listGlobal)
+  )
+  return events.filter((event) => event.eventType.startsWith('auth.account_'))
+}
+
+beforeEach(() =>
+  executeSql("DELETE FROM audit_events WHERE event_type LIKE 'auth.account_%'")
+)
 
 describe('makeSocialAccountAuditHooks', () => {
   it('records auth.account_linked for a social provider, attributed and naming the provider', async () => {
-    const { runAgainstSeed, recordedEvents } = makeFixture()
-    const hooks = makeSocialAccountAuditHooks(runAgainstSeed)
+    const hooks = makeSocialAccountAuditHooks(runAudit)
 
     await hooks.onAccountLinked({
       providerId: 'github',
       userId: UserId.make('usr_demo')
     })
 
-    const events = await recordedEvents()
+    const events = await accountEvents()
     expect(events).toHaveLength(1)
     expect(events[0]).toMatchObject({
       eventType: 'auth.account_linked',
@@ -55,23 +46,21 @@ describe('makeSocialAccountAuditHooks', () => {
   })
 
   it('records auth.account_unlinked on the delete hook', async () => {
-    const { runAgainstSeed, recordedEvents } = makeFixture()
-    const hooks = makeSocialAccountAuditHooks(runAgainstSeed)
+    const hooks = makeSocialAccountAuditHooks(runAudit)
 
     await hooks.onAccountUnlinked({
       providerId: 'google',
       userId: UserId.make('usr_demo')
     })
 
-    const events = await recordedEvents()
+    const events = await accountEvents()
     expect(events.some((event) => event.eventType === 'auth.account_unlinked')).toBe(
       true
     )
   })
 
   it('skips credential accounts — that lifecycle has its own audit row', async () => {
-    const { runAgainstSeed, recordedEvents } = makeFixture()
-    const hooks = makeSocialAccountAuditHooks(runAgainstSeed)
+    const hooks = makeSocialAccountAuditHooks(runAudit)
 
     await hooks.onAccountLinked({
       providerId: 'credential',
@@ -82,7 +71,7 @@ describe('makeSocialAccountAuditHooks', () => {
       userId: UserId.make('usr_demo')
     })
 
-    expect(await recordedEvents()).toHaveLength(0)
+    expect(await accountEvents()).toHaveLength(0)
   })
 
   it('never fails the auth exchange when the audit write fails', async () => {

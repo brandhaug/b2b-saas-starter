@@ -51,11 +51,9 @@ const addSession = Effect.fn('test.addExportSession')(function* (
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'personal data export Live',
   (it) => {
-    // The Seed half of this same list runs in
-    // `personal-data-export.seed.test.ts`. Its subject is planted here
-    // rather than by the shared harness: only this suite needs the five
-    // account tables filled, and a row in `oauth_client` or `passkey` would
-    // otherwise show up in every other live suite's reads.
+    // The subject is planted here rather than by the shared harness: only this
+    // suite needs the five account tables filled, and a row in `oauth_client`
+    // or `passkey` would otherwise show up in every other live suite's reads.
     describe('live personal data export contract', () => {
       const plantContractSubject = Effect.gen(function* () {
         const db = yield* Database

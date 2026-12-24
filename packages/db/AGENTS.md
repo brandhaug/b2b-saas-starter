@@ -46,4 +46,4 @@ Better Auth uses `drizzle(d1)` from `drizzle-orm/d1` through its direct adapter;
 
 `src/testing.ts` provisions isolated migrated D1 databases. Keep `./testing` out of application code.
 
-The seed lives at `scripts/seed.ts`; the Effect fixture is `packages/capabilities/src/seed-fixture.ts`. Its `insert` helper takes table objects and TS-property-keyed rows, so renames break the build.
+The seed SQL comes from `packages/capabilities/src/seed-statements.ts`; `scripts/seed.ts` adds the demo password and runs it. Its `insert` helper takes table objects and TS-property-keyed rows, so renames break the build.

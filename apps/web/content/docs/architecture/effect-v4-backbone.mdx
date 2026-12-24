@@ -12,9 +12,9 @@ services instead of implementing separate use cases.
 
 ## Services and adapters
 
-Services use `Context.Service`. Live adapters read and write D1; Seed adapters
-implement the same contracts in memory for tests and fixture-backed execution.
-Tests can provide a Seed layer without starting a Worker.
+Services use `Context.Service`. Each has one Live adapter that reads and writes D1.
+Tests run the same adapter against a migrated local D1, without starting the web,
+API, or background Worker.
 
 `WorkspaceContext` carries the resolved workspace and caller into capability calls:
 
@@ -52,4 +52,4 @@ functions. Browser modules must not import server adapters or their runtime
 dependencies.
 
 Follow [First business feature](/docs/getting-started/first-business-feature) to add
-a workspace-owned resource through D1, Effect adapters, permissions, UI, and REST.
+a workspace-owned resource through D1, an Effect capability, permissions, UI, and REST.

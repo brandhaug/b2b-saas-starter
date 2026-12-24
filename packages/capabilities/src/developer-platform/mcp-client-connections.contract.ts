@@ -7,19 +7,15 @@ import { WorkspaceContext } from '../workspace-context.ts'
 import { McpClientConnections } from './mcp-client-connections.ts'
 
 /**
- * The MCP client connections contract, written once and run against both
- * adapters — capabilities invariant 4, the same pattern as the other
- * developer-platform contracts. Only what both adapters can honestly promise
- * from an empty store lives here; each adapter's own suite covers the flows
- * that need its own state (the provider-written consent rows on Live, the
- * fixture list on Seed).
+ * The MCP client connections contract: the behavior cases
+ * `mcp-client-connections.live.test.ts` runs on D1. The flows that need consent
+ * rows with tokens, written by the OAuth provider, live in that suite.
  */
 
 /**
- * The consents each harness planted before the cases run. `getGrant` reads
- * state neither adapter can create through this interface (Live's rows are
- * the OAuth provider's writes, Seed's are fixture rows), so the ids and the
- * binding they must produce are handed in.
+ * The consents the suite planted before the cases run. `getGrant` reads rows
+ * the OAuth provider writes, which no case can create through this interface,
+ * so the ids and the binding they must produce are handed in.
  */
 export type McpGrantFixtures = {
   /** A live consent whose binding names a non-zero grant version. */
@@ -137,8 +133,8 @@ export function mcpClientConnectionsContractCases(
         const ctx = yield* WorkspaceContext
 
         yield* connections.recordGrant({
-          // A user both adapters know: the live harness's fixture owner (the
-          // audit row's `actor_user_id` is a real FK on D1).
+          // The harness's fixture owner: the audit row's `actor_user_id` is a
+          // real foreign key.
           userId: UserId.make('usr_owner'),
           workspaceId: ctx.workspace.id,
           clientId: 'https://contract.example/client.json',

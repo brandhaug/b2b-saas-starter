@@ -9,26 +9,23 @@ import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability
 import { failureTag } from '../internal/failure-tag.ts'
 
 /**
- * The account-lifecycle contract, written once and run against both adapters
- * — capabilities invariant 4, the same shape as the membership and lifecycle
- * contracts.
+ * The account-lifecycle contract: the behavior cases
+ * `account-lifecycle.live.test.ts` runs on D1.
  *
- * Every shared case runs against one fixture state both adapters can express:
- * a single workspace holding a sole owner, a plain admin, and a plain member.
- * That state is enough for the two plan shapes every caller depends on
- * (`blocked_sole_owner` and `leave`) and for both refusal paths. The mixed
- * happy path needs a second workspace, which the one-workspace seed fixture
- * cannot express — each adapter's test file covers it against its own
- * throwaway state, like the workspace-lifecycle deletion case.
+ * Every case runs against one fixture state: a single workspace holding a sole
+ * owner, a plain admin, and a plain member. That state is enough for the two
+ * plan shapes every caller depends on (`blocked_sole_owner` and `leave`) and
+ * for both refusal paths. The mixed happy path needs more workspaces and
+ * destroys them, so the suite covers it against its own rows.
  */
 export type AccountLifecycleContractIds = {
   /** The workspace's only owner, among several members: blocked. */
   readonly stuckOwner: UserId
   /** A non-owner member of the same workspace: their plan is `leave`. */
   readonly planner: UserId
-  /** The password the adapters accept in `deleteAccount` cases. */
+  /** The password the binding accepts in `deleteAccount` cases. */
   readonly password: string
-  /** A credential the adapters refuse — the seed models the check with the empty string. */
+  /** A credential the binding refuses. */
   readonly wrongPassword: ''
 }
 

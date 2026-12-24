@@ -2,9 +2,9 @@ import { Effect, Result } from 'effect'
 import { Base64 } from 'effect/encoding'
 
 /**
- * The one keyset-cursor codec every paged list read shares — capabilities
- * (Seed and Live), the web app's audit page, the REST contract, and the MCP
- * tools all hand the same opaque string back and forth (ADR 0057).
+ * The one keyset-cursor codec every paged list read shares: capabilities, the
+ * web app's audit page, the REST contract, and the MCP tools all hand the same
+ * opaque string back and forth (ADR 0057).
  *
  * A cursor addresses a *position*, not an offset: the sort key of the last
  * item on a page plus its id as the tie-break, base64-encoded as
@@ -27,8 +27,8 @@ export type Page<T> = {
 export type ListPageInput = {
   /**
    * Opaque keyset cursor from a previous page's `nextCursor`. `| undefined`
-   * on purpose: MCP tool args carry optional keys, and both adapters treat
-   * an absent key and an explicit `undefined` the same way.
+   * on purpose: MCP tool args carry optional keys, and a read treats an absent
+   * key and an explicit `undefined` the same way.
    */
   readonly cursor?: string | undefined
   /** Page size; clamped to [1, {@link MAX_PAGE_LIMIT}]. */
@@ -88,80 +88,8 @@ export function decodeKeysetCursor(cursor: string): KeysetCursorPosition | null 
 export type KeysetOrder = 'desc' | 'asc'
 
 /** Whether `(key, id)` sits strictly after `position` in `order`. */
-function keysetIsAfter(
-  order: KeysetOrder,
-  position: KeysetCursorPosition,
-  key: string,
-  id: string
-): boolean {
-  if (order === 'desc') {
-    return key < position.key || (key === position.key && id < position.id)
-  }
-  return key > position.key || (key === position.key && id > position.id)
-}
-
-/**
- * The in-memory half of the paging recipe for Seed adapters (and any caller
- * holding already-filtered rows): drops the rows at or before the cursor,
- * sorts what remains in the list's order, and cuts one page off the front.
- * `rows` are the *filtered* collection — workspace, actor, and any
- * domain filters stay the caller's job.
- */
-export function seedKeysetPage<T>(
-  rows: ReadonlyArray<T>,
-  order: KeysetOrder,
-  positionOf: (row: T) => KeysetCursorPosition,
-  input: ListPageInput | undefined
-): Page<T> {
-  const limit = clampPageLimit(input?.limit)
-  // `undefined` = first page, `null` = undecodable (no position, empty page).
-  let position: KeysetCursorPosition | null | undefined
-  if (input?.cursor === undefined) {
-    position = undefined
-  } else {
-    position = decodeKeysetCursor(input.cursor)
-  }
-  if (position === null) {
-    return { items: [], nextCursor: null }
-  }
-  let remaining: ReadonlyArray<T> = rows
-  if (position !== undefined) {
-    remaining = rows.filter((row) => {
-      const at = positionOf(row)
-      return keysetIsAfter(order, position, at.key, at.id)
-    })
-  }
-  const ordered = remaining.toSorted(keysetComparator(order, positionOf))
-  return cutKeysetPage(ordered, limit, positionOf)
-}
 
 /** `(key, id)` comparison in the list's order — the sort behind every page. */
-function keysetComparator<T>(
-  order: KeysetOrder,
-  positionOf: (row: T) => KeysetCursorPosition
-): (a: T, b: T) => number {
-  let direction = 1
-  if (order === 'desc') {
-    direction = -1
-  }
-  return (a, b) => {
-    const pa = positionOf(a)
-    const pb = positionOf(b)
-    if (pa.key !== pb.key) {
-      if (pa.key < pb.key) {
-        return -direction
-      }
-      return direction
-    }
-    if (pa.id !== pb.id) {
-      if (pa.id < pb.id) {
-        return -direction
-      }
-      return direction
-    }
-    return 0
-  }
-}
 
 /**
  * Cuts one page off rows that are already ordered, emitting `nextCursor`

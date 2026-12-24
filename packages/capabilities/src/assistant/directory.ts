@@ -64,22 +64,6 @@ export class AssistantDirectory extends Context.Service<
   AssistantDirectoryInterface
 >()('@b2b-saas-starter/capabilities/AssistantDirectory') {}
 
-export function matchesDeletionScope(
-  row: ConversationDirectoryEntry,
-  scope: ConversationDeletionScope
-): boolean {
-  if ('conversationId' in scope) {
-    return row.id === scope.conversationId
-  }
-  if ('workspaceId' in scope) {
-    return (
-      row.workspaceId === scope.workspaceId &&
-      (scope.creatorUserId === undefined || row.creatorUserId === scope.creatorUserId)
-    )
-  }
-  return row.creatorUserId === scope.creatorUserId
-}
-
 /** Notifies each conversation host in the caller's fiber; hosts recheck authority themselves. */
 export type ConversationInvalidationBinding = (
   addresses: ReadonlyArray<
@@ -106,8 +90,8 @@ export type ConversationInvalidationBinding = (
  *   cleaned_at is null`; the admission reserve INSERT in `admission.live.ts`
  *   requires `deleted_at is null`.
  *
- * `directory.seed.ts` applies the same writes through
- * `nextConversationLifecycleStatus`; the shared contract pins both adapters.
+ * `directory.test.ts` pins the transition map; `directory.contract.ts` lists
+ * the behavior cases the D1 writes must satisfy.
  */
 export type ConversationLifecycleStatus = 'live' | 'deleted' | 'cleaned'
 

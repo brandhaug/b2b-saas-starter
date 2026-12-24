@@ -138,9 +138,8 @@ export function workspaceSuspensionContractCases(expect: typeof vitestExpect) {
     },
     {
       // The operator console renders this list as-is, so its order is part of
-      // the contract. Both harnesses hold more than one workspace and neither
-      // declares them in name order, so an adapter that returned insertion
-      // order fails here.
+      // the contract. The harness holds more than one workspace and does not
+      // declare them in name order, so insertion order fails here.
       name: 'lists workspaces by name, with ids breaking ties',
       assert: Effect.gen(function* () {
         const suspension = yield* WorkspaceSuspensionService

@@ -16,10 +16,9 @@ import { type WorkspaceContext } from '../workspace-context.ts'
  *
  * This is the contract: the wire schemas, the queue message, the two binding
  * ports (queue and bucket), the signed-link recipe both workers agree on, and
- * the service tag. The in-memory adapter is
- * [`workspace-export.seed.ts`](./workspace-export.seed.ts), the D1 + queue +
- * R2 adapter is [`workspace-export.live.ts`](./workspace-export.live.ts), and
- * the archive itself is [`workspace-export-archive.ts`](./workspace-export-archive.ts).
+ * the service tag. The D1 + queue + R2 adapter is
+ * [`workspace-export.live.ts`](./workspace-export.live.ts), and the archive
+ * itself is [`workspace-export-archive.ts`](./workspace-export-archive.ts).
  */
 
 export const WorkspaceExportStatus = Schema.Literals(workspaceExportStatuses)
@@ -67,8 +66,8 @@ export const settledWorkspaceExportStatuses: ReadonlyArray<WorkspaceExportStatus
 
 /**
  * The status a completed build writes. Every write site guards on the
- * pending status first (`pendingWhere` in Live, `findPending` in Seed), so
- * the target is legal by the map below.
+ * pending status first (`pendingWhere`), so the target is legal by the map
+ * below.
  */
 export const completedWorkspaceExportStatus: WorkspaceExportStatus = 'ready'
 
@@ -391,8 +390,7 @@ function equalHex(left: string, right: string): boolean {
 
 /**
  * Verifies a presented link against the stored secret: not yet expired at
- * `now`, and the signature matches. Shared by both adapters so Seed refuses
- * exactly what Live refuses.
+ * `now`, and the signature matches.
  */
 export const verifyWorkspaceExportDownload = Effect.fn(
   'WorkspaceExports.verifyDownload'
@@ -422,8 +420,8 @@ export const verifyWorkspaceExportDownload = Effect.fn(
 
 /**
  * Whether a stored export can still be downloaded: `ready`, and its artifact
- * not past the retention horizon. The one rule both adapters apply before
- * issuing or honouring a link.
+ * not past the retention horizon. The one rule applied both before issuing a
+ * link and before honouring one.
  */
 export function isWorkspaceExportDownloadable(
   record: Pick<WorkspaceExport, 'status' | 'expiresAt'>,

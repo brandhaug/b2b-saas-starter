@@ -1,13 +1,14 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { fixtureAuthModule } from '@/test/fixture-session'
 import type * as AuthModule from './auth'
 
 /**
- * The consent grant's own gate, over the real Seed capability layer (the
- * inert `cloudflare:workers` shim under Vitest selects it): the workspace the
+ * The consent grant's own gate, over the seeded D1: the workspace the
  * browser picked has to be one the consenting user is a member of. A grant
  * that fell through that check would skip the suspension read below it and
  * hand the OAuth provider a consent scoped to a workspace the app never

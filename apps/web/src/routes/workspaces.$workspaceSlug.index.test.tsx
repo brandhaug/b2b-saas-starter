@@ -1,5 +1,7 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -16,7 +18,7 @@ import { WorkspaceDashboardPage } from '@/components/workspace-dashboard-page'
 import type * as AuthModule from '@/lib/server/auth'
 
 /**
- * The payload comes from the real loader handler against the Seed layer
+ * The payload comes from the real loader handler against the seeded D1
  * rather than a hand-written fixture, so a change to the payload shape
  * cannot pass here while failing in the app. `usr_demo` owns
  * `starter-lab`; `usr_dev` is a member. The handler's session gate is

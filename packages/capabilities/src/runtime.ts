@@ -5,8 +5,7 @@ import {
   type ConversationNamespace
 } from './developer-platform/assistant-conversation-transport.ts'
 import { layerFromD1 } from '@b2b-saas-starter/db/service'
-import { Effect, Layer } from 'effect'
-import { PlatformUserAdmin } from './governance/platform-user-admin.ts'
+import { Layer } from 'effect'
 import { type SeatSyncQueueBinding } from '@b2b-saas-starter/billing/seat-sync'
 import { type WebhookQueueBinding } from './developer-platform/webhook-publisher.ts'
 import { type NotificationEmailQueueBinding } from './notifications/notification-email-queue.ts'
@@ -17,15 +16,10 @@ import {
 import {
   type CapabilityBindings,
   makeLiveCapabilitiesLayer,
-  SeedLayer,
-  type CapabilitiesLayer,
   type CapabilityServices
 } from './layers.ts'
-import { seedMembers, seedWorkspaceRecord } from './seed-fixture.ts'
 import {
   liveWorkspaceContext,
-  seedWorkspaceContext,
-  type ActorlessWorkspaceCaller,
   type WorkspaceCaller,
   type WorkspaceServices
 } from './workspace-context.ts'
@@ -61,9 +55,8 @@ export type StarterEnv = {
 } & CapabilityBindings
 
 /**
- * The worker-bindings projection: the `{ DB, WEBHOOK_QUEUE }` subset of a
- * worker's env that selects the capability layer (Live vs Seed, fan-out on or
- * off). Canonical home is here beside `StarterEnv`; workers project their own
+ * The worker-bindings projection: the subset of a worker's env that builds the
+ * capability layer. Canonical home is here beside `StarterEnv`; workers project their own
  * env type through it so the field set cannot drift between apps.
  */
 export function starterEnv(
@@ -125,12 +118,9 @@ function liveCapabilitiesOptions(env: StarterEnv): CapabilityBindings {
   return options
 }
 
-export function selectCapabilitiesLayer(env: StarterEnv): CapabilitiesLayer {
-  if (env.DB === undefined) {
-    return SeedLayer
-  }
-  // Live over D1: the capability layer, provided from the binding. What
-  // `makeLiveLayerFromD1` used to wrap — one caller, so it lives here.
+export function selectCapabilitiesLayer(
+  env: StarterEnv
+): Layer.Layer<CapabilityServices> {
   return makeLiveCapabilitiesLayer(liveCapabilitiesOptions(env)).pipe(
     Layer.provide(layerFromD1(env.DB))
   )
@@ -142,65 +132,20 @@ export function selectCapabilitiesLayer(env: StarterEnv): CapabilitiesLayer {
  * actor). Every other capability service is request-independent and belongs at
  * the isolate level via {@link selectCapabilitiesLayer} — rebuilding the whole
  * capability graph per request only to resolve a slug is waste.
- *
- * The Live variant needs nothing but `Database`, which it provides from the D1
- * binding: an isolate-level `Database` cannot be typed here, because the Seed
- * variant runs with no D1 binding at all and there is no honest `Database` to
- * stand in for it.
  */
 export function selectWorkspaceContextLayer(
   env: StarterEnv,
   slug: string,
-  caller: ActorlessWorkspaceCaller
-): Layer.Layer<WorkspaceServices, WorkspaceNotFound | CapabilityUnavailable>
-export function selectWorkspaceContextLayer(
-  env: StarterEnv,
-  slug: string,
   caller: WorkspaceCaller
-): Layer.Layer<
-  WorkspaceServices,
-  WorkspaceNotFound | CapabilityUnavailable,
-  PlatformUserAdmin
->
-export function selectWorkspaceContextLayer(
-  env: StarterEnv,
-  slug: string,
-  caller: WorkspaceCaller
-): Layer.Layer<
-  WorkspaceServices,
-  WorkspaceNotFound | CapabilityUnavailable,
-  PlatformUserAdmin
-> {
-  if (env.DB === undefined) {
-    if (caller.actorType !== 'user') {
-      return seedWorkspaceContext(seedWorkspaceRecord, slug, caller, seedMembers)
-    }
-    const { userId } = caller.actor
-    // Account restrictions come from the same mutable service administration
-    // writes, rather than the initial fixture copied into seedMembers.
-    return Layer.unwrap(
-      Effect.gen(function* () {
-        const admin = yield* PlatformUserAdmin
-        const accounts = yield* admin.listUsers
-        const account = accounts.find((candidate) => candidate.id === userId)
-        const member = seedMembers.find((candidate) => candidate.id === userId)
-        if (!account || !member) {
-          return seedWorkspaceContext(seedWorkspaceRecord, slug, caller, [])
-        }
-        return seedWorkspaceContext(seedWorkspaceRecord, slug, caller, [
-          { ...member, banned: account.banned, systemRole: account.systemRole }
-        ])
-      })
-    )
-  }
+): Layer.Layer<WorkspaceServices, WorkspaceNotFound | CapabilityUnavailable> {
   return liveWorkspaceContext(slug, caller).pipe(Layer.provide(layerFromD1(env.DB)))
 }
 
 /**
  * Capability services *and* `WorkspaceContext` in one layer, for callers that
- * hold no isolate-level capability layer to ride on — the seed script and the
- * web app's per-request runtime. A worker that already provides capabilities
- * once per isolate wants {@link selectWorkspaceContextLayer} instead.
+ * hold no isolate-level capability layer to ride on: the web app's per-request
+ * runtime. A worker that already provides capabilities once per isolate wants
+ * {@link selectWorkspaceContextLayer} instead.
  */
 export function selectWorkspaceLayer(
   env: StarterEnv,
@@ -210,11 +155,6 @@ export function selectWorkspaceLayer(
   CapabilityServices | WorkspaceServices,
   WorkspaceNotFound | CapabilityUnavailable
 > {
-  if (env.DB === undefined) {
-    return selectWorkspaceContextLayer(env, slug, caller).pipe(
-      Layer.provideMerge(SeedLayer)
-    )
-  }
   return Layer.mergeAll(
     makeLiveCapabilitiesLayer(liveCapabilitiesOptions(env)),
     liveWorkspaceContext(slug, caller)

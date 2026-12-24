@@ -3,18 +3,17 @@ import { Effect } from 'effect'
 import { type ContractExpect } from '../governance/contract-expect.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
-import { NotificationFeed, type SeedNotification } from './notification-feed.ts'
+import { NotificationFeed, type Notification } from './notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 
 /**
- * The notification feed contract, written once and run against both adapters —
- * capabilities invariant 4, the same shape as the audit / membership /
- * invitation / lifecycle contracts.
+ * The notification feed contract: the behavior cases
+ * `notification-feed.live.test.ts` runs on D1.
  *
- * Each case carries the dataset it needs: three rows — one unread broadcast,
- * one already-read broadcast, one unread row addressed to `usr_alice` — so the
- * cases are order-independent. Seed rebuilds the fixture per test; the Live
- * suite mints unique row ids against persistent D1 per case.
+ * Each case carries the dataset it needs: three rows (one unread broadcast,
+ * one already-read broadcast, one unread row addressed to `usr_alice`), so the
+ * cases are order-independent. The suite mints unique row ids per case, because
+ * its D1 persists between them.
  */
 
 export type NotificationFeedContractDataset = {
@@ -28,7 +27,7 @@ export type NotificationFeedContractDataset = {
 
 export function notificationFeedContractDataset(
   ids: NotificationFeedContractDataset
-): ReadonlyArray<SeedNotification> {
+): ReadonlyArray<Notification & { readonly userId?: UserId }> {
   return [
     {
       id: ids.broadcastUnread,
@@ -60,7 +59,7 @@ export function notificationFeedContractDataset(
 
 export type NotificationFeedContractCase = {
   readonly name: string
-  /** The rows this case needs; each adapter installs them before the assert. */
+  /** The rows this case needs; the suite inserts them before the assert. */
   readonly dataset: NotificationFeedContractDataset
   readonly assert: Effect.Effect<
     void,

@@ -178,8 +178,8 @@ resolves import identity and covers these cases; `effect/preferEffectFn`
 continues to own generator-plus-span conversions without duplicate reports. Indirect namespace/function
 aliases and operation ownership need review, not syntax inference.
 
-`named-service-operation.test.ts` covers the service implementations the Seed and
-Live adapters build: the object literal, or same-file constant holding one,
+`named-service-operation.test.ts` covers the service implementations the Live
+adapters build: the object literal, or same-file constant holding one,
 passed to `Tag.of` or `Layer.succeed(Tag)` (curried or data-first), or returned
 from the generator a `Layer.effect(Tag)` runs, including a same-file `make`
 constant. Suggested labels drop a trailing `Service` from the tag. A property

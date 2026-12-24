@@ -102,7 +102,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
     )
   })
 
-  // The Seed half of this same list runs in `workspace-export.test.ts`.
   describe('live workspace export contract', () => {
     for (const contractCase of workspaceExportContractCases(expect)) {
       it.effect(contractCase.name, () =>

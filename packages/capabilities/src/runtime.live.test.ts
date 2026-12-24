@@ -67,8 +67,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             selectCapabilitiesLayer({ DB: d1 })
           )
 
-          // `live-lab` exists only in D1. Had the selector fallen to the Seed
-          // branch this would be empty, because no fixture member is `usr_owner`.
           expect(memberships.map((each) => each.workspace.slug)).toContain('live-lab')
         })
       )

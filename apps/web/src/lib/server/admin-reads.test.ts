@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { executeSql, insertUser } from '@/test/seeded-worker-env'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { fixtureSession } from '@/test/fixture-session'
 import { listSystemUsersHandler, loadAdminAuditEventsHandler } from './admin.effects'
 import type * as AuthModule from './auth'
-import type * as AuthenticationModule from '@b2b-saas-starter/capabilities/governance/strong-authentication'
 
-const actor = vi.hoisted(() => ({ role: 'admin', qualified: false, signedIn: true }))
+const actor = vi.hoisted(() => ({ role: 'admin', signedIn: true }))
 
 vi.mock('./auth', async (importOriginal) => {
   const original = await importOriginal<typeof AuthModule>()
@@ -20,45 +20,32 @@ vi.mock('./auth', async (importOriginal) => {
   }
 })
 
-// Keep the real capability runner and its failure serialization. Weak sessions
-// use the actual fail-closed Seed authentication service. Only the explicitly
-// qualified fixture supplies proof, for one exact user/session pair.
-vi.mock(
-  '@b2b-saas-starter/capabilities/governance/strong-authentication',
-  async (importOriginal) => {
-    const actual = await importOriginal<typeof AuthenticationModule>()
-    const { Effect, Layer } = await import('effect')
-    const weak = actual.SeedStrongAuthentication
-    return {
-      ...actual,
-      SeedStrongAuthentication: Layer.succeed(actual.StrongAuthentication)({
-        status: (input) =>
-          Effect.flatMap(actual.StrongAuthentication, (service) =>
-            service.status(input)
-          ).pipe(Effect.provide(weak)),
-        requireRecent: (input) =>
-          Effect.flatMap(actual.StrongAuthentication, (service) =>
-            service.requireRecent(input)
-          ).pipe(Effect.provide(weak)),
-        require: (input) => {
-          if (
-            actor.qualified &&
-            input.userId === 'usr_global_admin' &&
-            input.sessionId === 'ses_usr_global_admin'
-          ) {
-            return Effect.void
-          }
-          return Effect.flatMap(actual.StrongAuthentication, (service) =>
-            service.require(input)
-          ).pipe(Effect.provide(weak))
-        }
-      })
-    }
-  }
-)
+// Only the session lookup is substituted. The authentication evidence is a
+// persisted session, so the production capability decides who is qualified.
+beforeAll(async () => {
+  await insertUser('usr_global_admin', 'admin')
+  await executeSql(
+    `INSERT INTO passkey (id, userId, publicKey, credentialID, counter, deviceType, backedUp, createdAt)
+    VALUES ('pk_global_admin', 'usr_global_admin', 'fixture-public-key', 'credential_global_admin', 0, 'singleDevice', 0, strftime('%s','now'))`
+  )
+  await executeSql(
+    `INSERT INTO session (id, token, userId, expiresAt, createdAt, updatedAt, strongAuthMethod, strongAuthCredentialId)
+    VALUES ('ses_usr_global_admin', 'tok_usr_global_admin', 'usr_global_admin', strftime('%s','now') + 3600,
+      strftime('%s','now'), strftime('%s','now'), 'passkey', 'pk_global_admin')`
+  )
+})
 
-beforeEach(() => {
-  Object.assign(actor, { role: 'admin', qualified: false, signedIn: true })
+function qualifySession() {
+  return executeSql(
+    "UPDATE session SET strongAuthAt = strftime('%s','now') WHERE id = 'ses_usr_global_admin'"
+  )
+}
+
+beforeEach(async () => {
+  Object.assign(actor, { role: 'admin', signedIn: true })
+  await executeSql(
+    "UPDATE session SET strongAuthAt = NULL WHERE id = 'ses_usr_global_admin'"
+  )
 })
 
 describe('direct admin reads', () => {
@@ -72,7 +59,7 @@ describe('direct admin reads', () => {
   })
 
   it('strong authentication does not grant system-admin authority', async () => {
-    actor.qualified = true
+    await qualifySession()
     actor.role = 'user'
     await expect(listSystemUsersHandler()).rejects.toMatchObject({
       name: 'UnauthorizedError'
@@ -83,7 +70,7 @@ describe('direct admin reads', () => {
   })
 
   it('qualified system admins can read the actual platform users and global audit', async () => {
-    actor.qualified = true
+    await qualifySession()
     const users = await listSystemUsersHandler()
     expect(users).toContainEqual(
       expect.objectContaining({ id: 'usr_demo', role: 'admin' })

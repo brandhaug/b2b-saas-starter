@@ -9,9 +9,8 @@ import {
 } from './testing/live-harness.ts'
 import { WorkspaceContext } from './workspace-context.ts'
 
-// Live-layer coverage against a real local D1 (all migrations applied). The
-// Seed-layer tests in index.test.ts validate contracts; these validate that
-// the D1 adapters — queries, batches, workspace scoping — behave the same.
+// Coverage of the D1 adapters against a real local database with every
+// migration applied: queries, batches and workspace scoping.
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace context', (it) => {
   describe('live workspace context', () => {

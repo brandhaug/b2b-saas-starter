@@ -236,9 +236,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
 
   // The paging insert-stability case (ADR 0057): a brand-new newest row lands
   // between two page fetches, and the resumed page's keyset window stays
-  // frozen exactly where the first page ended. The Seed half of this
-  // guarantee runs in the developer-platform and audit contracts; the
-  // notification feed is read-only, so its Live half owns it here.
+  // frozen exactly where the first page ended.
   it.effect('an insert between page fetches does not shift the unseen window', () => {
     const suffix = `${runPrefix}paging`
     const pageIdA = `not_live_page_a_${suffix}`

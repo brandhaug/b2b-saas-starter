@@ -1,28 +1,19 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { SeedAssistantDirectory } from '@b2b-saas-starter/capabilities/assistant/directory.seed'
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { executeSql, seededDatabase } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
-import { SeedAuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
-import { SeedAccountPreferences } from '@b2b-saas-starter/capabilities/governance/account-preferences'
-import {
-  makeSeedRoster,
-  SeedWorkspaceMembership
-} from '@b2b-saas-starter/capabilities/governance/workspace-membership'
 import {
   type Member,
   type Workspace
 } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
-import { SeedSeatSyncPublisher } from '@b2b-saas-starter/billing/seat-sync'
-import { SeedWebhookPublisher } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-import { SeedNotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed.seed'
-import { SeedNotificationPreferences } from '@b2b-saas-starter/capabilities/notifications/notification-preferences'
 import { NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
-import { Effect, Layer, Redacted } from 'effect'
+import { Effect, Redacted } from 'effect'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
+import { runCapabilities } from '../capabilities'
 import {
   createSsoConnectionHandler,
   notifyOwnersOfFailedTest,
@@ -35,8 +26,8 @@ import type * as AuthModule from './auth'
 /**
  * The workspace-SSO server functions through their handlers: the session
  * gate is answered by the mock with the fixture identity under test, and the
- * rest is the real path over the Seed layer (the inert `cloudflare:workers`
- * shim under Vitest). The seed carries one disabled OIDC connection
+ * rest is the real path over the seeded D1, with the SSO plugin's endpoints
+ * standing in as row writes. The seed carries one disabled OIDC connection
  * (`sso_example_oidc`, issuer `login.acme-corp.example`) — unreachable from
  * a test run, which is exactly the failed-test state. `usr_demo` owns
  * `starter-lab`, `usr_ops` is its admin, `usr_dev` a plain member.
@@ -49,6 +40,12 @@ const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
+
+vi.mock('./sso-binding', async () => {
+  const { fakeSsoBinding } =
+    await import('@b2b-saas-starter/capabilities/testing/live-harness')
+  return { webSsoBinding: fakeSsoBinding(seededDatabase).binding }
+})
 
 const OWNER = UserId.make('usr_demo')
 const ADMIN = UserId.make('usr_ops')
@@ -221,10 +218,9 @@ describe('workspace SSO handlers — the test step', () => {
 })
 
 describe('notifyOwnersOfFailedTest — the owner fan-out rule', () => {
-  // The handler seam builds a fresh Seed layer per call, so it can neither
-  // stage a roster nor read the feed back. The rule itself — every owner
-  // hears about a failed connection, nobody else does, and the notification
-  // names the domain — is driven directly against Seed capability layers.
+  // The rule itself — every owner hears about a failed connection, nobody else
+  // does, and the notification names the domain — is driven directly, on a
+  // workspace whose roster holds one member of each role.
   const workspace: Workspace = {
     id: WorkspaceId.make('wrk_sso_notify'),
     slug: 'sso-lab',
@@ -274,60 +270,58 @@ describe('notifyOwnersOfFailedTest — the owner fan-out rule', () => {
   const REASON = 'issuer unreachable'
 
   it('notifies every owner, only the owners, with the domain and reason', async () => {
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- server-fn handler pattern per apps/web/AGENTS.md keeps plain it (TestClock epoch 0 vs session-expiry fixtures)
-    const visibleTo = await Effect.runPromise(
+    await executeSql(
+      'INSERT INTO workspaces (id, slug, name) VALUES (?, ?, ?)',
+      workspace.id,
+      workspace.slug,
+      workspace.name
+    )
+    for (const member of members) {
+      await executeSql(
+        'INSERT INTO user (id, name, email) VALUES (?, ?, ?)',
+        member.id,
+        member.name,
+        member.email
+      )
+      await executeSql(
+        'INSERT INTO workspace_members (id, workspaceId, userId, role) VALUES (?, ?, ?, ?)',
+        `mem_${member.id}`,
+        workspace.id,
+        member.id,
+        member.role
+      )
+    }
+    await runCapabilities(
+      notifyOwnersOfFailedTest(connection, REASON).pipe(
+        Effect.provideService(WorkspaceContext, {
+          workspace,
+          actor: null,
+          actorType: 'system'
+        })
+      )
+    )
+    const visibleTo = await runCapabilities(
       Effect.gen(function* () {
-        const roster = yield* makeSeedRoster(members)
-        const services = Layer.mergeAll(
-          SeedWorkspaceMembership(roster, workspace).pipe(
-            Layer.provide(SeedAssistantDirectory),
-            Layer.provide(SeedSeatSyncPublisher),
-            Layer.provide(SeedWebhookPublisher)
-          ),
-          SeedNotificationFeed([]).pipe(
-            Layer.provide(
-              Layer.merge(
-                SeedNotificationPreferences([]).pipe(
-                  Layer.provide(SeedAuditEventLog([]))
-                ),
-                SeedAccountPreferences([]).pipe(Layer.provide(SeedAuditEventLog([])))
-              )
-            )
+        const feed = yield* NotificationFeed
+        const counts: Record<string, number> = {}
+        const samples: Record<string, string | undefined> = {}
+        for (const member of members) {
+          const rows = yield* feed.list.pipe(
+            Effect.provideService(WorkspaceContext, {
+              workspace,
+              actorType: 'user',
+              actor: {
+                userId: member.id,
+                role: member.role,
+                systemRole: 'user',
+                banned: member.banned
+              }
+            })
           )
-        )
-        return yield* Effect.scoped(
-          Effect.gen(function* () {
-            yield* notifyOwnersOfFailedTest(connection, REASON).pipe(
-              Effect.provideService(WorkspaceContext, {
-                workspace,
-                actor: null,
-                actorType: 'system'
-              })
-            )
-            const counts: Record<string, number> = {}
-            const samples: Record<string, string | undefined> = {}
-            for (const member of members) {
-              const rows = yield* Effect.flatMap(
-                NotificationFeed,
-                (feed) => feed.list
-              ).pipe(
-                Effect.provideService(WorkspaceContext, {
-                  workspace,
-                  actorType: 'user',
-                  actor: {
-                    userId: member.id,
-                    role: member.role,
-                    systemRole: 'user',
-                    banned: member.banned
-                  }
-                })
-              )
-              counts[member.id] = rows.length
-              samples[member.id] = rows[0]?.message
-            }
-            return { counts, samples }
-          }).pipe(Effect.provide(services))
-        )
+          counts[member.id] = rows.length
+          samples[member.id] = rows[0]?.message
+        }
+        return { counts, samples }
       })
     )
     expect(visibleTo.counts).toEqual({

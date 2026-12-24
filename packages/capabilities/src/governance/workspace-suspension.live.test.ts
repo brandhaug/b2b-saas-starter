@@ -152,6 +152,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(
             yield* lifecycle.rename({ name: 'Forbidden rename' }).pipe(Effect.result)
           ).toMatchObject({ _tag: 'Failure', failure: { _tag: 'WorkspaceSuspended' } })
+          expect(yield* lifecycle.remove.pipe(Effect.result)).toMatchObject({
+            _tag: 'Failure',
+            failure: { _tag: 'WorkspaceSuspended' }
+          })
           yield* suspension.transition({
             workspaceId: WorkspaceId.make('wrk_live'),
             action: 'unsuspend',

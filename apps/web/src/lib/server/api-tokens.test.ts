@@ -1,6 +1,8 @@
 import { ApiTokenId } from '@b2b-saas-starter/db/ids'
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -15,9 +17,7 @@ import type * as AuthModule from './auth'
 /**
  * The API-token management surface, driven through its handlers: the session
  * gate is answered by the mock with the fixture identity under test, and the
- * rest is the real path — `runWorkspaceCapabilities` resolves the inert
- * `cloudflare:workers` shim under Vitest (vite.config.ts), so `DB` is
- * undefined and the in-memory fixture answers. `usr_demo` owns the seed
+ * rest is the real path over the seeded D1. `usr_demo` owns the seed
  * workspace (`starter-lab`), `usr_dev` is a plain member of it.
  *
  * Real clock on purpose: plain `it`, not `it.effect`.
@@ -107,11 +107,11 @@ describe('token lifecycle handlers', () => {
   it('replaces a token for an owner in the authorized workspace', async () => {
     const replacement = await replaceApiTokenHandler({
       workspaceSlug: 'starter-lab',
-      tokenId: ApiTokenId.make('tok_docs'),
+      tokenId: ApiTokenId.make('tok_mcp'),
       scopes: ['read'],
       overlapSeconds: 0
     })
-    expect(replacement.previousTokenId).toBe(ApiTokenId.make('tok_docs'))
+    expect(replacement.previousTokenId).toBe(ApiTokenId.make('tok_mcp'))
     expect(replacement.token).toMatch(/^bsk_/)
   })
 })

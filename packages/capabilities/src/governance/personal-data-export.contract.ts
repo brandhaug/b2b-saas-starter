@@ -8,15 +8,13 @@ import { PersonalDataExports } from './personal-data-export.ts'
 import { PersonalDataExport } from './personal-data-export-archive.ts'
 
 /**
- * The personal-archive contract, written once and run against both adapters
- * — capabilities invariant 4.
+ * The personal-archive contract: the behavior cases
+ * `personal-data-export.live.test.ts` runs on D1.
  *
- * The archive is the account's own copy of everything held about it, so what
- * both adapters owe is the same *shape*: every section present, every row in
- * it the requester's, and nothing in it that is not theirs to have. Where the
- * rows come from is the adapter's business (five D1 joins on Live, fixture
- * rows on Seed), so the harness states what it planted and the cases assert
- * the archive reports exactly that.
+ * The archive is the account's own copy of everything held about it, so the
+ * cases pin its shape: every section present, every row in it the requester's,
+ * and nothing in it that is not theirs to have. The suite states what it
+ * planted and the cases assert the archive reports exactly that.
  */
 
 // Synchronous on purpose: a malformed archive is a failed assertion in the
@@ -26,7 +24,7 @@ const decodeArchive = Schema.decodeUnknownSync(
   Schema.fromJsonString(PersonalDataExport)
 )
 
-/** What one harness planted for the account the cases export. */
+/** What the suite planted for the account the cases export. */
 export type PersonalDataExportSubject = {
   readonly userId: UserId
   readonly sessionId: string
@@ -34,7 +32,7 @@ export type PersonalDataExportSubject = {
   readonly otherSessionId: string
   /** Another account with its own live session, whose download must refuse too. */
   readonly otherUser: { readonly userId: UserId; readonly sessionId: string }
-  /** A user id no adapter has an account for. */
+  /** A user id with no account. */
   readonly unknownUserId: UserId
   /** The ids the requester's archive must report, section by section. */
   readonly expected: {
@@ -76,9 +74,9 @@ export function personalDataExportContractCases(
 
   return [
     {
-      // Every section, not just the ones a given adapter finds easy: an
-      // adapter that hardcoded `sessions: []` would still produce a valid
-      // archive, and the account would silently never learn what it holds.
+      // Every section, because an archive with a hardcoded `sessions: []` is
+      // still valid, and the account would silently never learn what the
+      // starter holds.
       name: 'reports every personal section with the requester’s own rows',
       assert: Effect.gen(function* () {
         const { download } = yield* archive

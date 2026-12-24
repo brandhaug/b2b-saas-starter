@@ -10,16 +10,9 @@ import { WorkspaceInvitations } from './workspace-invitations.ts'
 import { WorkspaceMembership } from './workspace-membership.ts'
 
 /**
- * The invitation contract, written once and run against both adapters.
- *
- * Same reasoning as `workspace-membership.contract.ts`: capabilities invariant
- * 4 says Seed and Live must satisfy the same interface, and matching TypeScript
- * types do not prove it. `index.test.ts` runs these against
- * `SeedWorkspaceInvitations` with no D1; `workspace-invitations.live.test.ts` runs the same
- * list against `LiveWorkspaceInvitations` on a real one.
- *
- * The cases assert only what both adapters can honestly promise. Timestamps and
- * generated ids are deliberately absent: the adapters mint them differently.
+ * The invitation contract: the behavior cases
+ * `workspace-invitations.live.test.ts` runs on D1. Timestamps and generated ids
+ * are deliberately absent: the plugin binding mints them.
  */
 
 /**
@@ -28,8 +21,8 @@ import { WorkspaceMembership } from './workspace-membership.ts'
  * `@effect/vitest`'s `it.effect` supplies a `TestClock` starting at epoch 0, so
  * "now" inside every case below is 1970-01-01. A realistic-looking past date
  * such as 2020 is fifty years in that clock's *future*, and an expiry case
- * built on one passes for the wrong reason — or, as it did here first, fails.
- * Both harnesses plant this value so the reason is written down once.
+ * built on one fails or passes for the wrong reason.
+ * The harness plants this value so the reason is written down once.
  */
 export const CONTRACT_EXPIRED_AT = '1969-12-31T00:00:00.000Z'
 
@@ -53,8 +46,8 @@ export const CONTRACT_ORDER_CREATED_AT = [
 
 export type InvitationContractIds = {
   /**
-   * A fresh invitee address per case. Both adapters refuse a second pending
-   * invitation to an address that already has one, so cases must not share.
+   * A fresh invitee address per case. A second pending invitation to an
+   * address that already has one is refused, so cases must not share.
    */
   readonly emailFor: (slot: string) => string
   /**
@@ -65,13 +58,13 @@ export type InvitationContractIds = {
   readonly accepter: { readonly userId: UserId; readonly email: string }
   /**
    * An invitation the harness planted already past its expiry, pending in every
-   * other respect. No case can age one from inside the interface, so both
-   * harnesses plant it out of band.
+   * other respect. No case can age one from inside the interface, so the
+   * harness plants it out of band.
    *
-   * It carries its own address rather than the accepter's: both adapters refuse
-   * a second pending invitation to an address that already has one, so sharing
-   * would block every other case — and the expiry case would then be refused
-   * for the wrong reason.
+   * It carries its own address rather than the accepter's: a second pending
+   * invitation to an address that already has one is refused, so sharing would
+   * block every other case, and the expiry case would then be refused for the
+   * wrong reason.
    */
   readonly expired: {
     readonly invitationId: string
@@ -80,10 +73,10 @@ export type InvitationContractIds = {
   /**
    * Three invitations the harness planted with distinct, ascending
    * `createdAt` stamps, named here newest-first. No case may create or settle
-   * them: they exist so the ordering case has rows whose relative age both
-   * adapters agree on. `create` cannot supply them, because neither adapter
-   * lets a caller state a creation time and both clocks tick too coarsely
-   * for three calls in a row to differ.
+   * them: they exist so the ordering case has rows whose relative age is known.
+   * `create` cannot supply them, because it does not let a caller state a
+   * creation time and the stored whole-second stamps are too coarse for three
+   * calls in a row to differ.
    */
   readonly orderedNewestFirst: ReadonlyArray<string>
 }
@@ -331,9 +324,8 @@ export function workspaceInvitationsContractCases(
     },
     {
       // `list` promises newest-first. Membership in the list is not the
-      // promise — a Seed adapter returning insertion order and a Live one
-      // with no `ORDER BY` both satisfy a `some()` assertion while handing
-      // the settings page a different roster of invitations.
+      // promise: a query with no `ORDER BY` satisfies a `some()` assertion
+      // while handing the settings page an arbitrary order.
       name: 'lists invitations newest first',
       assert: Effect.gen(function* () {
         const invitations = yield* WorkspaceInvitations

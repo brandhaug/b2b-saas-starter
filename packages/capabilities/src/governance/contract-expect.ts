@@ -1,8 +1,6 @@
 /**
- * The slice of vitest's `expect` every contract file draws from. One type, so
- * a shared case can only reach for matchers every contract promises across
- * adapters — a case that wants more is usually asserting something only one
- * adapter can honestly deliver.
+ * The slice of vitest's `expect` the contract files draw from. One type keeps
+ * the case lists on a small, common set of matchers.
  */
 export type ContractExpect = <A>(actual: A) => {
   readonly toBe: (expected: A) => void

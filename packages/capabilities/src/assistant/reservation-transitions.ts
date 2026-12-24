@@ -4,7 +4,7 @@ import { ASSISTANT_SHUTDOWN_GRACE_MS, type AssistantReservation } from './admiss
  * The owner of the `assistant_reservations` machine (ADR 0077). A reservation
  * has no status column: its state derives from `committed_at`, `released_at`
  * and the `deadline` that bounds ambiguous cross-store writes, so every
- * admission guard in Seed and Live shares this one vocabulary.
+ * admission guard shares this one vocabulary.
  *
  * Transition evidence is the audit trail, which names each write:
  * `assistant_attempt.reserved` records the birth of a held reservation,
@@ -25,7 +25,7 @@ import { ASSISTANT_SHUTDOWN_GRACE_MS, type AssistantReservation } from './admiss
  *   reservation of a fenced conversation.
  */
 
-/** The stored fields the machine derives from; both adapters' rows carry them. */
+/** The stored fields the machine derives from. */
 export type AssistantReservationClock = Pick<
   AssistantReservation,
   'committedAt' | 'releasedAt' | 'deadline'

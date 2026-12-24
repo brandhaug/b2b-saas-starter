@@ -159,8 +159,7 @@ function stubFeed(
           read: false
         }
       }),
-    prepareWorkspaceOwners: () =>
-      Effect.succeed({ writes: [], commit: Effect.void, publish: Effect.void }),
+    prepareWorkspaceOwners: () => Effect.succeed({ writes: [], publish: Effect.void }),
     notifyWorkspaceOwners: (input) =>
       Effect.sync(() => {
         ownerNotices.push(input)

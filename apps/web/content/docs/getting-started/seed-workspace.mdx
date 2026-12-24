@@ -6,24 +6,28 @@ order: 30
 tags: [seed, reference-app]
 ---
 
-`packages/capabilities/src/seed-fixture.ts` defines `starter-lab` and the demo
-identity used by the application and tests. It includes owners, admins, and
-members, plus API tokens, webhook endpoints, audit history, and notifications.
+The Seed Workspace is plain data in `packages/capabilities/src`. `seed-identity.ts`
+defines `starter-lab`, the demo identity, and the owners, admins, and members.
+`seed-fixture.ts` defines the API tokens, webhook endpoints, audit history, and
+notifications.
 
 Visit [/demo](/demo) to browse the Reference Application without signing in.
 The preview shows synthetic data in the application pages. You can open forms
 and dialogs, but actions explain that they are unavailable in the preview.
 Sign in to exercise real actions against your local database.
 
-`pnpm run db:seed` runs `scripts/seed.ts` to write the fixture into local D1 and
-add credential passwords. Re-running resets fixture records; do not use it on a
+`seed-statements.ts` turns the data into SQL. Development databases, pull-request
+previews, and tests that need demo data all load those statements.
+`scripts/seed.ts` adds only the credential passwords. `pnpm run dev` imports the result on its first start.
+
+`pnpm run db:seed` writes to the separate local D1 used by the compiled
+end-to-end preview. Re-running resets fixture records; do not use it on a
 database whose demo records you need to preserve.
 
-The Seed adapters also supply an in-memory ready export, `exp_seed_ready`.
-The D1 seed omits that export row because there is no corresponding bucket
-artifact. D1-backed exports must be requested through the normal queue flow.
+The audit history and notifications mention a finished export, `exp_seed_ready`.
+The seed has no export row for it, because there is no matching bucket artifact.
+Request an export through the normal queue flow to get a download.
 
-Keep the demo identity and membership equivalent in Seed and Live adapters.
-Browser navigation reads fixture membership, so identity drift can make a page
-work on reload but fail during navigation. See
-[Quickstart](/docs/getting-started/quickstart) for the sign-in credentials.
+Browser code can import `seed-identity.ts`; the client build refuses the other
+seed modules. See [Quickstart](/docs/getting-started/quickstart) for the sign-in
+credentials.

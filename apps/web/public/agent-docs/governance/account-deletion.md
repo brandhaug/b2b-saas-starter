@@ -12,7 +12,7 @@ Account deletion is self-service on the `/account` page. It demands the account'
 2. The user is the only **owner** among several members: deletion is blocked until ownership is transferred. The page links each blocked workspace's members page.
 3. Other owners remain (or the user was never an owner): the membership is removed and the workspace survives.
 
-`AccountLifecycle` owns the teardown rules, with matching Seed and Live adapters.
+`AccountLifecycle` owns the teardown rules.
 
 ## Where the password check happens
 

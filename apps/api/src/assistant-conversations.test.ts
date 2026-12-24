@@ -1,12 +1,6 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { RateLimiter } from '@b2b-saas-starter/api'
 import { AssistantConversationsApi } from '@b2b-saas-starter/api/assistant-conversations'
-import { SeedAssistantDirectory } from '@b2b-saas-starter/capabilities/assistant/directory.seed'
-import {
-  SeedAssistantAuthority,
-  type AssistantAuthorityState
-} from '@b2b-saas-starter/capabilities/developer-platform/assistant-authority'
-import { AssistantConversationsLayer } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversations'
 import {
   ConversationAcceptance,
   type ConversationAttempt,
@@ -14,11 +8,22 @@ import {
   ConversationSummary
 } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation'
 import { type AssistantConversationTransport } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation-transport'
+import { makeLiveCapabilitiesLayer } from '@b2b-saas-starter/capabilities/layers'
+import {
+  LIVE_SUITE_TIMEOUT,
+  TestD1,
+  TestDatabase
+} from '@b2b-saas-starter/capabilities/testing/live-harness'
+import { session, user } from '@b2b-saas-starter/db/schema/auth'
+import { oauthClient, oauthConsent } from '@b2b-saas-starter/db/schema/oauth'
+import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
+import { Database, layerFromD1 } from '@b2b-saas-starter/db/service'
 import { WideEventLoggerLive } from '@b2b-saas-starter/logger'
-import { describe, expect, it } from '@effect/vitest'
+import { expect, layer } from '@effect/vitest'
 import { DateTime, Effect, FileSystem, Layer, Path, Schema } from 'effect'
 import { Etag, HttpPlatform, HttpRouter } from 'effect/http'
 import { HttpApi, HttpApiBuilder, HttpApiMiddleware } from 'effect/http-api'
+import { eq } from 'drizzle-orm'
 import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
 import { assistantConversationsGroup } from './assistant-conversation-handlers.ts'
 import { assistantBearerAuth } from './assistant-conversation-guards.ts'
@@ -31,39 +36,6 @@ import { jsonBody } from './test-utils.ts'
 const resource = 'https://api.test/assistant'
 const issuer = 'https://web.test/api/auth'
 const expiresAt = 4_102_444_800_000
-const proof = {
-  expiresAt: DateTime.toDate(DateTime.makeUnsafe(expiresAt)),
-  impersonatedBy: null,
-  passwordVerifiedAt: null,
-  strongAuthAt: null,
-  strongAuthMethod: null,
-  strongAuthCredentialId: null,
-  recoveryUntil: null
-}
-const initialAuthority: AssistantAuthorityState = {
-  context: {
-    workspace: {
-      id: WorkspaceId.make('wrk_rest'),
-      slug: 'rest-lab',
-      name: 'REST lab',
-      planId: 'free'
-    },
-    actor: {
-      userId: UserId.make('usr_rest'),
-      role: 'member',
-      systemRole: 'user',
-      banned: false
-    },
-    actorType: 'user'
-  },
-  banned: false,
-  suspended: false,
-  currentSession: proof,
-  retainedSession: { ...proof, revokedAt: null },
-  totpId: null,
-  passkeyIds: [],
-  grant: { binding: 'consent_rest:0', scopes: ['assistant:read', 'assistant:write'] }
-}
 const attempt: ConversationAttempt = {
   id: 'attempt-1',
   questionId: 'question-1',
@@ -95,10 +67,60 @@ const api = HttpApi.make('b2b-saas-starter').add(AssistantConversationsApi)
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
 const errorBody = Schema.Struct({ _tag: Schema.String })
 
-const fixture = Effect.fn('AssistantRestTest.fixture')(function* () {
+/**
+ * One member with a workspace, session and consent of their own, so a case can
+ * list and revoke without another case's rows.
+ */
+const insertMember = Effect.fn('AssistantRestTest.insertMember')(function* (
+  name: string
+) {
+  const db = yield* Database
+  const member = {
+    userId: UserId.make(`usr_${name}`),
+    workspaceId: WorkspaceId.make(`wrk_${name}`),
+    slug: `${name}-lab`,
+    sessionId: `ses_${name}`,
+    clientId: `client-${name}`,
+    consentId: `consent_${name}`
+  }
+  yield* db
+    .insert(user)
+    .values({ id: member.userId, name: 'REST member', email: `${name}@rest.test` })
+  yield* db
+    .insert(workspaces)
+    .values({ id: member.workspaceId, slug: member.slug, name: 'REST lab' })
+  yield* db.insert(workspaceMembers).values({
+    id: `mem_${name}`,
+    workspaceId: member.workspaceId,
+    userId: member.userId,
+    role: 'member'
+  })
+  yield* db.insert(session).values({
+    id: member.sessionId,
+    token: `session-token-${name}`,
+    userId: member.userId,
+    expiresAt: DateTime.toDate(DateTime.makeUnsafe(expiresAt))
+  })
+  yield* db
+    .insert(oauthClient)
+    .values({ id: member.clientId, clientId: member.clientId, redirectUris: [] })
+  yield* db.insert(oauthConsent).values({
+    id: member.consentId,
+    clientId: member.clientId,
+    userId: member.userId,
+    referenceId: member.workspaceId,
+    scopes: ['assistant:read', 'assistant:write'],
+    resources: [resource]
+  })
+  return member
+})
+
+const fixture = Effect.fn('AssistantRestTest.fixture')(function* (name: string) {
+  const member = yield* insertMember(name)
+  const db = yield* Database
+  const DB = yield* TestD1
   const keys = yield* Effect.promise(() => generateKeyPair('EdDSA'))
   const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
-  let state: AssistantAuthorityState | null = initialAuthority
   let refusal: { status: number; body: Schema.Json } | undefined
   const calls: Array<Parameters<AssistantConversationTransport['request']>[0]> = []
   const transport: AssistantConversationTransport = {
@@ -159,12 +181,11 @@ const fixture = Effect.fn('AssistantRestTest.fixture')(function* () {
       )
     }
   }
-  const authority = SeedAssistantAuthority(resource, () => Effect.sync(() => state))
   const dependencies = Layer.mergeAll(
-    AssistantConversationsLayer(transport).pipe(
-      Layer.provide([SeedAssistantDirectory, authority])
-    ),
-    authority,
+    makeLiveCapabilitiesLayer({
+      assistantTransport: transport,
+      assistantResource: resource
+    }).pipe(Layer.provide(layerFromD1(DB))),
     Layer.succeed(RateLimiter, { take: () => Effect.succeed(true) }),
     Layer.succeed(
       AssistantOAuthTokenVerifier,
@@ -200,12 +221,12 @@ const fixture = Effect.fn('AssistantRestTest.fixture')(function* () {
   function token(options: { scope?: string; audience?: string; userId?: UserId } = {}) {
     return Effect.promise(() =>
       new SignJWT({
-        sub: options.userId ?? 'usr_rest',
-        client_id: 'rest-client',
+        sub: options.userId ?? member.userId,
+        client_id: member.clientId,
         scope: options.scope ?? 'assistant:read assistant:write',
-        starter_workspace_id: 'wrk_rest',
-        starter_session_id: 'ses_rest',
-        starter_consent_binding: 'consent_rest:0'
+        starter_workspace_id: member.workspaceId,
+        starter_session_id: member.sessionId,
+        starter_consent_binding: `${member.consentId}:0`
       })
         .setProtectedHeader({ alg: 'EdDSA', kid: 'rest-key' })
         .setIssuer(issuer)
@@ -237,30 +258,31 @@ const fixture = Effect.fn('AssistantRestTest.fixture')(function* () {
     )
   }
   return {
+    slug: member.slug,
     token,
     request,
     calls,
     refuse: (value: { status: number; body: Schema.Json }) => {
       refusal = value
     },
-    revoke: () => {
-      state = null
-    }
+    removeMember: db
+      .delete(workspaceMembers)
+      .where(eq(workspaceMembers.userId, member.userId))
   }
 })
 
-describe('private assistant REST', () => {
+layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('private assistant REST', (it) => {
   it.effect(
     'uses the same saved conversation for sends, Retry, Stop, history and SSE catch-up',
     () =>
       Effect.gen(function* () {
-        const client = yield* fixture()
+        const client = yield* fixture('shared-history')
         const token = yield* client.token()
         const created = yield* client.request(
           token,
           'POST',
           '/assistant/conversations',
-          { workspaceSlug: 'rest-lab' }
+          { workspaceSlug: client.slug }
         )
         expect(created.status).toBe(201)
         const conversation = yield* jsonBody(created, ConversationSummary)
@@ -302,7 +324,7 @@ describe('private assistant REST', () => {
           yield* client.request(
             token,
             'GET',
-            '/assistant/conversations?workspaceSlug=rest-lab'
+            `/assistant/conversations?workspaceSlug=${client.slug}`
           ),
           ConversationList
         )
@@ -316,11 +338,11 @@ describe('private assistant REST', () => {
     'rejects wrong audiences, foreign identities, missing write scope and revoked membership',
     () =>
       Effect.gen(function* () {
-        const client = yield* fixture()
+        const client = yield* fixture('refused-identity')
         const token = yield* client.token()
         const created = yield* jsonBody(
           yield* client.request(token, 'POST', '/assistant/conversations', {
-            workspaceSlug: 'rest-lab'
+            workspaceSlug: client.slug
           }),
           ConversationSummary
         )
@@ -357,61 +379,61 @@ describe('private assistant REST', () => {
             '/assistant/conversations?workspaceSlug=foreign-lab'
           )).status
         ).toBe(404)
-        client.revoke()
+        yield* client.removeMember
         const denied = yield* client.request(token, 'GET', path)
         expect(denied.status).toBe(404)
         expect((yield* jsonBody(denied, errorBody))._tag).toBe('ConversationNotFound')
         expect(client.calls).toHaveLength(0)
       })
   )
-})
 
-it.effect(
-  'preserves typed input, idempotency, admission and configuration refusals on REST',
-  () =>
-    Effect.gen(function* () {
-      const client = yield* fixture()
-      const token = yield* client.token()
-      const created = yield* jsonBody(
-        yield* client.request(token, 'POST', '/assistant/conversations', {
-          workspaceSlug: 'rest-lab'
-        }),
-        ConversationSummary
-      )
-      for (const refusal of [
-        {
-          status: 400,
-          body: {
-            _tag: 'ConversationInputRejected',
-            reason: 'current_context_budget'
-          }
-        },
-        {
-          status: 409,
-          body: { _tag: 'ConversationConflict', reason: 'idempotency_key_reused' }
-        },
-        {
-          status: 429,
-          body: {
-            _tag: 'AssistantAdmissionRefused',
-            reason: 'concurrency_limit',
-            retryAfterSeconds: 30
-          }
-        },
-        {
-          status: 503,
-          body: { _tag: 'ConversationUnavailable', reason: 'configuration' }
-        }
-      ]) {
-        client.refuse(refusal)
-        const response = yield* client.request(
-          token,
-          'POST',
-          `/assistant/conversations/${created.id}/messages`,
-          { question: 'Explain', idempotencyKey: 'send-1' }
+  it.effect(
+    'preserves typed input, idempotency, admission and configuration refusals on REST',
+    () =>
+      Effect.gen(function* () {
+        const client = yield* fixture('typed-refusal')
+        const token = yield* client.token()
+        const created = yield* jsonBody(
+          yield* client.request(token, 'POST', '/assistant/conversations', {
+            workspaceSlug: client.slug
+          }),
+          ConversationSummary
         )
-        expect(response.status).toBe(refusal.status)
-        expect((yield* jsonBody(response, errorBody))._tag).toBe(refusal.body._tag)
-      }
-    })
-)
+        for (const refusal of [
+          {
+            status: 400,
+            body: {
+              _tag: 'ConversationInputRejected',
+              reason: 'current_context_budget'
+            }
+          },
+          {
+            status: 409,
+            body: { _tag: 'ConversationConflict', reason: 'idempotency_key_reused' }
+          },
+          {
+            status: 429,
+            body: {
+              _tag: 'AssistantAdmissionRefused',
+              reason: 'concurrency_limit',
+              retryAfterSeconds: 30
+            }
+          },
+          {
+            status: 503,
+            body: { _tag: 'ConversationUnavailable', reason: 'configuration' }
+          }
+        ]) {
+          client.refuse(refusal)
+          const response = yield* client.request(
+            token,
+            'POST',
+            `/assistant/conversations/${created.id}/messages`,
+            { question: 'Explain', idempotencyKey: 'send-1' }
+          )
+          expect(response.status).toBe(refusal.status)
+          expect((yield* jsonBody(response, errorBody))._tag).toBe(refusal.body._tag)
+        }
+      })
+  )
+})

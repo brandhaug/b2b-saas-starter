@@ -1,12 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Option, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
-import {
-  asciiFold,
-  isActiveTableFilter,
-  tableFieldOperators,
-  tableFilterMatches
-} from '../internal/table-filter.ts'
+import { isActiveTableFilter, tableFieldOperators } from '../internal/table-filter.ts'
 
 export const AuditViewField = Schema.Literals([
   'eventType',
@@ -133,67 +128,4 @@ export function decodeAuditCursor(
     return null
   }
   return candidate.value
-}
-export function auditSortValue(
-  row: AuditViewRow,
-  field: AuditViewSort['field']
-): string {
-  const value = row[field]
-  return value ?? ''
-}
-function compareValues(
-  a: string,
-  b: string,
-  direction: 'asc' | 'desc' | undefined
-): number {
-  if (a === b) {
-    return 0
-  }
-  if (direction === 'asc') {
-    if (a < b) {
-      return -1
-    }
-    return 1
-  }
-  if (a < b) {
-    return 1
-  }
-  return -1
-}
-export function compareAuditRows(
-  a: AuditViewRow,
-  b: AuditViewRow,
-  view: AuditView
-): number {
-  for (const sort of view.sorts) {
-    const comparison = compareValues(
-      auditSortValue(a, sort.field),
-      auditSortValue(b, sort.field),
-      sort.direction
-    )
-    if (comparison !== 0) {
-      return comparison
-    }
-  }
-  return compareValues(a.id, b.id, view.sorts.at(-1)?.direction)
-}
-export function auditFilterMatches(
-  row: AuditViewRow,
-  filter: AuditViewFilter
-): boolean {
-  return tableFilterMatches(
-    filter,
-    'text',
-    auditSortValue(row, filter.field),
-    asciiFold
-  )
-}
-export function auditRowMatchesView(row: AuditViewRow, view: AuditView): boolean {
-  if (view.filters.length === 0) {
-    return true
-  }
-  if (view.match === 'all') {
-    return view.filters.every((filter) => auditFilterMatches(row, filter))
-  }
-  return view.filters.some((filter) => auditFilterMatches(row, filter))
 }

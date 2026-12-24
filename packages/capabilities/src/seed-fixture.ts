@@ -5,7 +5,7 @@ import {
   WebhookEndpointId,
   WorkspaceId
 } from '@b2b-saas-starter/db/ids'
-import { type PersonalDataExport } from './governance/personal-data-export-archive.ts'
+import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { DateTime, Duration } from 'effect'
 import {
   type ApiToken,
@@ -16,38 +16,35 @@ import {
   type McpClientConnection,
   type McpClientSummary
 } from './developer-platform/mcp-client-connections.ts'
-import { type SeedAuditEventRow } from './governance/audit-event-log.ts'
-import { type SeedNotification } from './notifications/notification-feed.ts'
-import { type SeedNotificationPreference } from './notifications/notification-preferences.ts'
-import { type SeedAccountPreference } from './governance/account-preferences.ts'
-import { type SeedWebhookEndpointFixture } from './developer-platform/webhook-store.seed.ts'
 import {
-  type SeedWebhookDeliveryFixture,
+  type AuditEventType,
+  type AuditTargetType
+} from './governance/audit-event-taxonomy.ts'
+import { type AccountPreferences } from './governance/account-preferences.ts'
+import { type Notification } from './notifications/notification-feed.ts'
+import {
+  type NotificationChannel,
+  type NotificationKind
+} from './notifications/notification-kinds.ts'
+import {
+  type Json,
   type WebhookDeliveryAttempt,
+  type WebhookDeliveryStatus,
   WEBHOOK_USER_AGENT
 } from './developer-platform/webhook-delivery-plan.ts'
-import { type SeedSsoConnection } from './governance/workspace-sso-connections.seed.ts'
-import { type SystemUserAccount } from './governance/platform-user-admin.ts'
-import { type SeedMembership } from './governance/platform-user-admin.seed.ts'
-import { type SeedWorkspaceExportFixture } from './governance/workspace-export.seed.ts'
-import { type SeedPersonalAccountArtifacts } from './governance/personal-data-export.seed.ts'
-// The workspace record and roster live in a data-only leaf so client bundles
-// can read them without this module's Effect Schema graph.
 import {
-  demoMemberIdentity,
-  demoUserIdentity,
-  seedMembers,
-  seedWorkspaceRecord
-} from './governance/workspace-identity.seed.ts'
-
-export { demoMemberIdentity, demoUserIdentity, seedMembers, seedWorkspaceRecord }
+  type SsoConnection,
+  type SsoConnectionDetail
+} from './governance/workspace-sso-connections.ts'
+import { type SystemUserAccount } from './governance/platform-user-admin.ts'
+import { demoUserIdentity, seedMembers, seedWorkspaceRecord } from './seed-identity.ts'
 
 /**
- * Fixture accounts with two-factor enabled. The demo owner is deliberately not
- * one of them, so the onboarding checklist's two-factor step stays open in
- * the Seed Workspace — the partially complete state the reference app shows.
+ * The Seed Workspace's rows, as data. `seed-statements.ts` turns them into the
+ * SQL that local development, previews, E2E and the test harness all load, so
+ * every one of them reads the same workspace through the same D1 adapters. The
+ * identity and roster live in `seed-identity.ts`, which browser code may import.
  */
-export const seedTwoFactorUserIds: ReadonlyArray<UserId> = [UserId.make('usr_martin')]
 
 export const seedSystemUsers: ReadonlyArray<SystemUserAccount> = [
   ...seedMembers.map((member) => ({
@@ -57,8 +54,8 @@ export const seedSystemUsers: ReadonlyArray<SystemUserAccount> = [
     systemRole: member.systemRole,
     banned: false
   })),
-  // An account with no membership anywhere — the user-admin contract's
-  // role-change rejection needs one on the seed side.
+  // An account with no membership anywhere, so `/admin` lists a user who
+  // belongs to no workspace.
   {
     id: UserId.make('usr_outsider'),
     name: 'No Workspaces',
@@ -71,121 +68,25 @@ export const seedSystemUsers: ReadonlyArray<SystemUserAccount> = [
 /** Account preferences are part of the account fixture, so auth email tests
  * exercise a saved Bokmål recipient while the demo login remains English by
  * default. */
-export const seedAccountPreferences: ReadonlyArray<SeedAccountPreference> =
-  seedSystemUsers.map((account) => {
-    if (account.id === 'usr_martin') {
-      return {
-        userId: account.id,
-        email: account.email,
-        locale: 'nb',
-        timeZone: 'Europe/Oslo'
-      }
-    }
+export const seedAccountPreferences: ReadonlyArray<
+  AccountPreferences & { readonly userId: UserId }
+> = seedSystemUsers.map((account) => {
+  if (account.id === 'usr_martin') {
     return {
       userId: account.id,
-      email: account.email,
-      locale: null,
-      timeZone: null
+      locale: 'nb',
+      timeZone: 'Europe/Oslo'
     }
-  })
-
-/** Shared account timestamps for the in-memory fixture and local D1 seed. */
-export const seedAccountCreatedAt = 1_778_918_400
-
-export const seedAccountProfiles: ReadonlyArray<PersonalDataExport['user']> =
-  seedSystemUsers.map((account) => ({
-    id: account.id,
-    name: account.name,
-    email: account.email,
-    image: null,
-    username: null,
-    displayUsername: null,
-    emailVerified: true,
+  }
+  return {
+    userId: account.id,
     locale: null,
-    timeZone: null,
-    createdAt: DateTime.formatIso(DateTime.makeUnsafe(seedAccountCreatedAt * 1000)),
-    updatedAt: DateTime.formatIso(DateTime.makeUnsafe(seedAccountCreatedAt * 1000))
-  }))
+    timeZone: null
+  }
+})
 
-/**
- * The account artifacts a personal data export carries beside the profile:
- * sessions, linked provider accounts, registered OAuth clients, standing
- * consents, and passkeys. Live reads each from its own table; the fixture
- * states them here so the Seed archive has the same five sections rather
- * than five empty arrays.
- *
- * Only the demo owner has them — signing in as anyone else in local
- * development produces an archive with the sections present and empty,
- * which is exactly what Live produces for an account with no such rows.
- */
-export const seedPersonalAccountArtifacts: ReadonlyArray<SeedPersonalAccountArtifacts> =
-  [
-    {
-      userId: demoUserIdentity.id,
-      sessions: [
-        {
-          id: 'ses_demo_local',
-          expiresAt: '2026-06-15T10:00:00.000Z',
-          createdAt: '2026-05-15T10:00:00.000Z',
-          updatedAt: '2026-05-15T10:00:00.000Z',
-          ipAddress: '127.0.0.1',
-          userAgent: 'Mozilla/5.0 (Macintosh) Starter/1.0'
-        }
-      ],
-      linkedAccounts: [
-        {
-          id: 'acc_demo_github',
-          providerId: 'github',
-          issuer: 'https://github.com',
-          accountId: 'demo-github-account',
-          createdAt: '2026-05-12T11:00:00.000Z',
-          updatedAt: '2026-05-12T11:00:00.000Z'
-        }
-      ],
-      oauthClients: [
-        {
-          clientId: 'https://mcp-client.example.com/oauth/client-metadata.json',
-          name: 'Example MCP client',
-          uri: 'https://mcp-client.example.com',
-          icon: null,
-          disabled: false,
-          scopes: ['openid', 'offline_access', 'mcp:read'],
-          createdAt: '2026-05-15T10:00:00.000Z',
-          updatedAt: '2026-05-15T10:00:00.000Z'
-        }
-      ],
-      oauthConsents: [
-        {
-          id: 'con_example_mcp',
-          clientId: 'https://mcp-client.example.com/oauth/client-metadata.json',
-          referenceId: seedWorkspaceRecord.id,
-          scopes: ['openid', 'offline_access', 'mcp:read'],
-          createdAt: '2026-05-15T10:00:00.000Z',
-          updatedAt: '2026-05-15T10:00:00.000Z'
-        }
-      ],
-      passkeys: [
-        {
-          id: 'pky_demo_laptop',
-          name: 'Demo laptop',
-          credentialID: 'demo-credential',
-          deviceType: 'singleDevice',
-          backedUp: false,
-          transports: 'internal',
-          createdAt: '2026-05-14T09:00:00.000Z'
-        }
-      ]
-    }
-  ]
-
-/** The (workspace, user) pairs the seed `changeWorkspaceRole` treats as real. */
-export const seedUserAdminMemberships: ReadonlyArray<SeedMembership> = seedMembers.map(
-  (member) => ({
-    workspaceId: seedWorkspaceRecord.id,
-    userId: member.id,
-    role: member.role
-  })
-)
+/** Creation and update time of every fixture account, in epoch seconds. */
+export const seedAccountCreatedAt = 1_778_918_400
 
 export const seedApiTokens: ReadonlyArray<ApiToken> = [
   {
@@ -253,7 +154,12 @@ export const seedMcpClientConnections: ReadonlyArray<McpClientConnection> = [
   }
 ]
 
-export const seedWebhookEndpoints: ReadonlyArray<SeedWebhookEndpointFixture> = [
+export const seedWebhookEndpoints: ReadonlyArray<{
+  readonly id: WebhookEndpointId
+  readonly url: string
+  readonly enabled: boolean
+  readonly events: ReadonlyArray<string>
+}> = [
   {
     id: WebhookEndpointId.make('wh_release'),
     url: 'https://example.com/webhooks/starter',
@@ -289,10 +195,22 @@ function seedDeliveryRequestHeaders(deliveryId: WebhookDeliveryId) {
  * retryable failure (with its payload and response evidence recorded), and
  * the two terminal outcomes — so the deliveries drawer, the attempt
  * timeline, the replay button, and `/admin`'s failed-delivery list all have
- * a real story to show in the Seed workspace — on the landing demo and in
+ * a real story to show in the Seed Workspace, on the landing demo and in
  * tests. The endpoint's projected success rate derives from these rows.
  */
-export const seedDeliveries: ReadonlyArray<SeedWebhookDeliveryFixture> = [
+export const seedDeliveries: ReadonlyArray<{
+  readonly id: WebhookDeliveryId
+  readonly endpointId: WebhookEndpointId
+  readonly eventType: string
+  readonly status: WebhookDeliveryStatus
+  readonly attempts: number
+  readonly lastAttemptAt: string
+  readonly nextAttemptAt?: string
+  readonly responseStatus: number
+  readonly payload: Json
+  readonly requestHeaders: Record<string, string>
+  readonly responseBody: string
+}> = [
   {
     id: WebhookDeliveryId.make('whd_seed_delivered_1'),
     endpointId: WebhookEndpointId.make('wh_release'),
@@ -359,7 +277,7 @@ export const seedDeliveries: ReadonlyArray<SeedWebhookDeliveryFixture> = [
   }
 ]
 
-/** Coherent retry histories shared by the in-memory adapter and D1 seed. */
+/** One coherent retry history per fixture delivery. */
 export const seedDeliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt> =
   seedDeliveries.flatMap((delivery) => {
     const history: Array<WebhookDeliveryAttempt> = Array.from(
@@ -375,10 +293,10 @@ export const seedDeliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt> =
           if (delivery.status !== 'dead_lettered') {
             status = delivery.status
           }
-          responseStatus = delivery.responseStatus ?? null
-          responseBody = delivery.responseBody ?? null
+          responseStatus = delivery.responseStatus
+          responseBody = delivery.responseBody
         }
-        let failureReason: string | null = `http_${responseStatus ?? 503}`
+        let failureReason: string | null = `http_${responseStatus}`
         if (status === 'delivered') {
           durationMs = 42
           failureReason = null
@@ -398,7 +316,7 @@ export const seedDeliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt> =
           durationMs,
           failureReason,
           responseStatus,
-          requestHeaders: delivery.requestHeaders ?? null,
+          requestHeaders: delivery.requestHeaders,
           responseBody
         }
       }
@@ -421,14 +339,23 @@ export const seedDeliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt> =
     return history
   })
 
-export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
+export const seedAuditEvents: ReadonlyArray<{
+  readonly id: string
+  readonly actorType: AuditActorTypeValue
+  readonly eventType: AuditEventType
+  readonly targetType: AuditTargetType
+  readonly targetId: string | null
+  readonly actorUserId: UserId | null
+  /** Absent on system-level events, which never appear in a workspace trail. */
+  readonly workspaceId?: WorkspaceId
+  readonly createdAt: string
+}> = [
   {
     id: 'aud_admin',
     actorType: 'user',
     eventType: 'system_admin.user_role_changed',
     targetType: 'user',
     targetId: 'usr_dev',
-    actor: 'Martin Brandhaug',
     actorUserId: UserId.make('usr_martin'),
     createdAt: '2026-05-15T12:10:00.000Z'
   },
@@ -440,7 +367,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'system_admin.impersonation_started',
     targetType: 'user',
     targetId: 'usr_dev',
-    actor: 'Martin Brandhaug',
     actorUserId: UserId.make('usr_martin'),
     createdAt: '2026-05-15T13:00:00.000Z'
   },
@@ -450,7 +376,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'system_admin.impersonation_stopped',
     targetType: 'user',
     targetId: 'usr_dev',
-    actor: 'Martin Brandhaug',
     actorUserId: UserId.make('usr_martin'),
     createdAt: '2026-05-15T13:12:00.000Z'
   },
@@ -462,7 +387,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'auth.passkey_added',
     targetType: 'user',
     targetId: 'usr_demo',
-    actor: 'Demo Admin',
     actorUserId: UserId.make('usr_demo'),
     createdAt: '2026-05-15T09:30:00.000Z'
   },
@@ -472,10 +396,9 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'api_token.created',
     targetType: 'api_token',
     targetId: 'tok_ops',
-    actor: 'Ops Lead',
     actorUserId: UserId.make('usr_ops'),
     // Workspace-scoped events carry their workspace so the per-workspace
-    // audit page has something to show in Seed/dev.
+    // audit page has something to show.
     workspaceId: WorkspaceId.make('wrk_starter'),
     createdAt: '2026-05-14T08:20:00.000Z'
   },
@@ -485,7 +408,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'mcp_client.consent_granted',
     targetType: 'mcp_client',
     targetId: 'https://mcp-client.example.com/oauth/client-metadata.json',
-    actor: 'Demo Admin',
     actorUserId: UserId.make('usr_demo'),
     workspaceId: WorkspaceId.make('wrk_starter'),
     createdAt: '2026-05-15T10:00:00.000Z'
@@ -496,7 +418,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     eventType: 'workspace.export_completed',
     targetType: 'workspace_export',
     targetId: 'exp_seed_ready',
-    actor: 'system',
     actorUserId: null,
     workspaceId: WorkspaceId.make('wrk_starter'),
     createdAt: '2026-05-16T07:30:05.000Z'
@@ -508,7 +429,6 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
     targetType: 'session',
     // A session the magic link opened; no fixture row exists for it.
     targetId: null,
-    actor: 'Demo User',
     actorUserId: UserId.make('usr_demo'),
     // Stands for the magic-link Local Auth Path: the auth-catchall audit rows
     // write `method: 'magic-link'` into the event's metadata (which the wire
@@ -517,38 +437,7 @@ export const seedAuditEvents: ReadonlyArray<SeedAuditEventRow> = [
   }
 ]
 
-/**
- * The fixture's one finished export (ADR 0055): `ready` and downloadable, so
- * the settings page lists an archive and the API worker's signed download
- * route has bytes to serve before anyone clicks "Request export". The secret
- * is a fixture credential like `SEED_API_TOKEN` — it signs demo links only.
- */
-export const seedWorkspaceExportFixture: SeedWorkspaceExportFixture = {
-  id: 'exp_seed_ready',
-  requestedByUserId: demoUserIdentity.id,
-  downloadSecret: 'seed-export-download-secret',
-  ageMs: 60 * 60 * 1000,
-  buildMs: 5000
-}
-
-export const seedNotifications: ReadonlyArray<SeedNotification> = [
-  // The user-facing half of the seeded impersonation above: targeted at the
-  // impersonated member, so only `usr_dev` sees it.
-  {
-    id: 'not_impersonation',
-    kind: 'account.impersonated',
-    title: 'A System Admin accessed your account',
-    message:
-      'Martin Brandhaug started an impersonation session on your account. It ends when they stop it or after 60 minutes, and it cannot change your password, two-factor settings, or email.',
-    event: {
-      type: 'account.impersonated',
-      adminName: 'Martin Brandhaug',
-      minutes: 60
-    },
-    createdAt: '2026-05-15T13:00:00.000Z',
-    read: false,
-    userId: UserId.make('usr_dev')
-  },
+export const seedNotifications: ReadonlyArray<Notification> = [
   {
     id: 'not_export',
     kind: 'announcement',
@@ -642,7 +531,9 @@ export const seedNotifications: ReadonlyArray<SeedNotification> = [
  * (ADR 0069's routing rule). The domain matches none of the fixture member
  * addresses either — belt and braces for a demo row that is never enabled.
  */
-export const seedSsoConnections: ReadonlyArray<SeedSsoConnection> = [
+export const seedSsoConnections: ReadonlyArray<
+  SsoConnection & { readonly oidc: NonNullable<SsoConnectionDetail['oidc']> }
+> = [
   {
     id: 'sso_example_oidc',
     protocol: 'oidc',
@@ -653,7 +544,6 @@ export const seedSsoConnections: ReadonlyArray<SeedSsoConnection> = [
     defaultWorkspaceRole: 'member',
     clientIdLastFour: '7f2a',
     createdAt: '2026-05-15T09:30:00.000Z',
-    workspaceId: seedWorkspaceRecord.id,
     oidc: {
       authorizationEndpoint: 'https://login.acme-corp.example/authorize',
       tokenEndpoint: 'https://login.acme-corp.example/token',
@@ -669,11 +559,12 @@ export const seedSsoConnections: ReadonlyArray<SeedSsoConnection> = [
  * digest, a digest kind moved to instant, and announcements turned off. Every
  * other kind stays on its default. The D1 seed writes exactly these rows.
  */
-export const seedNotificationPreferences: ReadonlyArray<SeedNotificationPreference> = [
+export const seedNotificationPreferences: ReadonlyArray<{
+  readonly userId: UserId
+  readonly kind: NotificationKind
+  readonly channel: NotificationChannel
+}> = [
   { userId: demoUserIdentity.id, kind: 'api_token.created', channel: 'digest' },
   { userId: demoUserIdentity.id, kind: 'webhook.delivery_failed', channel: 'instant' },
   { userId: demoUserIdentity.id, kind: 'announcement', channel: 'off' }
 ]
-
-/** Explicit synthetic authority for isolated Assistant fixtures. Never accepted by Live. */
-export const seedAssistantSessionId = 'ses_demo_assistant'

@@ -1,16 +1,10 @@
-import { UserId, WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 import { webhookInvestigationTaskStatuses } from '@b2b-saas-starter/db/enums'
 import { describe, expect, it } from '@effect/vitest'
-import { Effect } from 'effect'
-import { selectWorkspaceLayer } from '../runtime.ts'
-import { WorkspaceCaller } from '../workspace-context.ts'
-import { webhookInvestigationTaskContractCases } from './webhook-investigation-tasks.contract.ts'
 import {
   initialInvestigationTaskStatus,
   investigationReplayOutcome,
   nextInvestigationTaskStatus,
-  proposedInvestigationTaskStatus,
-  WebhookInvestigationTasks
+  proposedInvestigationTaskStatus
 } from './webhook-investigation-tasks.ts'
 
 describe('investigation task transition map', () => {
@@ -72,48 +66,4 @@ describe('investigation replay outcome', () => {
     expect(investigationReplayOutcome('failed_permanent')).toBe('failed')
     expect(investigationReplayOutcome('dead_lettered')).toBe('failed')
   })
-})
-
-describe('webhook investigation tasks', () => {
-  it.effect(
-    'saves evidence and an exact replay proposal for an exhausted delivery',
-    () =>
-      Effect.gen(function* () {
-        const tasks = yield* WebhookInvestigationTasks
-        const task = yield* tasks.create({
-          deliveryId: WebhookDeliveryId.make('whd_seed_dead_lettered'),
-          question: 'Why did this fail?'
-        })
-        const saved = yield* tasks.get({ taskId: task.id })
-        expect(saved.question).toBe('Why did this fail?')
-        expect(saved.status).toBe('proposed')
-        expect(saved.evidence.lastResponseStatus).toBe(503)
-        expect(saved.evidence.attempts.length).toBeGreaterThan(0)
-        expect(saved.replayDeliveryId).toBeNull()
-      }).pipe(
-        Effect.provide(
-          selectWorkspaceLayer(
-            {},
-            'starter-lab',
-            WorkspaceCaller.user(UserId.make('usr_demo'))
-          )
-        )
-      )
-  )
-})
-
-describe('seed webhook investigation tasks contract', () => {
-  for (const contractCase of webhookInvestigationTaskContractCases(expect)) {
-    it.effect(contractCase.name, () =>
-      contractCase.assert.pipe(
-        Effect.provide(
-          selectWorkspaceLayer(
-            {},
-            'starter-lab',
-            WorkspaceCaller.user(UserId.make('usr_demo'))
-          )
-        )
-      )
-    )
-  }
 })

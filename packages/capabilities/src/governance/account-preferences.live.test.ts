@@ -58,5 +58,24 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         { userId: UserId.make('usr_owner') }
       )
     )
+
+    it.effect('refuses an unknown timezone without touching the account', () =>
+      inWorkspace(
+        'live-lab',
+        Effect.gen(function* () {
+          const preferences = yield* AccountPreferencesService
+          const userId = UserId.make('usr_outsider')
+          const refused = yield* preferences
+            .set({ userId, timeZone: 'Not/A-Timezone' })
+            .pipe(Effect.flip)
+          expect(refused._tag).toBe('AccountPreferencesRejected')
+          expect(yield* preferences.get(userId)).toEqual({
+            locale: null,
+            timeZone: null
+          })
+          expect(yield* preferences.getByEmail('nobody@live.test')).toBeNull()
+        })
+      )
+    )
   }
 )

@@ -49,7 +49,7 @@ export type AdminReplaySource = {
   readonly payload: Json | undefined
 }
 
-/** Shared replay policy and audit attribution; adapters only persist and enqueue. */
+/** The admin replay policy and audit attribution; the adapter persists and enqueues. */
 export const planAdminReplay = Effect.fn('WebhookDeliveryAdmin.planAdminReplay')(
   function* (source: AdminReplaySource | undefined, actorUserId: UserId) {
     if (source === undefined) {

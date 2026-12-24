@@ -283,7 +283,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       )
     })
 
-    // The Seed half of this same list runs in index.test.ts.
     describe('live workspace membership contract', () => {
       // The deployment's evidence sink, as a recording stand-in — the same
       // seam `apps/web` fills with the real one.

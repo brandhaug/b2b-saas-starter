@@ -1,15 +1,5 @@
-import { Effect, Layer, Result } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
-import { seedWorkspaceRecord } from '../seed-fixture.ts'
-import { SeedLayer } from '../layers.ts'
-import { testWorkspaceContext } from '../workspace-context.ts'
-import { WebhookEndpoints } from './webhook-endpoints.ts'
 import { validateWebhookUrl } from './webhook-url.ts'
-
-const seedWorkspaceLayer = Layer.merge(
-  SeedLayer,
-  testWorkspaceContext(seedWorkspaceRecord)
-)
 
 describe('validateWebhookUrl', () => {
   // Failure modes: multicast escapes, short IPv6 groups are right-padded,
@@ -98,34 +88,4 @@ describe('validateWebhookUrl', () => {
     expect(validateWebhookUrl('https://foo.localhost/').valid).toBe(false)
     expect(validateWebhookUrl('https://internal/').valid).toBe(false)
   })
-})
-
-describe('WebhookEndpoints.create URL validation', () => {
-  function createEndpoint(url: string) {
-    return Effect.gen(function* () {
-      const webhooks = yield* WebhookEndpoints
-      return yield* Effect.result(webhooks.create({ url, events: ['module.enabled'] }))
-    }).pipe(Effect.provide(seedWorkspaceLayer))
-  }
-
-  it.effect('creates endpoints for valid https URLs', () =>
-    Effect.gen(function* () {
-      const result = yield* createEndpoint('https://example.com/hooks')
-      expect(result._tag).toBe('Success')
-    })
-  )
-
-  it.effect('fails with InvalidWebhookUrl for unsafe URLs', () =>
-    Effect.forEach(
-      ['http://example.com/hooks', 'https://10.0.0.1/hooks', 'https://localhost/hooks'],
-      (url) =>
-        Effect.gen(function* () {
-          const result = yield* createEndpoint(url)
-          expect({ url, tag: result._tag }).toEqual({ url, tag: 'Failure' })
-          if (Result.isFailure(result)) {
-            expect(result.failure._tag).toBe('InvalidWebhookUrl')
-          }
-        })
-    )
-  )
 })

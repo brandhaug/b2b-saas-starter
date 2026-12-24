@@ -10,10 +10,8 @@ import { type AuditEventType, type AuditTargetType } from './audit-event-taxonom
 
 /**
  * The workspace SSO connection contract: the wire schemas, the service tag, the
- * plugin binding port, and the domain-routing rule both adapters enforce. The
- * Seed adapter lives in
- * [`workspace-sso-connections.seed.ts`](./workspace-sso-connections.seed.ts),
- * the D1 + plugin-binding adapter in
+ * plugin binding port, and the domain-routing rule. The D1 + plugin-binding
+ * adapter lives in
  * [`workspace-sso-connections.live.ts`](./workspace-sso-connections.live.ts).
  *
  * A connection is a row Better Auth's `sso` plugin owns
@@ -263,8 +261,8 @@ export class SsoConnections extends Context.Service<
  * The app supplies the adapter (`apps/web/src/lib/server/sso-binding.ts`);
  * `capabilities` never names Better Auth (ADR 0051's rule, applied to the
  * second plugin). `create` carries the capability's own discriminated union
- * untouched, so a field added to a create input cannot silently vanish
- * between the adapters.
+ * untouched, so a field added to a create input cannot silently vanish on the
+ * way to the plugin.
  */
 export type WorkspaceSsoBinding = {
   readonly create: (
@@ -325,13 +323,12 @@ export function matchesEmailDomain(email: string, connectionDomains: string): bo
 }
 
 /* -------------------------------------------------------------------------- */
-/* The rules both adapters enforce                                            */
+/* The connection rules                                                       */
 /* -------------------------------------------------------------------------- */
 
 /**
- * OIDC credentials only ever update an OIDC connection. Written once so the
- * adapters cannot drift — the live plugin rejects the same call with a 400,
- * and refusing here keeps the Seed adapter identical instead of more lenient.
+ * OIDC credentials only ever update an OIDC connection. The plugin rejects the
+ * same call with a 400; refusing here gives the caller a machine reason.
  */
 export function requireProtocolMatch(
   connection: Pick<SsoConnection, 'protocol'>,
@@ -344,11 +341,9 @@ export function requireProtocolMatch(
 }
 
 /**
- * The lifecycle audit event for one connection — event type, target type and
- * metadata decided once, so the two adapters (and the taxonomy) cannot drift.
- * The adapters add `targetId` and record through `recordInWorkspace`.
+ * The lifecycle audit event for one connection: event type, target type and
+ * metadata. The adapter adds `targetId` as it records the event.
  */
-/** The audit write both adapters record for one lifecycle event, minus `targetId`. */
 type SsoAuditEvent = {
   readonly eventType: AuditEventType
   readonly targetType: AuditTargetType
@@ -417,9 +412,8 @@ export function toRoutingDecision(target: SsoSignInTarget): SsoRoutingDecision {
 }
 
 /**
- * The fields the resolution reads off a stored connection. The live row and
- * the seed fixture both project onto this, which is what lets the pick below
- * be written once.
+ * The fields the resolution reads off a stored connection. The adapter projects
+ * its rows onto this, which keeps the pick below pure.
  */
 export type SsoRoutingFields = {
   readonly id: string
@@ -431,8 +425,8 @@ export type SsoRoutingFields = {
 }
 
 /**
- * The resolution order both adapters enforce, mirroring the plugin's
- * `signInSSO`: a `providerId` addresses one connection outright; otherwise the
+ * The sign-in resolution order, mirroring the plugin's `signInSSO`: a
+ * `providerId` addresses one connection outright; otherwise the
  * domain (the body's `domain`, or an email's domain) matches — the exact
  * column value before a comma-list entry, ties broken by lowest provider id.
  * Answers `undefined` for a key that matches nothing, and never looks at

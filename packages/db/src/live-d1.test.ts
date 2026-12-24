@@ -16,9 +16,8 @@ const {
 } = schema
 
 // These tests run against a real local D1 (workerd) with all committed
-// migrations applied — they validate the schema and D1 semantics the Seed
-// layers cannot: migration SQL correctness, column mode round-trips,
-// cascade deletes, and batch atomicity.
+// migrations applied. They validate the schema and D1 semantics: migration SQL
+// correctness, column mode round-trips, cascade deletes, and batch atomicity.
 
 let test: TestD1
 let dbLayer: ReturnType<typeof layerFromD1>

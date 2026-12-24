@@ -143,47 +143,6 @@ export function liveWorkspaceContext(
 }
 
 /**
- * Seed counterpart of `liveWorkspaceContext`, mirroring its semantics: the
- * slug must match the seed workspace, and a user caller must resolve to one
- * of `members` — unknown user ids fail with the same non-disclosing
- * `WorkspaceNotFound` as the live layer (an empty `members` list therefore
- * fails closed for any actor). An actorless caller yields a trusted
- * `actor: null` context. Tests that already hold a fully resolved `Actor` should use
- * `testWorkspaceContext` instead.
- */
-export function seedWorkspaceContext(
-  seedWorkspace: Workspace,
-  slug: string,
-  caller: WorkspaceCaller,
-  members: ReadonlyArray<Member>
-): Layer.Layer<WorkspaceServices, WorkspaceNotFound> {
-  return Layer.effect(WorkspaceContext)(
-    Effect.suspend((): Effect.Effect<WorkspaceContextInterface, WorkspaceNotFound> => {
-      if (slug !== seedWorkspace.slug) {
-        return Effect.fail(new WorkspaceNotFound({ slug }))
-      }
-      if (caller.actorType !== 'user') {
-        return Effect.succeed({
-          workspace: seedWorkspace,
-          actor: null,
-          actorType: caller.actorType
-        })
-      }
-      const member = members.find((candidate) => candidate.id === caller.actor.userId)
-      if (!member) {
-        return Effect.fail(new WorkspaceNotFound({ slug }))
-      }
-      const resolved = memberToActor(member)
-      return Effect.succeed({
-        workspace: seedWorkspace,
-        actor: resolved,
-        actorType: caller.actorType
-      })
-    })
-  ).pipe((context) => BillingWorkspaceContextLayer.pipe(Layer.provideMerge(context)))
-}
-
-/**
  * Test injection: a context built from already-resolved values, no membership
  * checks. A resolved `Actor` acts as a user; without one the caller is actorless
  * (`system` unless the test names another provenance), never a user without

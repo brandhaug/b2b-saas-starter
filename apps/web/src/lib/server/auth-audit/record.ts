@@ -100,8 +100,7 @@ function locationCarriesError(location: string | null): boolean {
 
 /**
  * Best-effort audit recording for the auth catchall: it never fails, so a D1
- * hiccup can't fail an auth exchange that Better Auth already answered. Under
- * the Seed layer (no DB binding) `record` is a no-op by design.
+ * hiccup can't fail an auth exchange that Better Auth already answered.
  *
  * Pass an `AuthAuditContext` for the exchanges whose responses never name
  * their actor: the Better Auth admin mutations (`POST /api/auth/admin/*`), the

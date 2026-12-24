@@ -1,9 +1,9 @@
 // Local-dev stand-in for the `cloudflare:workers` module (aliased in
 // vite.config.ts when B2B_STARTER_USE_WORKERS_SHIM=1 or in vitest).
-// `DB` is intentionally undefined: consumers (capabilities.ts,
-// auth-runtime.ts) treat a missing binding as "run provider-light" —
-// the capabilities layer falls back to the in-memory Seed layer, and
-// auth surfaces a descriptive error only if a query actually executes.
+// `DB` is intentionally undefined: capabilities fail with
+// `CapabilityUnavailable`, and auth surfaces a descriptive error only if a
+// query actually executes. Tests that read data bind a seeded D1 through
+// `src/test/seeded-worker-env.ts`.
 export const env = {
   BETTER_AUTH_SECRET: process.env.BETTER_AUTH_SECRET ?? 'local-dev-secret',
   BETTER_AUTH_URL: process.env.BETTER_AUTH_URL ?? 'http://localhost:3071',

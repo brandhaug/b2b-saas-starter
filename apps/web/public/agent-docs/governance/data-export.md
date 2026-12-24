@@ -8,7 +8,7 @@ Language: en
 
 An owner can request a workspace archive from settings. The background Worker builds a gzipped JSON document of the records listed below.
 
-Production exports require an R2 bucket and queue. The in-memory Seed adapter can build an archive without them. Local development with D1 uses the local R2 and queue bindings.
+Exports require an R2 bucket and queue. Local development uses emulated R2 and queue bindings.
 
 ## What the document contains
 

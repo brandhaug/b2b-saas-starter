@@ -1,5 +1,6 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { executeSql, insertUser, seededDatabase } from '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import {
   EmailDispatcher,
@@ -7,7 +8,7 @@ import {
   type EmailDeliveryResult,
   type EmailMessage
 } from '@b2b-saas-starter/email'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect, Layer } from 'effect'
 
 import { fixtureAuthModule } from '@/test/fixture-session'
@@ -23,12 +24,9 @@ import { type Invitation } from '@b2b-saas-starter/capabilities/governance/works
 
 /**
  * The invitation surface, driven through its handlers. The request adds
- * three things — the session, the request origin, and the email dispatcher —
- * and each is answered by a mock so the behaviour is the real path:
- * `runWorkspaceCapabilities` resolves the inert `cloudflare:workers` shim
- * under Vitest (vite.config.ts), so `DB` is undefined and the in-memory Seed
- * layer answers (its invitation store starts empty, exactly like `layers.ts`
- * builds it).
+ * four things — the session, the request origin, the email dispatcher, and the
+ * organization plugin's endpoints — and each is answered by a mock; everything
+ * else is the real path over the seeded D1.
  *
  * What that makes testable here: the `invitation:create` / `invitation:
  * cancel` gates, the emailed link's shape, the email-failure fallback, and
@@ -58,6 +56,12 @@ const env = vi.hoisted(() => {
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), env)
 )
+
+vi.mock('./invitation-binding', async () => {
+  const { fakeInvitationBinding } =
+    await import('@b2b-saas-starter/capabilities/testing/live-harness')
+  return { webInvitationBinding: fakeInvitationBinding(seededDatabase).binding }
+})
 
 vi.mock('./request-origin', () => ({
   requestOrigin: () => env.origin
@@ -101,12 +105,17 @@ vi.mock('./auth-emails', async (importOriginal) => ({
     })
 }))
 
+// The stand-in plugin records this account as the inviter.
+beforeAll(() => insertUser('usr_owner'))
+
 function actingAs(userId: UserId): void {
   env.userId = userId
 }
 
 describe('sendInvitationHandler', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    // An address holds one pending invitation, and the cases share theirs.
+    await executeSql('DELETE FROM workspace_invitations')
     actingAs(UserId.make('usr_demo'))
     env.origin = 'https://app.test'
     env.emailFails = false
@@ -248,8 +257,8 @@ describe('invitationPreviewHandler', () => {
 })
 
 describe('previewInvitation — the non-disclosure collapse', () => {
-  // The handler cannot stage fixtures (each run builds a fresh Seed layer),
-  // so the collapse rule itself is driven directly: whatever an invitation
+  // Driven directly, because the rule is about every way one invitation can be
+  // refused: whatever an invitation
   // refuses must answer exactly what an unknown id answers, or a link-guesser
   // learns which workspaces exist from the difference.
   const FUTURE = '2099-01-01T00:00:00.000Z'

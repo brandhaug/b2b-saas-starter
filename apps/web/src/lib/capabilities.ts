@@ -62,10 +62,9 @@ export type CapabilityBindings = Pick<
   | 'securityEvidence'
 >
 
-// Real Worker bindings (the same import `auth-runtime.ts` uses). In production the
-// D1 binding exists and activates the Live layer; under the local dev shim
-// (`cloudflare-workers-shim.ts`) `DB` is undefined and the in-memory Seed
-// layer keeps the app working provider-light (CLAUDE.md rule 3). The Stripe
+// Real Worker bindings (the same import `auth-runtime.ts` uses). Without a `DB`,
+// as under `cloudflare-workers-shim.ts`, every read fails with
+// `CapabilityUnavailable` and routes render their degraded state. The Stripe
 // options come from the shared env mapping — unset vars leave `billing` off
 // and checkout degrades to `provider_not_configured`; an unwired
 // `BILLING_QUEUE` leaves seat sync to the provider webhooks. The export

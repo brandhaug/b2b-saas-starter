@@ -12,8 +12,8 @@ export type WorkspaceSuspensionStatus = typeof WorkspaceSuspensionStatus.Type
  * The owner of the `workspaces.suspensionStatus` machine (ADR 0077). The
  * legal set is the two-way `active <-> suspended`; a transition to the
  * current status is refused — a same-state request changes nothing, writes
- * nothing, audits nothing, and notifies nobody. Both adapters derive their
- * target from {@link nextWorkspaceSuspensionStatus} and gate product work
+ * nothing, audits nothing, and notifies nobody. The adapter derives its
+ * target from {@link nextWorkspaceSuspensionStatus} and gates product work
  * on {@link isSuspendedWorkspace}.
  *
  * SQL mirrors that must stay in step, named rather than edited:
@@ -64,8 +64,8 @@ export function isSuspendedWorkspace(status: WorkspaceSuspensionStatus): boolean
 }
 
 /**
- * The audit event a committed transition records — the one piece of audit
- * vocabulary keyed on the stored status, shared by both adapters.
+ * The audit event a committed transition records: the one piece of audit
+ * vocabulary keyed on the stored status.
  */
 export function workspaceSuspensionAuditEvent(
   status: WorkspaceSuspensionStatus

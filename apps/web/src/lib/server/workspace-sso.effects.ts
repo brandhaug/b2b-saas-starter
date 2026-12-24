@@ -253,9 +253,7 @@ function failedTest(code: string, message: string): SsoTestResult {
 /**
  * The owner fan-out behind a failed connection test: every owner on the
  * roster gets one notification naming the domain and the reason, and nobody
- * else does. Exported beside the handler because the handler seam cannot
- * stage or observe a Seed feed across a call — this is where the rule is
- * testable.
+ * else does.
  */
 export const notifyOwnersOfFailedTest = Effect.fn(
   'SsoConnections.notifyOwnersOfFailedTest'

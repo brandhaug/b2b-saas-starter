@@ -489,7 +489,7 @@ export function assistantDirectoryContractCases(expect: ContractExpect) {
       assert: Effect.gen(function* () {
         const directory = yield* AssistantDirectory
         const admission = yield* AssistantAdmission
-        // The Live contract retains earlier cases' rows; drain their expired work first.
+        // The cases share one D1, so earlier rows remain; drain their expired work first.
         yield* admission
           .reconcileExpired()
           .pipe(Effect.repeat({ while: (count) => count > 0 }))

@@ -56,8 +56,8 @@ type PreparedDelivery = {
 }
 
 /**
- * Builds delivery evidence through the endpoint service so both task adapters
- * receive the same persisted source shape without reaching into storage.
+ * Builds delivery evidence through the endpoint and dispatch services, so the
+ * task cases read persisted source rows without reaching into storage.
  */
 export function prepareInvestigationDelivery(
   suffix: string,

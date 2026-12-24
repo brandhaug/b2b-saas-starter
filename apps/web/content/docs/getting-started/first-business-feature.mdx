@@ -1,6 +1,6 @@
 ---
 title: First business feature
-description: Add workspace notes with D1 persistence, Effect adapters, permissions, an authenticated page, and REST.
+description: Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.
 category: getting-started
 order: 25
 tags: [tutorial, capabilities, d1, authorization]
@@ -55,6 +55,12 @@ If `git apply --check` fails after you change the Starter, inspect the failed hu
 and apply the corresponding edits manually. Do not force a partial patch and
 continue. The steps below identify each registration point.
 
+The patch was recorded at commit `3c243d12` and does not apply cleanly to later
+revisions. To run the finished recipe as recorded, use that commit instead of `HEAD`
+in `git worktree add`. The patch also adds a `SeedWorkspaceNotes` layer, which the
+Starter does not use. Leave it out of a current checkout and write the one adapter
+described in step 3.
+
 ## 1. Give the resource a Workspace owner
 
 Add `workspaceNotes` to `packages/db/src/schema.ts`:
@@ -91,7 +97,7 @@ layout. Never reset a shared or deployed database to try a tutorial.
 ## 2. Define one capability contract
 
 Create `packages/capabilities/src/notes/workspace-notes.ts`. This small module owns
-the schemas, service, and both adapters. Its adjacent `workspace-notes.AGENTS.md`
+the schemas, service, and adapter. Its adjacent `workspace-notes.AGENTS.md`
 records ownership and pagination rules. Add the `./notes/*` export to
 `packages/capabilities/package.json` so callers can import the module directly. `CreateWorkspaceNote` validates one
 `body` field with a minimum of 1 and maximum of 500 characters. The output schema
@@ -128,12 +134,10 @@ your product requires trimmed or non-whitespace text. Both transport boundaries
 use it. Creating a note generates a fresh ID every time; this operation is not
 idempotent, so callers must not retry it automatically.
 
-## 3. Implement equivalent Seed and Live adapters
+## 3. Implement the Live adapter
 
-`SeedWorkspaceNotes` owns an Effect `Ref` inside its Layer. It stores notes with
-their Workspace IDs, filters before paging, and records `workspace_note.created`
-through the shared `AuditEventLog`. Its state lasts for that Layer's lifetime.
-Rebuilding the Seed runtime starts an empty notes collection.
+Each capability has one adapter, over D1. Development and tests run it against a
+local database, so there is no in-memory version to keep in step.
 
 `LiveWorkspaceNotes` resolves `Database` and `AuditEventLog` once while building
 its Layer. Each operation resolves `WorkspaceContext` at call time. The create
@@ -166,23 +170,21 @@ provenance, never the note text: spread `workspaceAuditAttribution(ctx)` into th
 audit event. API Token writes retain `actorType: 'api_token'`; web writes retain
 the authenticated user.
 
-The Live list query always includes
+The list query always includes
 `eq(workspaceNotes.workspaceId, ctx.workspace.id)`. It orders by `createdAt` and
-`id` descending, fetches `limit + 1` rows, and uses `cutKeysetPage`. Seed uses
-`seedKeysetPage` with the same ordering. Both use the repository cursor format,
-limit clamp, and empty-page behavior for malformed cursors.
+`id` descending, fetches `limit + 1` rows, and uses `cutKeysetPage`. It uses the
+repository cursor format, limit clamp, and empty-page behavior for malformed
+cursors.
 
 In `packages/capabilities/src/layers.ts`:
 
 - Add `WorkspaceNotes` to `CapabilityServices`.
-- Add `SeedWorkspaceNotes` to `SeedCore`. Its existing audit provision supplies
-  the shared Seed audit instance.
 - Add `LiveWorkspaceNotes` to `makeLiveCapabilitiesLayer`'s merge. Its existing
   D1 and audit provisions satisfy the new adapter.
 
-Keep adapter selection in the existing runtime. The `DB` binding selects Live;
-its absence selects Seed. Ordinary local development has persisted local D1 and
-therefore uses Live. `/demo` remains a synthetic preview and gains no notes page.
+The existing runtime builds this layer from the `DB` binding, so it needs no
+change. Without that binding, notes calls fail with `CapabilityUnavailable`.
+`/demo` remains a synthetic preview and gains no notes page.
 
 ## 4. Decide permissions before exposing the resource
 
@@ -360,8 +362,8 @@ includes the notes case in the ordinary suite.
 The protocol test exercises the actual HTTP handler with migrated local D1,
 reads through a newly constructed handler, checks the stored note and audit
 provenance, and refuses missing credentials, invalid input, and a token targeting
-a different Workspace. Its Seed pass verifies create/list and read-only token
-refusal. The browser test signs in a real member, creates a note, reloads, and
+a different Workspace. It also checks that a read-only token cannot create a note.
+The browser test signs in a real member, creates a note, reloads, and
 checks an independently authenticated outsider's access.
 
 Playwright writes `apps/web/playwright-report/notes.json`, a persistence
@@ -374,7 +376,7 @@ limitations. A passing render alone is not persistence or authorization evidence
 
 Rename the resource and choose its actual permissions before growing the UI.
 Add update or delete only when your first use case needs them, with Workspace
-predicates on every write and the matching Seed behavior. Include new data in
+predicates on every write. Include new data in
 your product's export and retention policy before offering that policy to users.
 This exercise adds no export, retention deadline, paid quota, file storage, or
 background job for notes.

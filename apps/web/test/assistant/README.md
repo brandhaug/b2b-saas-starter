@@ -36,7 +36,7 @@ process restart with saved partial output, and explicit Retry. The shared
 execution deadline has a separate deterministic regression:
 
 ```sh
-pnpm -C packages/capabilities exec vp test run src/developer-platform/assistant-conversation-execution.seed.test.ts
+pnpm -C packages/capabilities exec vp test run src/developer-platform/assistant-conversation-execution.test.ts
 E2E_PORT=3191 pnpm run validate
 ```
 

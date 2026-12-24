@@ -4,7 +4,7 @@ import { type SQL } from 'drizzle-orm'
 import { type BatchStatement } from '@b2b-saas-starter/db/service'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type ListPageInput, type Page } from '../internal/keyset-cursor.ts'
-import { type WorkspaceContext, type Actor } from '../workspace-context.ts'
+import { type WorkspaceContext } from '../workspace-context.ts'
 import { type NotificationEmailQueueBinding } from './notification-email-queue.ts'
 import { NotificationKind } from './notification-kinds.ts'
 import { type Locale } from '@b2b-saas-starter/i18n/locale'
@@ -33,15 +33,6 @@ export const MarkNotificationsReadInput = Schema.Struct({
   ids: Schema.Array(Schema.String)
 })
 export type MarkNotificationsReadInput = typeof MarkNotificationsReadInput.Type
-
-/**
- * Seed rows may carry an optional target user id so tests can exercise the
- * same actor scoping the Live layer applies. It is stripped from the DTO.
- */
-export type SeedNotification = Notification & {
-  readonly userId?: UserId | null
-  readonly event?: SystemNotificationEvent | undefined
-}
 
 /**
  * What a producer hands `create`. Identity-keyed by `workspaceId` rather than
@@ -103,32 +94,16 @@ export type NotifyWorkspaceOwnersInput = {
 }
 
 /**
- * The guard a prepared notification is conditional on, stated once in both
- * dialects: Live folds `sql` into the insert's `WHERE` so the rows commit
- * only alongside the transition that won, and Seed asks `holds` the same
- * question against its fixture. One type, so a producer cannot state the
- * condition for one adapter and forget the other.
- */
-export type PreparedNotificationCondition = {
-  readonly sql: SQL
-  readonly holds: Effect.Effect<boolean>
-}
-
-/**
  * A workspace-owner notification, prepared but not yet committed.
  *
  * `writes` are D1 statements the producer puts in its own batch, so the rows
- * land with the transition or not at all. Seed has no batch to join, so it
- * carries the same write as `commit` — an effect the producer runs at the
- * same point, after its own state change and before `publish`. `commit` is
- * where the condition is honoured on both sides.
+ * land with the transition or not at all.
  *
  * `publish` is the email fan-out and nothing else. It runs only after the
  * write has committed, and never writes a row itself.
  */
 export type PreparedWorkspaceOwnerNotifications = {
   readonly writes: ReadonlyArray<BatchStatement>
-  readonly commit: Effect.Effect<void>
   readonly publish: Effect.Effect<void>
 }
 
@@ -262,7 +237,7 @@ export type NotificationFeedInterface = {
 
   readonly prepareWorkspaceOwners: (
     input: NotifyWorkspaceOwnersInput,
-    condition?: PreparedNotificationCondition
+    condition?: SQL
   ) => Effect.Effect<PreparedWorkspaceOwnerNotifications, CapabilityUnavailable>
 
   /** The instant-email consumer's read. */
@@ -282,27 +257,11 @@ export class NotificationFeed extends Context.Service<
   NotificationFeedInterface
 >()('@b2b-saas-starter/capabilities/NotificationFeed') {}
 
-/** Options both adapters take: the optional producer binding. */
+/** The adapter's options: the optional producer binding. */
 export type NotificationFeedOptions = {
   readonly emailQueue?: NotificationEmailQueueBinding | undefined
 }
 
-export function visibleToActor(
-  userId: SeedNotification['userId'],
-  actor: Actor | null
-): boolean {
-  return visibleToUser(userId, actor?.userId)
-}
-
 /** A broadcast reaches everyone; an addressed row reaches its addressee. */
-export function visibleToUser(
-  rowUserId: SeedNotification['userId'],
-  viewerUserId: UserId | undefined
-): boolean {
-  return rowUserId === undefined || rowUserId === null || rowUserId === viewerUserId
-}
 
 /** Whether `createdAt` falls inside `[since, until)`; ISO strings compare lexically. */
-export function inDigestWindow(createdAt: string, window: DigestWindow): boolean {
-  return createdAt >= window.since && createdAt < window.until
-}

@@ -19,3 +19,12 @@ if (!session) {
   )
 }
 session.subscribe(() => {})
+
+// jsdom replaces `Uint8Array` with its own realm's, so Node's `TextEncoder` and
+// `Buffer` stop producing instances of the global. esbuild refuses to load in
+// that state, and the local D1 behind `./seeded-worker-env` loads it.
+Object.defineProperty(globalThis, 'Uint8Array', {
+  value: Object.getPrototypeOf(Buffer),
+  configurable: true,
+  writable: true
+})

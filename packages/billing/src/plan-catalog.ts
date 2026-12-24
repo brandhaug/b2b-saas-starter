@@ -126,7 +126,7 @@ export type SeatUsage = {
  * The seat half of the entitlement gate, as a read: the members page renders
  * an upgrade prompt when `overLimit` is true. Deliberately not a hard refusal
  * — a workspace may always add Members; a flat plan past its included seats
- * is asked to upgrade, not blocked (unlike `assertWithinPlanLimit`, which
+ * is asked to upgrade, not blocked (unlike `prepareResourceAdmission`, which
  * refuses creates at the ceiling).
  */
 export function seatUsage(plan: Plan, memberCount: number): SeatUsage {

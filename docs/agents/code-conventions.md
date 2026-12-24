@@ -39,8 +39,7 @@ decision function, and the predicate sets (`open`, `terminal`, `replayable`,
 - Where SQL mirrors a predicate set — partial index, trigger guard, retention
   `CASE` — the owner module's doc comment names the table and migration; the
   migration file itself is never edited after apply.
-- Contract tests pin legal transitions and refuse illegal ones for both the
-  Seed and Live adapters.
+- Contract tests pin legal transitions and refuse illegal ones.
 - No `xstate` or `@xstate/store` dependency: durable row state keeps guarded
   SQL as its concurrency authority, Effect owns in-process orchestration, and
   UI finite modes stay small pure reducers with direct tests.

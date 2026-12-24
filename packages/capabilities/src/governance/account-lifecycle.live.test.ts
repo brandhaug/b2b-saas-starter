@@ -232,8 +232,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
     })
   )
 
-  // The Seed half of this same list runs in index.test.ts against an
-  // equivalent roster.
   describe('live account lifecycle contract', () => {
     const cases = accountLifecycleContractCases(
       {

@@ -9,10 +9,8 @@ import { WorkspaceRole } from './workspace-identity.ts'
 
 /**
  * The invitations contract: the wire schemas, the service tag, the plugin
- * binding port, and the state-machine rules both adapters enforce. The Seed
- * adapter lives in [`workspace-invitations.seed.ts`](./workspace-invitations.seed.ts),
- * the D1 + plugin-binding adapter in
- * [`workspace-invitations.live.ts`](./workspace-invitations.live.ts).
+ * binding port, and the state-machine rules. The D1 + plugin-binding adapter
+ * lives in [`workspace-invitations.live.ts`](./workspace-invitations.live.ts).
  */
 
 export const InvitationStatus = Schema.Literals(invitationStatuses)
@@ -21,10 +19,9 @@ export type InvitationStatus = typeof InvitationStatus.Type
 /**
  * The owner of the `workspace_invitations.status` machine (ADR 0077).
  * Better Auth's organization plugin owns every status write; this module
- * declares the legal transition set both adapters pre-check against and the
- * named predicate sets around it, so Seed and Live refuse the same things
- * without restating the vocabulary. `canceled` is the plugin's single-`l`
- * spelling, kept byte for byte.
+ * declares the legal transition set and the named predicate sets around it,
+ * which the adapter checks before it calls the plugin. `canceled` is the
+ * plugin's single-`l` spelling, kept byte for byte.
  *
  * SQL mirrors that must stay in step, named rather than edited (migration
  * `20260907195706_organic_mercury`):
@@ -79,9 +76,9 @@ const invitationTransitions = {
 >
 
 /**
- * The status an event produces; `null` refuses the event — a settled
- * invitation is done. Seed routes its settle writes through here; Live's
- * writes stay the plugin's, pre-checked through the predicates above.
+ * The status an event produces; `null` refuses the event, because a settled
+ * invitation is done. The plugin performs the writes; the adapter pre-checks
+ * them through the predicates above.
  */
 export function nextInvitationStatus(
   status: InvitationStatus,
@@ -115,9 +112,8 @@ export type InvitationRef = {
 
 /**
  * Who is accepting. The email rides along because the invitation is addressed
- * to an address, not to a user id: both adapters refuse an invitation the
- * signed-in person is not the recipient of, and Seed has no `user` table to
- * look one up in.
+ * to an address, not to a user id: `accept` refuses an invitation the signed-in
+ * person is not the recipient of.
  */
 export type AcceptInvitationInput = InvitationRef & {
   readonly userId: UserId
@@ -228,20 +224,17 @@ export type WorkspaceInvitationBinding = {
 }
 
 /**
- * The invitation state machine's own rules, written once so both adapters
- * refuse the same things. Live checks them before it calls the plugin: the
- * plugin enforces them too, but only a pre-check makes the capability's answer
- * independent of which binding is wired, and the audit event needs the row
+ * The invitation state machine's own rules. The adapter checks them before it
+ * calls the plugin: the plugin enforces them too, but only a pre-check gives
+ * the capability's answer a machine reason, and the audit event needs the row
  * anyway.
  *
  * They are pure functions over an {@link Invitation} rather than interface
- * members on purpose: a read that has already fetched the row — the accept
- * page's preview — asks the same three questions the adapters ask, and a
- * `findForRecipient` on the interface would push the filter back into every
- * adapter instead.
+ * members on purpose: a read that has already fetched the row (the accept
+ * page's preview) asks the same three questions `accept` asks.
  *
- * A settled invitation — accepted, rejected, or cancelled — is done. Both
- * adapters and the accept page's preview refuse it here.
+ * A settled invitation (accepted, rejected, or cancelled) is done. `accept` and
+ * the accept page's preview refuse it here.
  */
 export function requirePending(
   invitation: Invitation
@@ -256,7 +249,7 @@ export function requirePending(
 
 /**
  * The one canonical form of an invited address, applied on every write and
- * every lookup by both adapters.
+ * every lookup.
  *
  * An address is the invitation's identity: `requireRecipient` compares case
  * insensitively, so `Ada@example.test` may accept an invitation addressed to

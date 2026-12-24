@@ -69,9 +69,8 @@ export type ImpersonationAwareSession = {
 
 /**
  * Refuses a forbidden account action for an impersonation session, and lets
- * every other session through. Pure: no store, no binding — both adapters and
- * the app's request boundary call this one function so the rule cannot drift
- * between them.
+ * every other session through. Pure: no store, no binding. The app's request
+ * boundary calls it, and `ImpersonationForbidden` carries the refusal.
  */
 export function refuseWhileImpersonating(
   session: ImpersonationAwareSession,
@@ -169,9 +168,9 @@ export type PlatformUserAdminBinding = {
 }
 
 /**
- * The notification the impersonated user receives, worded once for both
- * adapters. It fires when the session starts — the one moment guaranteed to
- * happen, since a session the admin never stops simply expires.
+ * The notification the impersonated user receives. It fires when the session
+ * starts, the one moment guaranteed to happen, since a session the admin never
+ * stops simply expires.
  */
 export function impersonationNotice(adminName: string) {
   const minutes = IMPERSONATION_SESSION_SECONDS / 60
@@ -193,7 +192,7 @@ export function impersonationNotice(adminName: string) {
 }
 
 /**
- * The two refusals both adapters make before any session is minted: a System
+ * The two refusals made before any session is minted: a System
  * Admin is never impersonated (their session would carry `/admin`, which is
  * exactly the escalation the plugin's `allowImpersonatingAdmins: false`
  * default also refuses), and an admin does not impersonate themself — the

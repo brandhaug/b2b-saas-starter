@@ -4,22 +4,21 @@ import {
   WebhookEndpointId,
   WorkspaceId
 } from '@b2b-saas-starter/db/ids'
+import { type webhookDeliveries } from '@b2b-saas-starter/db/schema/developer-platform'
 import { Effect, Exit } from 'effect'
 import { type ContractExpect } from '../governance/contract-expect.ts'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
 import { failureTag } from '../internal/failure-tag.ts'
-import { type SeedDeliveryFixture } from './webhook-store.seed.ts'
 import { type DeliveryView } from './webhook-delivery-view.ts'
 import { WebhookDeliveryAdmin } from './webhook-delivery-admin.ts'
 import { WebhookDispatch } from './webhook-dispatch.ts'
 
-// Both adapters receive these rows, including nullable attempt times and ties.
+// Includes null attempt times and timestamp ties, the edges of the page order.
 export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_z'),
     endpointId: WebhookEndpointId.make('wh_admin_a'),
-    workspaceId: WorkspaceId.make('wrk_live'),
     eventType: 'demo.event',
     status: 'dead_lettered',
     attempts: 6,
@@ -30,7 +29,6 @@ export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_y'),
     endpointId: WebhookEndpointId.make('wh_admin_b'),
-    workspaceId: WorkspaceId.make('wrk_other'),
     eventType: 'demo.event',
     status: 'failed_permanent',
     attempts: 1,
@@ -41,7 +39,6 @@ export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_null_z'),
     endpointId: WebhookEndpointId.make('wh_admin_b'),
-    workspaceId: WorkspaceId.make('wrk_other'),
     eventType: 'demo.event',
     status: 'dead_lettered',
     attempts: 1,
@@ -52,7 +49,6 @@ export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_null_a'),
     endpointId: WebhookEndpointId.make('wh_admin_a'),
-    workspaceId: WorkspaceId.make('wrk_live'),
     eventType: 'demo.event',
     status: 'failed_permanent',
     attempts: 1,
@@ -63,7 +59,6 @@ export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_ok'),
     endpointId: WebhookEndpointId.make('wh_admin_a'),
-    workspaceId: WorkspaceId.make('wrk_live'),
     eventType: 'demo.event',
     status: 'delivered',
     attempts: 1,
@@ -74,7 +69,6 @@ export const adminDeliveryFixtures = [
   {
     id: WebhookDeliveryId.make('whd_admin_retry'),
     endpointId: WebhookEndpointId.make('wh_admin_a'),
-    workspaceId: WorkspaceId.make('wrk_live'),
     eventType: 'demo.event',
     status: 'failed',
     attempts: 1,
@@ -82,7 +76,7 @@ export const adminDeliveryFixtures = [
     responseStatus: 503,
     payload: {}
   }
-] satisfies ReadonlyArray<SeedDeliveryFixture>
+] satisfies ReadonlyArray<typeof webhookDeliveries.$inferInsert>
 
 export function webhookDeliveryAdminContract(expect: ContractExpect) {
   return Effect.gen(function* () {

@@ -18,8 +18,7 @@ import { reportWebFailure } from '@/lib/observability'
  *
  * Best-effort by the same contract as `auth-audit/record.ts`: a failed write
  * is logged, never thrown — a governance hiccup must not fail the sign-in
- * exchange that triggered it. Under the Seed layer (no DB binding) `record`
- * is a no-op by design, so local dev without a database records nothing.
+ * exchange that triggered it.
  *
  * The hooks fire for credential accounts too (the email/password sign-up
  * path); those are excluded here — that lifecycle already has its own audit

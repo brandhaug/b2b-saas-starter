@@ -84,7 +84,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
       )
     }
-    // The Seed half of this same list runs in index.test.ts.
     describe('live workspace lifecycle contract', () => {
       const cases = workspaceLifecycleContractCases(
         { creator: UserId.make('usr_joiner'), existingSlug: 'live-lab' },

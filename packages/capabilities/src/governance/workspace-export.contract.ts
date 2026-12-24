@@ -9,14 +9,13 @@ import { WorkspaceContext } from '../workspace-context.ts'
 import { WorkspaceExports } from './workspace-export.ts'
 
 /**
- * The export contract, written once and run against both adapters —
- * capabilities invariant 4.
+ * The export contract: the behavior cases `workspace-export.live.test.ts` runs
+ * on D1.
  *
- * Only the part of the lifecycle both adapters own lives here. The artifact
- * half does not: Live writes bytes to R2 after a queue round trip, Seed
- * builds them inline, and each suite covers its own. What is shared is the
- * state machine every caller sees — what `request` hands back, what settles a
- * pending export, and what a settled one refuses.
+ * They pin the state machine every caller sees: what `request` hands back,
+ * what settles a pending export, and what a settled one refuses. The artifact
+ * half (R2 bytes, signed links) needs the suite's stub ports, so it lives
+ * there.
  */
 
 export type WorkspaceExportContractCase = {
@@ -41,9 +40,8 @@ export function workspaceExportContractCases(
     },
     {
       // `request` hands back the row it just wrote, and that row is pending:
-      // the artifact does not exist yet whichever adapter is answering. A
-      // Seed adapter returning `ready` would let the UI skip the progress
-      // state it must render against a real deployment.
+      // the artifact does not exist yet. Returning `ready` would let the UI
+      // skip the progress state it must render.
       name: 'request hands back a pending export that then appears in list',
       assert: Effect.gen(function* () {
         const exports = yield* WorkspaceExports
@@ -59,8 +57,8 @@ export function workspaceExportContractCases(
       })
     },
     {
-      // Settling is once-only on both sides, and the settlement is audited:
-      // a failed export is the outcome an operator most needs a trail for.
+      // Settling is once-only, and the settlement is audited: a failed export
+      // is the outcome an operator most needs a trail for.
       name: 'fail settles a pending export once and audits it',
       assert: Effect.gen(function* () {
         const exports = yield* WorkspaceExports

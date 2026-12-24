@@ -13,13 +13,9 @@ import {
 } from './platform-user-admin.ts'
 
 /**
- * The platform-user-admin contract, written once and run against both adapters
- * (capabilities invariant 4): `index.test.ts` against the Seed layer with no
- * D1, `platform-user-admin.live.test.ts` against Live on a real one.
- *
- * The cases assert only what both adapters can honestly promise: ban/unban
- * round-trips through `listUsers`, and a role change reports the new role from
- * its own read-back.
+ * The platform-user-admin contract: the behavior cases
+ * `platform-user-admin.live.test.ts` runs on D1. Ban/unban round-trips through
+ * `listUsers`, and a role change reports the new role from its own read-back.
  */
 
 export type UserAdminContractIds = {
@@ -96,8 +92,7 @@ export function platformUserAdminContractCases(
       name: 'changes a workspace role and reports it from the read-back',
       assert: Effect.gen(function* () {
         const admin = yield* PlatformUserAdmin
-        // The membership this case needs is part of the fixture on both sides:
-        // seed memberships and live rows are arranged by the harnesses.
+        // The harness plants the membership this case changes.
         const changed = yield* admin.changeWorkspaceRole({
           userId: ids.existing,
           workspaceId: ids.workspaceId,
@@ -224,7 +219,6 @@ export function platformUserAdminContractCases(
 export function platformUserAdminRecoveryContract(
   ids: UserAdminContractIds,
   records: ReadonlyArray<SecurityEvidenceRecord>,
-  source: SecurityEvidenceRecord['source'],
   expect: ContractExpect
 ) {
   return Effect.gen(function* () {
@@ -250,25 +244,22 @@ export function platformUserAdminRecoveryContract(
       })
     }
     expect(
-      records.map(({ kind, subjectId, workspaceId, source: recordSource }) => ({
+      records.map(({ kind, subjectId, workspaceId }) => ({
         kind,
         subjectId,
-        workspaceId,
-        source: recordSource
+        workspaceId
       }))
     ).toEqual([
-      { kind: 'account_banned', subjectId: ids.existing, workspaceId: null, source },
+      { kind: 'account_banned', subjectId: ids.existing, workspaceId: null },
       {
         kind: 'workspace_access_removed',
         subjectId: ids.existing,
-        workspaceId: ids.workspaceId,
-        source
+        workspaceId: ids.workspaceId
       },
       {
         kind: 'workspace_access_removed',
         subjectId: ids.existing,
-        workspaceId: ids.workspaceId,
-        source
+        workspaceId: ids.workspaceId
       }
     ])
   })

@@ -1,4 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { user } from '@b2b-saas-starter/db/schema/auth'
 import { notifications } from '@b2b-saas-starter/db/schema/notifications'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
 import { DateTime, Effect, Layer } from 'effect'
@@ -250,6 +251,92 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
           )
         )
         expect(afterRead).toBeNull()
+      })
+    )
+  })
+
+  describe('recipients', () => {
+    it.effect('emails a targeted row to its own user, not to every Member', () =>
+      Effect.gen(function* () {
+        const enqueued: Array<NotificationEmailQueueMessage> = []
+        yield* withFeed(
+          enqueued,
+          Effect.flatMap(NotificationFeed, (feed) =>
+            feed.create({
+              workspaceId: WorkspaceId.make('wrk_member_contract'),
+              userId: UserId.make('usr_mover'),
+              kind: 'workspace_member.role_changed',
+              title: 'Your role changed',
+              message: 'You are now an admin.'
+            })
+          )
+        )
+        expect(enqueued.map((message) => message.recipientUserId)).toEqual([
+          'usr_mover'
+        ])
+      })
+    )
+
+    it.effect('includes the start of a digest window and leaves out its end', () =>
+      Effect.gen(function* () {
+        const created = yield* withFeed(
+          [],
+          Effect.flatMap(NotificationFeed, (feed) =>
+            feed.create({
+              workspaceId: WorkspaceId.make('wrk_member_contract'),
+              userId: UserId.make('usr_bystander'),
+              kind: 'announcement',
+              title: 'Boundary',
+              message: 'Created exactly on the boundary.'
+            })
+          )
+        )
+        function selected(since: string, until: string) {
+          return withFeed(
+            [],
+            Effect.flatMap(NotificationFeed, (feed) =>
+              feed.listDigestCandidates({ since, until })
+            )
+          ).pipe(
+            Effect.map((candidates) =>
+              candidates.some(({ notification }) => notification.id === created.id)
+            )
+          )
+        }
+        const boundary = created.createdAt
+        expect(yield* selected(boundary, '2999-01-01T00:00:00.000Z')).toBe(true)
+        expect(yield* selected('1960-01-01T00:00:00.000Z', boundary)).toBe(false)
+      })
+    )
+
+    it.effect('gives digest recipients their stored locale and timezone', () =>
+      Effect.gen(function* () {
+        const db = yield* Database
+        yield* db
+          .update(user)
+          .set({ locale: 'nb', timeZone: 'Europe/Oslo' })
+          .where(eq(user.id, UserId.make('usr_owner')))
+        const candidates = yield* withFeed(
+          [],
+          Effect.gen(function* () {
+            const feed = yield* NotificationFeed
+            yield* feed.create({
+              workspaceId: WorkspaceId.make('wrk_live'),
+              userId: UserId.make('usr_owner'),
+              kind: 'announcement',
+              title: 'Notice',
+              message: 'Message'
+            })
+            return yield* feed.listDigestCandidates({
+              since: '1970-01-01T00:00:00.000Z',
+              until: '2999-01-01T00:00:00.000Z'
+            })
+          })
+        )
+        expect(
+          candidates.find(({ recipient }) => recipient.userId === 'usr_owner')
+            ?.recipient
+        ).toMatchObject({ locale: 'nb', timeZone: 'Europe/Oslo' })
       })
     )
   })

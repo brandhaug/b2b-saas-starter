@@ -256,5 +256,5 @@ export const make: Effect.Effect<
   return NotificationEmailEligibility.of({ instant, digest })
 })
 
-/** Composition root provides the existing Seed/Live services at this seam. */
+/** The composition root provides the services this policy reads. */
 export const layerWithoutDependencies = Layer.effect(NotificationEmailEligibility)(make)

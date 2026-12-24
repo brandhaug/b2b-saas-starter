@@ -1,15 +1,17 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
+import '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect } from 'effect'
 
-import { SeedLayer } from '@b2b-saas-starter/capabilities/layers'
-import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-fixture'
+import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-identity'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import {
   testWorkspaceContext,
   type Actor
 } from '@b2b-saas-starter/capabilities/workspace-context'
 
+import { provideCapabilities } from '../capabilities'
 import {
   workspaceRecoveryPayload,
   workspaceSuspensionGate
@@ -92,15 +94,15 @@ describe('workspace recovery projection', () => {
         'workspaceName'
       ])
       expect(JSON.stringify(owner)).not.toContain('private operator note')
-    }).pipe(Effect.provide(SeedLayer))
+    }).pipe(provideCapabilities)
   )
 })
 
 describe('workspace subtree gate', () => {
   it.effect('asks for verification from privileged roles only', () =>
     Effect.gen(function* () {
-      // The Seed authentication adapter never qualifies a session, so this
-      // states who is *asked* to verify, not who passes.
+      // None of these sessions carries stored evidence, so this states who is
+      // *asked* to verify, not who passes.
       const owner = yield* workspaceSuspensionGate('ses_owner').pipe(
         Effect.provide(
           testWorkspaceContext(
@@ -129,6 +131,6 @@ describe('workspace subtree gate', () => {
       expect(admin.strongAuthenticationRequired).toBe(true)
       // A plain member holds nothing privileged, so nothing is asked of them.
       expect(member.strongAuthenticationRequired).toBe(false)
-    }).pipe(Effect.provide(SeedLayer))
+    }).pipe(provideCapabilities)
   )
 })

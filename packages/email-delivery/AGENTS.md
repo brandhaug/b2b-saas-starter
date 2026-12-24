@@ -8,11 +8,11 @@ Owns send claims and sanitized delivery evidence across auth, invitations and no
 
 ## Pitfalls
 
-- Status transitions are explicit (ADR 0077): `delivery-transitions.ts` owns the evidence-rank lattice, the terminal/claimable/resend sets, the claim lease, the retry windows and the jittered retry backoff both adapters consult; inline status arrays belong there, never in adapters. The notification consumer's store-failure retry imports the same backoff. A scheduled attempt never lands past `retry_until`, so the window expires on the next claim.
+- Status transitions are explicit (ADR 0077): `delivery-transitions.ts` owns the evidence-rank lattice, the terminal/claimable/resend sets, the claim lease, the retry windows and the jittered retry backoff the adapter consults; inline status arrays belong there, never in the adapter. The notification consumer's store-failure retry imports the same backoff. A scheduled attempt never lands past `retry_until`, so the window expires on the next claim.
 - Keep transport calls outside persistence. Claim tokens fence failed outcomes. A late accepted receipt survives lease renewal; the persisted accepted marker forbids future submission even when no delivery event arrives.
 - `trackedAttempt` owns claim, send-outcome persistence and metrics; transport adapters supply an effect producing sanitized outcomes and classify their own failures.
 - An interrupted attempt can be retried after its lease only for notifications/digests within the original creation window. Consumers must recheck relevance, permissions and preferences before claiming.
 - Missing provider evidence is not proof of failure. An unmatched event may race the acceptance write; the trusted consumer retries it briefly.
 - Auth recovery uses the auth provider's fresh-credential flow. Retained records must never include rendered bodies, secret links, OTPs or raw provider payloads.
-- Changes to terminal ordering belong in the shared Seed/Live contract cases. Retention is not this package's: the shared retention rules in `capabilities` delete `email_deliveries` by creation time, so repeated events cannot keep evidence indefinitely.
+- Changes to terminal ordering belong in the contract cases, which the capabilities package runs on D1. Retention is not this package's: the shared retention rules in `capabilities` delete `email_deliveries` by creation time, so repeated events cannot keep evidence indefinitely.
 - A complaint can strengthen an existing failure without changing its status. Reordered weaker failure evidence must not erase it.

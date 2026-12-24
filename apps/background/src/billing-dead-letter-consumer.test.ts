@@ -111,8 +111,8 @@ const seatSyncBody = {
 /**
  * A D1 binding whose every read rejects. The `Billing` layer the entry builds
  * for itself then answers `CapabilityUnavailable`, which is the failure the
- * bounded fold exists for; the test env configures Stripe so the entry selects
- * the live layer rather than the seed no-op.
+ * bounded fold exists for; the env carries a complete Stripe
+ * configuration so the recovery passes the provider check and reaches D1.
  */
 function unreachable(): Promise<never> {
   return Promise.reject(new Error('d1 unreachable'))
@@ -164,7 +164,11 @@ function recoverWithUnreachableDatabase(attempts: number) {
   const events: Array<CapturedEvent> = []
   return recoverBillingDeadLetter(
     { id: `billing-dlq-a${attempts}`, body: seatSyncBody, attempts },
-    { DB: unreachableDatabase, STRIPE_SECRET_KEY: 'sk_test_x' }
+    {
+      DB: unreachableDatabase,
+      STRIPE_SECRET_KEY: 'sk_test_x',
+      STRIPE_PRICE_ID_TEAM: 'price_team_x'
+    }
   ).pipe(
     Effect.provide(
       Logger.layer([
@@ -210,18 +214,6 @@ describe('recoverBillingDeadLetter bounded fold', () => {
         outcome: 'unrecovered',
         skipReason: 'recovery_failed'
       })
-    })
-  )
-
-  it.effect('acks a recovered dead letter', () =>
-    Effect.gen(function* () {
-      // No `DB`: the seed capability layer recovers the workspace inline.
-      expect(
-        yield* recoverBillingDeadLetter(
-          { id: 'billing-dlq-ok', body: seatSyncBody, attempts: 1 },
-          {}
-        )
-      ).toBe('ack')
     })
   )
 

@@ -19,9 +19,8 @@ type WebhookDispatchContractCase = {
 /**
  * Signing secrets cross from capabilities into `apps/background` (dispatch)
  * and into the response encoders (create/rotate reveal), where spans, logs
- * and failure causes serialize whatever they hold. Run against
- * both adapters: Seed in `webhook-dispatch.test.ts`, Live in
- * `webhook-endpoints.live.test.ts`.
+ * and failure causes serialize whatever they hold.
+ * `webhook-endpoints.live.test.ts` runs these cases on D1.
  */
 export function webhookDispatchContractCases(
   expect: ContractExpect

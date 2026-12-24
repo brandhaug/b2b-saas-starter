@@ -150,5 +150,41 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         })
       )
     })
+
+    it.effect('re-reads the Live feed before digest selection', () => {
+      const notificationId = freshId('digest_read')
+      return inWorkspace(
+        'live-lab',
+        Effect.gen(function* () {
+          const db = yield* Database
+          yield* db.insert(notifications).values({
+            id: notificationId,
+            workspaceId: WorkspaceId.make('wrk_live'),
+            userId: UserId.make('usr_owner'),
+            kind: 'announcement',
+            title: 'Live digest read check',
+            message: 'Unread initially.',
+            readAt: null,
+            createdAt: '2026-08-02T10:00:00.000Z'
+          })
+          const eligibility = yield* NotificationEmailEligibility
+          const feed = yield* NotificationFeed
+          const selected = eligibility
+            .digest({
+              since: '2026-08-02T00:00:00.000Z',
+              until: '2026-08-03T00:00:00.000Z'
+            })
+            .pipe(
+              Effect.map((digest) =>
+                digest.candidates.map((candidate) => candidate.notification.id)
+              )
+            )
+          expect(yield* selected).toEqual([notificationId])
+          yield* feed.markRead([notificationId])
+          expect(yield* selected).toEqual([])
+        }),
+        { userId: UserId.make('usr_owner') }
+      )
+    })
   }
 )

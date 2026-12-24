@@ -1,3 +1,4 @@
+import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 import { type ContractExpect } from './contract-expect.ts'
@@ -8,21 +9,18 @@ import {
   AuditEventLog,
   type AuditEvent,
   type AuditView,
-  type ListAuditEventsInput,
-  type SeedAuditEventRow
+  type ListAuditEventsInput
 } from './audit-event-log.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 
 /**
- * The read contract, written once and run against both adapters — capabilities
- * invariant 4, the same shape as the membership / invitation / lifecycle
- * contracts.
+ * The audit read contract: the behavior cases `audit-event-log.live.test.ts`
+ * runs on D1.
  *
- * The cases run over a dataset both adapters install identically (see
- * `auditEventContractDataset`): three rows in one workspace, two actors, two
- * event types, staggered timestamps with one tie broken by id. Full-page
- * keyset pagination needs more rows than the fixed 100 cap, so it cannot be a
- * shared case — each adapter's test file covers it against its own data.
+ * The cases run over a planted dataset (see `auditEventContractDataset`): three
+ * rows in one workspace, two actors, two event types, staggered timestamps with
+ * one tie broken by id. Full-page keyset pagination needs more rows than the
+ * fixed 100 cap, so the suite covers it against its own data.
  */
 
 export type AuditEventLogContractCase = {
@@ -34,13 +32,19 @@ export type AuditEventLogContractCase = {
   >
 }
 
+type AuditContractRow = AuditEvent & {
+  readonly workspaceId: WorkspaceId
+  readonly actorUserId?: UserId
+  readonly actorType: AuditActorTypeValue
+}
+
 /**
- * The dataset every adapter installs before running the cases, all attributed
- * to one workspace so adapters can scope `list` to it.
+ * The rows the harness plants before the cases run, all attributed to one
+ * workspace so `list` can be scoped to it.
  */
 export function auditEventContractDataset(
   workspaceId: WorkspaceId
-): ReadonlyArray<SeedAuditEventRow> {
+): ReadonlyArray<AuditContractRow> {
   return [
     {
       id: 'aud_c_old',
@@ -125,9 +129,8 @@ export function auditEventLogContractCases(
     },
     {
       // `listGlobal` is unpaged, so its order and its cap are the whole
-      // answer: a Seed adapter that returned insertion order (or every row it
-      // held) would drift from Live's `ORDER BY createdAt DESC, id DESC LIMIT
-      // 100` without any membership assertion noticing.
+      // answer. Membership assertions alone would miss a query that dropped
+      // its `ORDER BY` or its `LIMIT`.
       name: 'lists every workspace newest-first, capped at one page',
       assert: Effect.gen(function* () {
         const audit = yield* AuditEventLog

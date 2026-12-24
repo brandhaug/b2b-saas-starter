@@ -8,8 +8,7 @@ export const PERSONAL_DATA_EXPORT_TTL_MS = 86_400_000
  * The owner of the `personal_data_exports` lifecycle (ADR 0077). The table
  * has no status column to declare transitions over: an archive is born
  * ready — `request` renders it synchronously — and dies by `expires_at`,
- * one TTL later. The predicates below are that whole machine; both adapters
- * compute horizons and refusals through them.
+ * one TTL later. The predicates below are that whole machine.
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `personal_data_exports_expiry_idx` pages cleanup by `(expires_at, id)`
@@ -18,7 +17,7 @@ export const PERSONAL_DATA_EXPORT_TTL_MS = 86_400_000
  *   clock.
  * - the cascading `user_id` and `session_id` foreign keys (same migration)
  *   delete an artifact with the account or session that asked for it;
- *   Live's download filter `expires_at > now` is the SQL mirror of
+ *   the download filter `expires_at > now` is the SQL mirror of
  *   {@link isExpiredPersonalDataExport}.
  * - the `assistant_workspace_suspension` trigger (migration
  *   `20260915114634_friendly_madame_hydra`) deletes a suspended workspace's

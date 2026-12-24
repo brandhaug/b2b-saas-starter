@@ -13,7 +13,7 @@ import {
   type DeliveryViewFilter
 } from './webhook-delivery-view.ts'
 
-/** The endpoints `adminDeliveryFixtures` deliver to, seeded by both passes. */
+/** The endpoints `adminDeliveryFixtures` deliver to; the suite inserts them first. */
 export const deliveryViewEndpoints = [
   {
     id: WebhookEndpointId.make('wh_admin_a'),
@@ -31,24 +31,10 @@ export const deliveryViewEndpoints = [
   }
 ]
 
-/** The Seed workspace records; the Live harness already holds both. */
-export const deliveryViewWorkspaces = [
-  {
-    id: WorkspaceId.make('wrk_live'),
-    slug: 'live-lab',
-    name: 'Live Lab',
-    planId: 'team'
-  },
-  {
-    id: WorkspaceId.make('wrk_other'),
-    slug: 'other-lab',
-    name: 'Other Lab',
-    planId: 'team'
-  }
-]
+/** The workspace records behind the fixture endpoints, as the live harness holds them. */
 
 /**
- * Delivery-view filters, run against both adapters over
+ * Delivery-view filters, run on D1 by `webhook-delivery-view.live.test.ts` over
  * `adminDeliveryFixtures` (whose terminal rows are the global list). The
  * cases pin the table-filter semantics (`internal/table-filter.ts`) on a
  * numeric field, a nullable timestamp and joined text, and the largest view

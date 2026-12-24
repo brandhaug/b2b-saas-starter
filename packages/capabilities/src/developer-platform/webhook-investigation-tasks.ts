@@ -31,8 +31,8 @@ import { WebhookDeliveries } from './webhook-deliveries.ts'
  * - the `webhook_investigation_tasks.status` column constraint restates the
  *   vocabulary below (schema in `packages/db`, migration
  *   `20260912202956_fresh_wild_pack`).
- * - the Live transition claim and the Seed claim guard pin the source row
- *   to `proposedInvestigationTaskStatus` — the only status a stored
+ * - the transition claim in `webhook-investigation-tasks.live.ts` pins the
+ *   source row to `proposedInvestigationTaskStatus`, the only status a stored
  *   transition may leave.
  */
 
@@ -80,9 +80,9 @@ export function nextInvestigationTaskStatus(
 }
 
 /**
- * The status a store writes when it claims a proposal for one outcome. Both
- * stores claim from `proposedInvestigationTaskStatus` alone, where every
- * outcome is legal.
+ * The status the store writes when it claims a proposal for one outcome. It
+ * claims from `proposedInvestigationTaskStatus` alone, where every outcome is
+ * legal.
  */
 export function claimedInvestigationTaskStatus(
   transition: InvestigationTaskTransition
@@ -190,7 +190,7 @@ export class WebhookInvestigationTasks extends Context.Service<
   }
 >()('@b2b-saas-starter/capabilities/WebhookInvestigationTasks') {}
 
-/** The two persistence adapters share all investigation and replay behavior. */
+/** The persistence port; `makeInvestigationTasks` owns all other behavior. */
 export type InvestigationTaskStore = {
   readonly get: (
     workspaceId: WorkspaceId,

@@ -58,7 +58,7 @@ type ReplayStore = {
   }) => Effect.Effect<ReplayReservation | null, CapabilityUnavailable>
 }
 
-/** Approval drift precedes ordinary eligibility, identically in every adapter. */
+/** Approval drift precedes ordinary eligibility. */
 function replayRefusal(source: ReplaySource, input: ReplayInput): string | null {
   if (
     input.expectedEndpointUrl !== undefined &&

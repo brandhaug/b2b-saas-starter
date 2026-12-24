@@ -1,16 +1,10 @@
 import { Option, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { type GlobalWebhookDelivery } from './webhook-delivery-admin.ts'
+import { type ListPageInput, type Page } from '../internal/keyset-cursor.ts'
 import {
-  clampPageLimit,
-  type ListPageInput,
-  type Page
-} from '../internal/keyset-cursor.ts'
-import {
-  asciiFold,
   isActiveTableFilter,
   tableFieldOperators,
-  tableFilterMatches,
   type TableFieldKind,
   type TableFilterOperandKind
 } from '../internal/table-filter.ts'
@@ -27,8 +21,8 @@ export type DeliveryViewField = typeof DeliveryViewField.Type
 
 /**
  * Each column of the global deliveries view: its table-field kind, which
- * fixes the operators it offers and how both interpreters compare it, and the
- * value the in-memory interpreter reads. `deliveryColumns`
+ * fixes the operators it offers and how it compares, and the value a page
+ * cursor carries for it. `deliveryColumns`
  * (`webhook-delivery-view.live.ts`) is the SQL side of the same record.
  */
 const deliveryFields = {
@@ -165,53 +159,12 @@ export function deliveryViewCursor(
   return null
 }
 
-function compare(left: string, right: string, direction: 'asc' | 'desc'): number {
-  if (left === right) {
-    return 0
-  }
-  let order = 1
-  if (left < right) {
-    order = -1
-  }
-  if (direction === 'desc') {
-    return -order
-  }
-  return order
-}
-
-function comparePosition(
-  row: GlobalWebhookDelivery,
-  position: Cursor,
-  view: DeliveryView
-): number {
-  for (const [index, sort] of view.sorts.entries()) {
-    const order = compare(
-      deliveryViewValue(row, sort.field),
-      position.values[index] ?? '',
-      sort.direction
-    )
-    if (order !== 0) {
-      return order
-    }
-  }
-  return compare(row.id, position.id, 'desc')
-}
-
 function positionOf(row: GlobalWebhookDelivery, view: DeliveryView): Cursor {
   return {
     view: encodeView(view),
     values: view.sorts.map((sort) => deliveryViewValue(row, sort.field)),
     id: row.id
   }
-}
-
-function matches(row: GlobalWebhookDelivery, filter: DeliveryViewFilter): boolean {
-  return tableFilterMatches(
-    filter,
-    deliveryOperandKind(filter.field),
-    deliveryFields[filter.field].value(row),
-    asciiFold
-  )
 }
 
 export function cutDeliveryViewPage(
@@ -226,26 +179,4 @@ export function cutDeliveryViewPage(
     nextCursor = Base64.encode(encodeCursor(positionOf(last, view)))
   }
   return { items, nextCursor }
-}
-
-export function seedDeliveryViewPage(
-  rows: ReadonlyArray<GlobalWebhookDelivery>,
-  input: ListGlobalDeliveriesInput | undefined
-): Page<GlobalWebhookDelivery> {
-  const view = deliveryView(input)
-  const cursor = deliveryViewCursor(input?.cursor, view)
-  if (cursor === null) {
-    return { items: [], nextCursor: null }
-  }
-  const filtered = rows.filter((row) => {
-    let accepts = view.filters.every((filter) => matches(row, filter))
-    if (view.match === 'any' && view.filters.length > 0) {
-      accepts = view.filters.some((filter) => matches(row, filter))
-    }
-    return accepts && (cursor === undefined || comparePosition(row, cursor, view) > 0)
-  })
-  const ordered = filtered.toSorted((left, right) =>
-    comparePosition(left, positionOf(right, view), view)
-  )
-  return cutDeliveryViewPage(ordered, clampPageLimit(input?.limit), view)
 }

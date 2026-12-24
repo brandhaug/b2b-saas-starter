@@ -1,8 +1,14 @@
+import {
+  LIVE_SUITE_TIMEOUT,
+  TestDatabase
+} from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { UserId } from '@b2b-saas-starter/db/ids'
+import { user } from '@b2b-saas-starter/db/schema/auth'
+import { Database } from '@b2b-saas-starter/db/service'
 import { EmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery'
-import { SeedEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.seed'
-import { Effect, type Scope } from 'effect'
-import { describe, expect, it } from '@effect/vitest'
+import { LiveEmailDelivery } from '@b2b-saas-starter/email-delivery/email-delivery.live'
+import { Effect, Layer } from 'effect'
+import { expect, layer } from '@effect/vitest'
 
 import {
   CloudflareEmailSendingEvent,
@@ -60,53 +66,60 @@ function delivery(body: unknown, attempts = 1) {
   })
 }
 
-function withSeed<A>(program: Effect.Effect<A, unknown, EmailDelivery | Scope.Scope>) {
-  return program.pipe(
-    Effect.provide(SeedEmailDelivery([{ id: UserId.make('usr_1'), email: recipient }]))
-  )
-}
-
-function seedAccepted() {
-  return Effect.gen(function* () {
-    const emailDelivery = yield* EmailDelivery
-    const claim = yield* emailDelivery.claim({
-      id: 'email_1',
-      purpose: 'notification',
-      recipient,
-      userId: UserId.make('usr_1'),
-      workspaceId: null
-    })
-    expect(claim).not.toBeNull()
-    if (claim === null) {
-      return emailDelivery
-    }
-    yield* emailDelivery.recordOutcome('email_1', claim.token, {
-      status: 'accepted',
-      providerMessageId: 'msg_1'
-    })
-    return emailDelivery
+/** The recipient's account, which every send record references. */
+const RecipientAccount = Layer.effectDiscard(
+  Effect.gen(function* () {
+    const db = yield* Database
+    yield* db
+      .insert(user)
+      .values({ id: UserId.make('usr_1'), email: recipient, name: 'Recipient' })
   })
-}
+)
 
-describe('processEmailEventMessage', () => {
-  it.effect('applies a trusted delivered event through the seed capability', () =>
-    withSeed(
+const EmailDeliveryOnD1 = Layer.merge(LiveEmailDelivery, RecipientAccount).pipe(
+  Layer.provide(TestDatabase)
+)
+
+/** Records `email_<name>` as accepted by the provider under `msg_<name>`. */
+const acceptEmail = Effect.fn('EmailEventsTest.acceptEmail')(function* (name: string) {
+  const emailDelivery = yield* EmailDelivery
+  const claim = yield* emailDelivery.claim({
+    id: `email_${name}`,
+    purpose: 'notification',
+    recipient,
+    userId: UserId.make('usr_1'),
+    workspaceId: null
+  })
+  if (claim === null) {
+    return expect.fail(`expected a send claim for email_${name}`)
+  }
+  yield* emailDelivery.recordOutcome(`email_${name}`, claim.token, {
+    status: 'accepted',
+    providerMessageId: `msg_${name}`
+  })
+})
+
+layer(EmailDeliveryOnD1, { timeout: LIVE_SUITE_TIMEOUT })(
+  'processEmailEventMessage',
+  (it) => {
+    it.effect('applies a trusted delivered event to the stored send record', () =>
       Effect.gen(function* () {
-        yield* seedAccepted()
-        const outcome = yield* processEmailEventMessage(delivery(event()), {
-          CLOUDFLARE_EMAIL_FROM: from
-        })
+        yield* acceptEmail('delivered')
+        const outcome = yield* processEmailEventMessage(
+          delivery(event({ messageId: 'msg_delivered' })),
+          {
+            CLOUDFLARE_EMAIL_FROM: from
+          }
+        )
         const emails = yield* EmailDelivery
-        const record = yield* emails.get('email_1')
+        const record = yield* emails.get('email_delivered')
         expect(outcome).toBe('ack')
         expect(record?.status).toBe('delivered')
         expect(record?.lastEventId).toBe('evt_1')
       })
     )
-  )
 
-  it.effect('acks malformed, untrusted, and unconfigured events', () =>
-    withSeed(
+    it.effect('acks malformed, untrusted, and unconfigured events', () =>
       Effect.gen(function* () {
         const malformed = yield* processEmailEventMessage(
           delivery({ type: 'not-an-email-event' }),
@@ -136,10 +149,8 @@ describe('processEmailEventMessage', () => {
         ])
       })
     )
-  )
 
-  it.effect('maps deferred, bounce, rejection, and complaint lifecycle events', () =>
-    withSeed(
+    it.effect('maps deferred, bounce, rejection, and complaint lifecycle events', () =>
       Effect.gen(function* () {
         const cases = [
           ['cf.email.sending.message.deferred', 'delayed'],
@@ -165,21 +176,7 @@ describe('processEmailEventMessage', () => {
           }
           const body = event(options)
           const emails = yield* EmailDelivery
-          const claimed = yield* emails.claim({
-            id: `email_${type}`,
-            purpose: 'notification',
-            recipient,
-            userId: UserId.make('usr_1'),
-            workspaceId: null
-          })
-          expect(claimed).not.toBeNull()
-          if (claimed === null) {
-            continue
-          }
-          yield* emails.recordOutcome(`email_${type}`, claimed.token, {
-            status: 'accepted',
-            providerMessageId: `msg_${type}`
-          })
+          yield* acceptEmail(type)
           const outcome = yield* processEmailEventMessage(delivery(body), {
             CLOUDFLARE_EMAIL_FROM: from
           })
@@ -189,12 +186,10 @@ describe('processEmailEventMessage', () => {
         }
       })
     )
-  )
 
-  it.effect(
-    'retries an event with no matching send record for queue DLQ handling',
-    () =>
-      withSeed(
+    it.effect(
+      'retries an event with no matching send record for queue DLQ handling',
+      () =>
         Effect.gen(function* () {
           const first = yield* processEmailEventMessage(delivery(event(), 1), {
             CLOUDFLARE_EMAIL_FROM: from
@@ -205,48 +200,36 @@ describe('processEmailEventMessage', () => {
           expect(first).toBe('retry')
           expect(last).toBe('retry')
         })
-      )
-  )
+    )
 
-  it.effect('does not regress a duplicate event and acks it immediately', () =>
-    withSeed(
+    it.effect('does not regress a duplicate event and acks it immediately', () =>
       Effect.gen(function* () {
-        yield* seedAccepted()
-        const first = yield* processEmailEventMessage(delivery(event(), 1), {
-          CLOUDFLARE_EMAIL_FROM: from
-        })
-        const duplicate = yield* processEmailEventMessage(delivery(event(), 1), {
-          CLOUDFLARE_EMAIL_FROM: from
-        })
+        yield* acceptEmail('duplicate')
+        const first = yield* processEmailEventMessage(
+          delivery(event({ messageId: 'msg_duplicate' }), 1),
+          {
+            CLOUDFLARE_EMAIL_FROM: from
+          }
+        )
+        const duplicate = yield* processEmailEventMessage(
+          delivery(event({ messageId: 'msg_duplicate' }), 1),
+          {
+            CLOUDFLARE_EMAIL_FROM: from
+          }
+        )
         const emails = yield* EmailDelivery
-        const record = yield* emails.get('email_1')
+        const record = yield* emails.get('email_duplicate')
         expect(first).toBe('ack')
         expect(duplicate).toBe('ack')
         expect(record?.status).toBe('delivered')
         expect(record?.lastEventId).toBe('evt_1')
       })
     )
-  )
 
-  it.effect('lets a later complaint strengthen a prior soft-bounce outcome', () =>
-    withSeed(
+    it.effect('lets a later complaint strengthen a prior soft-bounce outcome', () =>
       Effect.gen(function* () {
         const emailDelivery = yield* EmailDelivery
-        const claim = yield* emailDelivery.claim({
-          id: 'email_complaint',
-          purpose: 'notification',
-          recipient,
-          userId: UserId.make('usr_1'),
-          workspaceId: null
-        })
-        expect(claim).not.toBeNull()
-        if (claim === null) {
-          return
-        }
-        yield* emailDelivery.recordOutcome('email_complaint', claim.token, {
-          status: 'accepted',
-          providerMessageId: 'msg_complaint'
-        })
+        yield* acceptEmail('complaint')
 
         const bounced = yield* processEmailEventMessage(
           delivery(
@@ -280,5 +263,5 @@ describe('processEmailEventMessage', () => {
         })
       })
     )
-  )
-})
+  }
+)
