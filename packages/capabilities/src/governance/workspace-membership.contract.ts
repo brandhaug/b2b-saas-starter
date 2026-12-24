@@ -1,6 +1,6 @@
 import { type UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type MembershipChangeRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -55,8 +55,7 @@ export type MembershipContractCase = {
 }
 
 export function workspaceMembershipContractCases(
-  ids: MembershipContractIds,
-  expect: ContractExpect
+  ids: MembershipContractIds
 ): ReadonlyArray<MembershipContractCase> {
   return [
     {
@@ -166,7 +165,7 @@ export function workspaceMembershipContractCases(
         yield* Effect.ignore(membership.removeMember({ userId: ids.stranger }))
         const after = yield* membership.listMembers
 
-        expect(after.length).toBe(before.length)
+        expect(after).toHaveLength(before.length)
         expect(after.some((each) => each.id === ids.member)).toBe(true)
       })
     },

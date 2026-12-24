@@ -30,7 +30,7 @@ constraints; [Effect examples](effect-examples.md) point to current implementati
 Stored status machines follow [ADR 0077](../adr/0077-explicit-state-machine-transitions.md):
 one owner module per machine declares the states (imported from
 `@b2b-saas-starter/db` enums), an exhaustive transition map or one named
-decision function, and the predicate sets (`open`, `terminal`, `replayable`,
+decision function when this repository writes the status, and the predicate sets (`open`, `terminal`, `replayable`,
 `settled`) surrounding it.
 
 - Adapters never write a status literal inline; they route through the owner

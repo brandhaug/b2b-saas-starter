@@ -25,15 +25,9 @@ export class RawD1 extends Context.Service<RawD1, D1Binding>()(
   '@b2b-saas-starter/db/RawD1'
 ) {}
 
-// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a curried factory call, not an un-new-ed error constructor
-class D1BindingMissing extends Schema.TaggedError<D1BindingMissing>()(
-  'D1BindingMissing',
-  {}
-) {}
-
 function refuseQuery(): Promise<never> {
-  // oxlint-disable-next-line effect/noNewPromise -- D1Binding is a Promise API; this stands in for a binding whose calls reject
-  return Promise.reject(new D1BindingMissing())
+  // oxlint-disable-next-line effect/noNewPromise, effect/noNewError -- D1Binding is a Promise API; this stands in for a binding whose calls reject
+  return Promise.reject(new Error('The DB binding is missing'))
 }
 
 const unboundStatement: ReturnType<D1Binding['prepare']> = {

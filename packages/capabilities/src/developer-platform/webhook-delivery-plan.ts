@@ -263,10 +263,6 @@ export const settledDeliveryStatuses: ReadonlyArray<WebhookDeliveryStatus> =
     Object.values(webhookDeliveryTransitions[status]).every((target) => target === null)
   )
 
-export function isSettledDeliveryStatus(status: WebhookDeliveryStatus): boolean {
-  return settledDeliveryStatuses.includes(status)
-}
-
 /**
  * The statuses an operator may replay: anything that has failed. A `pending`
  * row has not dispatched yet and a `delivered` row needs no operator help, so

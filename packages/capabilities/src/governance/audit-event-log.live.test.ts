@@ -19,9 +19,8 @@ import { auditEventLogContractCases } from './audit-event-log.contract.ts'
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live audit event log', (it) => {
   describe('live audit event read contract', () => {
-    const cases = auditEventLogContractCases(
-      (input) => Effect.flatMap(AuditEventLog, (log) => log.list(input)),
-      expect
+    const cases = auditEventLogContractCases((input) =>
+      Effect.flatMap(AuditEventLog, (log) => log.list(input))
     )
     for (const contractCase of cases) {
       it.effect(contractCase.name, () => inWorkspace('audit-lab', contractCase.assert))

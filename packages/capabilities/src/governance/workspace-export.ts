@@ -56,42 +56,16 @@ export type WorkspaceExport = typeof WorkspaceExport.Type
  */
 
 /** The status a request births; the only status the worker settles. */
-export const initialWorkspaceExportStatus: WorkspaceExportStatus = 'pending'
-
-/** The statuses a settled export holds — retention's eligible set. */
-export const settledWorkspaceExportStatuses: ReadonlyArray<WorkspaceExportStatus> = [
-  'ready',
-  'failed'
-]
-
-/**
- * The status a completed build writes. Every write site guards on the
- * pending status first (`pendingWhere`), so the target is legal by the map
- * below.
- */
-export const completedWorkspaceExportStatus: WorkspaceExportStatus = 'ready'
-
-/**
- * The status a failed build writes, under the same pending guards as
- * {@link completedWorkspaceExportStatus}.
- */
-export const failedWorkspaceExportStatus: WorkspaceExportStatus = 'failed'
-
-export function isPendingWorkspaceExport(status: WorkspaceExportStatus): boolean {
-  return status === initialWorkspaceExportStatus
-}
-
-/** The signed-link gate: only a completed export has an artifact to serve. */
-export function isReadyWorkspaceExport(status: WorkspaceExportStatus): boolean {
-  return status === completedWorkspaceExportStatus
-}
+export const initialWorkspaceExportStatus = 'pending' satisfies WorkspaceExportStatus
 
 /** The outcomes that settle a pending export. */
-export type WorkspaceExportSettlement = 'completed' | 'failed'
+type WorkspaceExportSettlement = 'completed' | 'failed'
 
 /**
  * The declared transition map: `pending` settles either way; `ready` and
- * `failed` are terminal and refuse everything.
+ * `failed` are terminal and refuse everything. The statuses below are read
+ * from it, so the adapter's writes and retention's filters cannot disagree
+ * with it.
  */
 const workspaceExportTransitions = {
   pending: { completed: 'ready', failed: 'failed' },
@@ -102,12 +76,23 @@ const workspaceExportTransitions = {
   Record<WorkspaceExportSettlement, WorkspaceExportStatus | null>
 >
 
-/** The status a settlement produces; `null` refuses it — settled exports never move. */
-export function nextWorkspaceExportStatus(
-  status: WorkspaceExportStatus,
-  settlement: WorkspaceExportSettlement
-): WorkspaceExportStatus | null {
-  return workspaceExportTransitions[status][settlement]
+/** The statuses a settled export holds — retention's eligible set. */
+export const settledWorkspaceExportStatuses: ReadonlyArray<WorkspaceExportStatus> =
+  workspaceExportStatuses.filter((status) =>
+    Object.values(workspaceExportTransitions[status]).every((target) => target === null)
+  )
+
+/** The status a completed build writes; every write guards on pending (`pendingWhere`). */
+export const completedWorkspaceExportStatus: WorkspaceExportStatus =
+  workspaceExportTransitions[initialWorkspaceExportStatus].completed
+
+/** The status a failed build writes, under the same pending guards. */
+export const failedWorkspaceExportStatus: WorkspaceExportStatus =
+  workspaceExportTransitions[initialWorkspaceExportStatus].failed
+
+/** The signed-link gate: only a completed export has an artifact to serve. */
+export function isReadyWorkspaceExport(status: WorkspaceExportStatus): boolean {
+  return status === completedWorkspaceExportStatus
 }
 
 /**

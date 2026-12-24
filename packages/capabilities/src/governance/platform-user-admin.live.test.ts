@@ -59,8 +59,7 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
                 admin: UserId.make('usr_sysadmin')
               },
-              records,
-              expect
+              records
             ),
             { userId: UserId.make('usr_owner') },
             {
@@ -318,16 +317,13 @@ layer(UserAdminDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         })
     )
     describe('live platform user admin contract', () => {
-      for (const contractCase of platformUserAdminContractCases(
-        {
-          existing: UserId.make('usr_owner'),
-          outsider: UserId.make('usr_outsider'),
-          unknown: UserId.make('usr_nobody'),
-          workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
-          admin: UserId.make('usr_sysadmin')
-        },
-        expect
-      )) {
+      for (const contractCase of platformUserAdminContractCases({
+        existing: UserId.make('usr_owner'),
+        outsider: UserId.make('usr_outsider'),
+        unknown: UserId.make('usr_nobody'),
+        workspaceId: WorkspaceId.make('wrk_user_admin_contract'),
+        admin: UserId.make('usr_sysadmin')
+      })) {
         it.effect(contractCase.name, () =>
           Effect.gen(function* () {
             const db = yield* Database

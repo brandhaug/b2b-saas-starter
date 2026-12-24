@@ -18,18 +18,19 @@ export type InvitationStatus = typeof InvitationStatus.Type
 
 /**
  * The owner of the `workspace_invitations.status` machine (ADR 0077).
- * Better Auth's organization plugin owns every status write; this module
- * declares the legal transition set and the named predicate sets around it,
- * which the adapter checks before it calls the plugin. `canceled` is the
- * plugin's single-`l` spelling, kept byte for byte.
+ * Better Auth's organization plugin owns every status write, so there is no
+ * transition map here: `pending` settles once to any other status and never
+ * moves again, and the adapter checks {@link isPendingInvitation} before it
+ * calls the plugin. A pending invitation past `expiresAt` is refused by
+ * `requireUnexpired` and stays `pending` for retention to age out.
+ * `canceled` is the plugin's single-`l` spelling, kept byte for byte.
  *
  * SQL mirrors that must stay in step, named rather than edited (migration
  * `20260907195706_organic_mercury`):
  * - the `workspace_invitation_terminal_insert` and
  *   `workspace_invitation_terminal_update` triggers stamp `terminalAt` on
  *   every row whose status is not `pending` and clear it on return to
- *   `pending` — terminal means exactly `status <> 'pending'`, which is what
- *   {@link terminalInvitationStatuses} enumerates.
+ *   `pending`: terminal means exactly `status <> 'pending'`.
  * - `workspace_invitations_retention_idx` orders retention by
  *   `CASE WHEN status = 'pending' THEN expiresAt ELSE terminalAt END`: a
  *   pending invitation dies by `expiresAt`, a terminal one by `terminalAt`.
@@ -40,51 +41,9 @@ export type InvitationStatus = typeof InvitationStatus.Type
 /** The status a new invitation is born with — the plugin's only creation status. */
 export const initialInvitationStatus: InvitationStatus = 'pending'
 
-/** Every status a settled invitation holds. */
-export const terminalInvitationStatuses: ReadonlyArray<InvitationStatus> = [
-  'accepted',
-  'rejected',
-  'canceled'
-]
-
+/** The only status an invitation can be accepted, rejected or canceled from. */
 export function isPendingInvitation(status: InvitationStatus): boolean {
   return status === initialInvitationStatus
-}
-
-/** Terminal exactly as the `terminalAt` triggers decide it: not pending. */
-export function isTerminalInvitation(status: InvitationStatus): boolean {
-  return !isPendingInvitation(status)
-}
-
-/** The ways a pending invitation can settle. */
-export type InvitationEvent = 'accepted' | 'rejected' | 'canceled'
-
-/**
- * The declared transition map: `pending` settles to any terminal status,
- * terminal statuses never move. Expiry is time-based, not a transition: a
- * pending invitation past `expiresAt` is refused by `requireUnexpired`, and
- * the row stays `pending` for the retention CASE to age out.
- */
-const invitationTransitions = {
-  pending: { accepted: 'accepted', rejected: 'rejected', canceled: 'canceled' },
-  accepted: { accepted: null, rejected: null, canceled: null },
-  rejected: { accepted: null, rejected: null, canceled: null },
-  canceled: { accepted: null, rejected: null, canceled: null }
-} as const satisfies Record<
-  InvitationStatus,
-  Record<InvitationEvent, InvitationStatus | null>
->
-
-/**
- * The status an event produces; `null` refuses the event, because a settled
- * invitation is done. The plugin performs the writes; the adapter pre-checks
- * them through the predicates above.
- */
-export function nextInvitationStatus(
-  status: InvitationStatus,
-  event: InvitationEvent
-): InvitationStatus | null {
-  return invitationTransitions[status][event]
 }
 
 /**

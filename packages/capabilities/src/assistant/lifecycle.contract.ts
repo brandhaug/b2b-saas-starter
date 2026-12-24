@@ -1,7 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { ConversationUnavailable } from '../developer-platform/assistant-conversation.ts'
 import { Effect } from 'effect'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { AssistantDirectory } from './directory.ts'
 import {
   AssistantConversationLifecycle,
@@ -9,7 +9,7 @@ import {
   type AssistantLifecycleBinding
 } from './lifecycle.ts'
 
-export function assistantLifecycleContractCases(expect: ContractExpect) {
+export function assistantLifecycleContractCases() {
   return [
     {
       name: 'refuses private export when conversation storage is unconfigured',
@@ -168,14 +168,18 @@ export function assistantLifecycleContractCases(expect: ContractExpect) {
           yield* lifecycle.deleteOwned(UserId.make('other'), 'cleanup')
           expect((yield* directory.get('cleanup'))?.deletedAt).toBe(null)
           yield* lifecycle.deleteOwned(UserId.make('cleanup-owner'), 'cleanup')
-          expect((yield* directory.get('cleanup'))?.deletedAt === null).toBe(false)
+          expect((yield* directory.get('cleanup'))?.deletedAt).toEqual(
+            expect.any(String)
+          )
           expect((yield* lifecycle.cleanup().pipe(Effect.result))._tag).toBe('Failure')
           expect((yield* directory.get('cleanup'))?.cleanedAt).toBe(null)
           shouldFail = false
           yield* lifecycle.cleanup()
           yield* lifecycle.cleanup()
           expect(deleted.filter((id) => id === 'cleanup')).toHaveLength(1)
-          expect((yield* directory.get('cleanup'))?.cleanedAt === null).toBe(false)
+          expect((yield* directory.get('cleanup'))?.cleanedAt).toEqual(
+            expect.any(String)
+          )
         }).pipe(
           Effect.provide(AssistantConversationLifecycleLayer(host)),
           Effect.provideService(AssistantDirectory, directory)

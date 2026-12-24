@@ -103,7 +103,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
   })
 
   describe('live workspace export contract', () => {
-    for (const contractCase of workspaceExportContractCases(expect)) {
+    for (const contractCase of workspaceExportContractCases()) {
       it.effect(contractCase.name, () =>
         inWorkspace(
           'live-lab',

@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 
 import { AccountLifecycle } from './account-lifecycle.ts'
 import { AuditEventLog } from './audit-event-log.ts'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type AccountDeletionBlocked, type AccountDeletionRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -39,8 +39,7 @@ export type AccountLifecycleContractCase = {
 }
 
 export function accountLifecycleContractCases(
-  ids: AccountLifecycleContractIds,
-  expect: ContractExpect
+  ids: AccountLifecycleContractIds
 ): ReadonlyArray<AccountLifecycleContractCase> {
   return [
     {
@@ -49,7 +48,7 @@ export function accountLifecycleContractCases(
         const lifecycle = yield* AccountLifecycle
         const plan = yield* lifecycle.planDeletion(ids.stuckOwner)
         expect(plan.canDelete).toBe(false)
-        expect(plan.steps.length).toBe(1)
+        expect(plan.steps).toHaveLength(1)
         expect(plan.steps[0]?.action).toBe('blocked_sole_owner')
       })
     },
@@ -59,7 +58,7 @@ export function accountLifecycleContractCases(
         const lifecycle = yield* AccountLifecycle
         const plan = yield* lifecycle.planDeletion(ids.planner)
         expect(plan.canDelete).toBe(true)
-        expect(plan.steps.length).toBe(1)
+        expect(plan.steps).toHaveLength(1)
         expect(plan.steps[0]?.action).toBe('leave')
       })
     },
@@ -82,7 +81,7 @@ export function accountLifecycleContractCases(
         )
         const after = yield* lifecycle.planDeletion(ids.stuckOwner)
         // The membership survives, so the user can still go transfer ownership.
-        expect(after.steps.length).toBe(1)
+        expect(after.steps).toHaveLength(1)
         expect(after.steps[0]?.action).toBe('blocked_sole_owner')
       })
     },
@@ -98,7 +97,7 @@ export function accountLifecycleContractCases(
         // teardown ran, which is the whole reason the delete rides the
         // store's own endpoint.
         const after = yield* lifecycle.planDeletion(ids.planner)
-        expect(after.steps.length).toBe(1)
+        expect(after.steps).toHaveLength(1)
       })
     },
     {

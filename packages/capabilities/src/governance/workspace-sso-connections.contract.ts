@@ -1,5 +1,5 @@
 import { Effect, Option, Redacted } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type MembershipChangeRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -53,8 +53,7 @@ function oidcCreate(domain: string): CreateSsoConnectionInput {
  * must not share one. `domainFor` maps a case's slot to its domain.
  */
 export function workspaceSsoConnectionsContractCases(
-  domainFor: (slot: string) => string,
-  expect: ContractExpect
+  domainFor: (slot: string) => string
 ): ReadonlyArray<SsoContractCase> {
   return [
     {

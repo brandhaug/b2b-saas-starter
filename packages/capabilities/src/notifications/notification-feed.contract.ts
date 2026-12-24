@@ -1,6 +1,6 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
 import { NotificationFeed, type Notification } from './notification-feed.ts'
@@ -69,8 +69,7 @@ export type NotificationFeedContractCase = {
 }
 
 export function notificationFeedContractCases(
-  freshIds: () => NotificationFeedContractDataset,
-  expect: ContractExpect
+  freshIds: () => NotificationFeedContractDataset
 ): ReadonlyArray<NotificationFeedContractCase> {
   // Each case mints its own dataset: the cases mutate the feed, so one shared
   // dataset would let case order decide the outcome.
@@ -177,9 +176,9 @@ export function notificationFeedContractCases(
         // Zero clamps up to one row; the default covers both visible rows
         // and names no next page.
         const zero = yield* feed.listPage({ limit: 0 })
-        expect(zero.items.length).toBe(1)
+        expect(zero.items).toHaveLength(1)
         const whole = yield* feed.listPage()
-        expect(whole.items.length).toBe(2)
+        expect(whole.items).toHaveLength(2)
         expect(whole.nextCursor).toBe(null)
       })
     )

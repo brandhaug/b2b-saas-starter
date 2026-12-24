@@ -2,7 +2,7 @@
 
 Invite an address, cancel a pending invitation, accept one. Accepting creates the membership; [`workspace-membership`](workspace-membership.AGENTS.md) owns every other membership change. Writes go through the `WorkspaceInvitationBinding` port, reads through Drizzle.
 
-- `workspace-invitations.ts` is the transition owner module (ADR 0077): it declares the `pending → accepted | rejected | canceled` set, the `isPendingInvitation` / `isTerminalInvitation` predicate sets, and the status a new invitation births. The adapter routes its status reads through it; its doc comment names the `workspace_invitation_terminal_*` triggers and the `workspace_invitations_retention_idx` CASE that mirror the sets in SQL.
+- `workspace-invitations.ts` is the transition owner module (ADR 0077): it declares the status a new invitation is born with and `isPendingInvitation`, the check before every decision. Better Auth writes the status, so there is no transition map; its doc comment names the `workspace_invitation_terminal_*` triggers and the `workspace_invitations_retention_idx` CASE that mirror the sets in SQL.
 
 ## Contracts
 

@@ -149,8 +149,7 @@ describe('security recovery evidence', () => {
             kind: 'api_token_revoked',
             subjectId: 'token-1',
             workspaceId: null,
-            occurredAt: '2026-01-01T00:00:00.000Z',
-            source: 'live'
+            occurredAt: '2026-01-01T00:00:00.000Z'
           } satisfies SecurityEvidenceRecord
           yield* Effect.promise(() =>
             makeHttpSecurityEvidenceSink({

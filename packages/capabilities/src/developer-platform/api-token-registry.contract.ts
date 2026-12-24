@@ -1,7 +1,7 @@
 import { ApiTokenId } from '@b2b-saas-starter/db/ids'
 import { Effect, Redacted } from 'effect'
 import { TestClock } from 'effect/testing'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { failureTag } from '../internal/failure-tag.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
@@ -17,7 +17,7 @@ const START_ISO = '2027-01-15T08:00:00.000Z'
 const MINUTE = '2027-01-15T08:01:00.000Z'
 const HOUR = '2027-01-15T09:00:00.000Z'
 
-export function apiTokenRegistryContractCases(expect: ContractExpect) {
+export function apiTokenRegistryContractCases() {
   return [
     {
       name: 'create and replace hand the plaintext credential back redacted',
@@ -37,7 +37,7 @@ export function apiTokenRegistryContractCases(expect: ContractExpect) {
         // oxlint-disable-next-line effect/noGlobals -- the assertion is what JSON serialization (logs, spans, causes) exposes
         const serialized = JSON.stringify({ created, replaced })
         for (const plaintext of plaintexts) {
-          expect(serialized.includes(plaintext)).toBe(false)
+          expect(serialized).not.toContain(plaintext)
           yield* registry.verifyBearerToken(plaintext)
         }
       })
@@ -98,9 +98,9 @@ export function apiTokenRegistryContractCases(expect: ContractExpect) {
           previousTokenId: original.id,
           previousTokenExpiresAt: START_ISO
         })
-        expect(
-          Redacted.value(replacement.token) === Redacted.value(original.token)
-        ).toBe(false)
+        expect(Redacted.value(replacement.token)).not.toBe(
+          Redacted.value(original.token)
+        )
         expect(
           yield* registry.verifyBearerToken(Redacted.value(replacement.token))
         ).toMatchObject({

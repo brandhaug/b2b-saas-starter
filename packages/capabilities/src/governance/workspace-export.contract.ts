@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type WorkspaceSuspended } from './workspace-suspension.ts'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { AuditEventLog } from './audit-event-log.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { WorkspaceExports } from './workspace-export.ts'
@@ -27,9 +27,7 @@ export type WorkspaceExportContractCase = {
   >
 }
 
-export function workspaceExportContractCases(
-  expect: ContractExpect
-): ReadonlyArray<WorkspaceExportContractCase> {
+export function workspaceExportContractCases(): ReadonlyArray<WorkspaceExportContractCase> {
   return [
     {
       name: 'reports the export surface as available',
@@ -87,8 +85,8 @@ export function workspaceExportContractCases(
           events.items.filter(
             (event) =>
               event.targetId === requested.id && event.targetType === 'workspace_export'
-          ).length
-        ).toBe(1)
+          )
+        ).toHaveLength(1)
       })
     },
     {

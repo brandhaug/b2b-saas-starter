@@ -233,15 +233,12 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
   )
 
   describe('live account lifecycle contract', () => {
-    const cases = accountLifecycleContractCases(
-      {
-        stuckOwner: UserId.make('usr_stuck_owner'),
-        planner: UserId.make('usr_planner'),
-        password: DELETE_PASSWORD,
-        wrongPassword: ''
-      },
-      expect
-    )
+    const cases = accountLifecycleContractCases({
+      stuckOwner: UserId.make('usr_stuck_owner'),
+      planner: UserId.make('usr_planner'),
+      password: DELETE_PASSWORD,
+      wrongPassword: ''
+    })
     for (const contractCase of cases) {
       it.effect(contractCase.name, () =>
         Effect.gen(function* () {

@@ -294,17 +294,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         },
         reportGap: () => Promise.resolve()
       }
-      const cases = workspaceMembershipContractCases(
-        {
-          member: UserId.make('usr_owner'),
-          removable: UserId.make('usr_removable'),
-          mutable: UserId.make('usr_mutable'),
-          auditable: UserId.make('usr_auditable'),
-          stranger: UserId.make('usr_outsider'),
-          recordedEvidence: Effect.sync(() => [...evidence])
-        },
-        expect
-      )
+      const cases = workspaceMembershipContractCases({
+        member: UserId.make('usr_owner'),
+        removable: UserId.make('usr_removable'),
+        mutable: UserId.make('usr_mutable'),
+        auditable: UserId.make('usr_auditable'),
+        stranger: UserId.make('usr_outsider'),
+        recordedEvidence: Effect.sync(() => [...evidence])
+      })
       for (const contractCase of cases) {
         it.effect(contractCase.name, () =>
           Effect.gen(function* () {

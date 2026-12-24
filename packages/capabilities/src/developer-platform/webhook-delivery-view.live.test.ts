@@ -1,4 +1,4 @@
-import { expect, layer } from '@effect/vitest'
+import { layer } from '@effect/vitest'
 import { Effect } from 'effect'
 import { Database } from '@b2b-saas-starter/db/service'
 import {
@@ -27,7 +27,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
         }
         yield* db.insert(webhookDeliveries).values(adminDeliveryFixtures)
-        yield* deliveryViewFilterContract(expect).pipe(
+        yield* deliveryViewFilterContract.pipe(
           Effect.provide(makeLiveCapabilitiesLayer())
         )
       })

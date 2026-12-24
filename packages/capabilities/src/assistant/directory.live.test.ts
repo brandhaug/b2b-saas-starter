@@ -343,8 +343,8 @@ describe('Live assistant directory and admission contract', () => {
     )
 
     for (const testCase of [
-      ...assistantDirectoryContractCases(expect),
-      ...assistantLifecycleContractCases(expect)
+      ...assistantDirectoryContractCases(),
+      ...assistantLifecycleContractCases()
     ]) {
       it.effect(testCase.name, () => testCase.assert)
     }

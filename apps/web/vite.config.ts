@@ -42,8 +42,8 @@ function resolveWorkersShim(mode: string): string | null {
 // a resolvable stand-in (the inert shim evaluates to an all-undefined env
 // bag in the browser), while the server bundle must externalize it so the
 // deployed worker supplies the real `env` bindings — bundling the shim
-// server-side would deploy `env.DB: undefined` and run the whole app
-// provider-light. A `configEnvironment` plugin is used (rather than
+// server-side would deploy `env.DB: undefined` and leave every capability
+// unavailable. A `configEnvironment` plugin is used (rather than
 // `environments` config) because it merges after the TanStack Start
 // plugin defines its own environments.
 function cloudflareWorkersDeployPlugin(

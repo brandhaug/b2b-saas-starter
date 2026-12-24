@@ -28,16 +28,14 @@ const bundle: SecurityEvidenceBundle = {
       kind: 'workspace_access_removed',
       subjectId: "usr_'quoted",
       workspaceId: WorkspaceId.make('wrk_1'),
-      occurredAt: '2026-09-07T12:00:00.000Z',
-      source: 'live'
+      occurredAt: '2026-09-07T12:00:00.000Z'
     },
     {
       id: 'sec_2',
       kind: 'account_deleted',
       subjectId: 'usr_deleted',
       workspaceId: null,
-      occurredAt: '2026-09-07T13:00:00.000Z',
-      source: 'live'
+      occurredAt: '2026-09-07T13:00:00.000Z'
     }
   ]
 }
@@ -54,8 +52,7 @@ describe('recovery security sanitation', () => {
             subjectId: 'conversation',
             workspaceId: WorkspaceId.make('workspace'),
             creatorUserId: UserId.make('creator'),
-            occurredAt: '2026-09-07T12:00:00.000Z',
-            source: 'live'
+            occurredAt: '2026-09-07T12:00:00.000Z'
           }
         ]
       },
@@ -167,56 +164,49 @@ describe('recovery security sanitation', () => {
             kind: 'account_banned',
             subjectId: 'usr_banned',
             workspaceId: null,
-            occurredAt: '2026-09-07T12:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T12:00:00Z'
           },
           {
             id: 'demote',
             kind: 'system_role_changed',
             subjectId: 'usr_admin',
             workspaceId: null,
-            occurredAt: '2026-09-07T12:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T12:00:00Z'
           },
           {
             id: 'promote',
             kind: 'system_role_changed',
             subjectId: 'usr_admin',
             workspaceId: null,
-            occurredAt: '2026-09-07T13:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T13:00:00Z'
           },
           {
             id: 'workspace-demote',
             kind: 'workspace_access_removed',
             subjectId: 'usr_admin',
             workspaceId: WorkspaceId.make('wrk_restore'),
-            occurredAt: '2026-09-07T12:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T12:00:00Z'
           },
           {
             id: 'workspace-promote',
             kind: 'workspace_access_removed',
             subjectId: 'usr_admin',
             workspaceId: WorkspaceId.make('wrk_restore'),
-            occurredAt: '2026-09-07T13:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T13:00:00Z'
           },
           {
             id: 'credential',
             kind: 'credential_changed',
             subjectId: 'usr_credential',
             workspaceId: null,
-            occurredAt: '2026-09-07T12:00:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T12:00:00Z'
           },
           {
             id: 'outside-window',
             kind: 'account_banned',
             subjectId: 'usr_keep',
             workspaceId: null,
-            occurredAt: '2026-09-07T23:30:00Z',
-            source: 'live'
+            occurredAt: '2026-09-07T23:30:00Z'
           }
         ]
       }
@@ -367,8 +357,7 @@ describe('recovery security sanitation', () => {
               kind: 'workspace_access_removed',
               subjectId: 'usr_invalid_time',
               workspaceId: WorkspaceId.make('wrk_1'),
-              occurredAt: 'not-a-timestamp',
-              source: 'live'
+              occurredAt: 'not-a-timestamp'
             }
           ]
         },

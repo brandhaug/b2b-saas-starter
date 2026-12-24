@@ -172,8 +172,6 @@ export class WorkspaceMembership extends Context.Service<
   WorkspaceMembershipInterface
 >()('@b2b-saas-starter/capabilities/WorkspaceMembership') {}
 
-/** Owners on a roster — the count the ownership rule reads. */
-
 /**
  * The write half of membership, as this package needs it — a structural port,
  * not the plugin's wire shape. Better Auth's `organization` plugin sits behind

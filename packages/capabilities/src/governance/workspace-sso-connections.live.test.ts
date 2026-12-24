@@ -217,8 +217,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       // assert on.
       describe('workspace sso connections contract (live)', () => {
         for (const contractCase of workspaceSsoConnectionsContractCases(
-          (slot) => `${slot}.contract.test`,
-          expect
+          (slot) => `${slot}.contract.test`
         )) {
           it.effect(contractCase.name, () =>
             Effect.flatMap(Database, (db) => {

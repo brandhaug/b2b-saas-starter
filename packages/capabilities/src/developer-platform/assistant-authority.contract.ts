@@ -1,7 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { DateTime, Effect, Result } from 'effect'
 import { type AssistantCredentialReference } from '@b2b-saas-starter/authz/assistant-access-token'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import {
   AssistantAuthority,
   type AssistantAuthorityState,
@@ -69,7 +69,7 @@ const observe: AssistantAuthorityInput = {
 }
 const expiredProof = { ...sessionProof, expiresAt: date(-1) }
 
-export function assistantAuthorityContractCases(expect: ContractExpect) {
+export function assistantAuthorityContractCases() {
   const scenarios: ReadonlyArray<{
     readonly name: string
     readonly state: AssistantAuthorityState | null

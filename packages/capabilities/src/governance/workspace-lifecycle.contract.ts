@@ -1,6 +1,6 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type WorkspaceChangeRejected, type WorkspaceSuspended } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -33,8 +33,7 @@ export type LifecycleContractCase = {
 }
 
 export function workspaceLifecycleContractCases(
-  ids: LifecycleContractIds,
-  expect: ContractExpect
+  ids: LifecycleContractIds
 ): ReadonlyArray<LifecycleContractCase> {
   return [
     {
@@ -103,7 +102,7 @@ export function workspaceLifecycleContractCases(
         const createdEvents = (yield* log.listGlobal).filter(
           (event) => event.eventType === 'workspace.created'
         )
-        expect(createdEvents.length).toBe(createdBefore + 1)
+        expect(createdEvents).toHaveLength(createdBefore + 1)
         expect(
           createdEvents.find((event) => event.targetId === created.id)?.actorType
         ).toBe('user')
@@ -118,7 +117,7 @@ export function workspaceLifecycleContractCases(
         const renamedBefore = yield* globalCountOf('workspace.renamed')
         yield* lifecycle.rename({ name: 'Audited Lab II' })
         const renamedPage = yield* log.list({ eventType: 'workspace.renamed' })
-        expect(renamedPage.items.length).toBe(renamedBefore + 1)
+        expect(renamedPage.items).toHaveLength(renamedBefore + 1)
         expect(
           renamedPage.items.find((event) => event.targetId === ctx.workspace.id)
             ?.actorType

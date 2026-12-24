@@ -151,7 +151,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(context.actor.userId).toBe(authorityCredential.userId)
         })
     )
-    for (const scenario of assistantAuthorityContractCases(expect)) {
+    for (const scenario of assistantAuthorityContractCases()) {
       it.effect(scenario.name, () =>
         Effect.gen(function* () {
           yield* insertState(scenario.state)

@@ -2,11 +2,11 @@ import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { TestClock } from 'effect/testing'
 import { Clock, Effect, Result } from 'effect'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { AssistantDirectory } from './directory.ts'
 import { AssistantAdmission } from './admission.ts'
 
-export function assistantDirectoryContractCases(expect: ContractExpect) {
+export function assistantDirectoryContractCases() {
   return [
     {
       name: 'retains run revocation across restoration without affecting other memberships or credentials',
@@ -99,7 +99,9 @@ export function assistantDirectoryContractCases(expect: ContractExpect) {
         ).toHaveLength(0)
         expect(yield* directory.pendingCleanup()).toHaveLength(3)
         yield* directory.completeCleanup('directory-a')
-        expect((yield* directory.get('directory-a'))?.deletedAt !== null).toBe(true)
+        expect((yield* directory.get('directory-a'))?.deletedAt).toEqual(
+          expect.any(String)
+        )
         expect(
           (yield* directory
             .create({
@@ -134,7 +136,7 @@ export function assistantDirectoryContractCases(expect: ContractExpect) {
         yield* directory.completeCleanup('tombstone-once')
         const cleaned = yield* directory.get('tombstone-once')
         expect(cleaned).toMatchObject({ id: 'tombstone-once' })
-        expect(cleaned?.cleanedAt === null).toBe(false)
+        expect(cleaned?.cleanedAt).toEqual(expect.any(String))
         yield* TestClock.adjust('1 minute')
         yield* directory.completeCleanup('tombstone-once')
         expect(yield* directory.get('tombstone-once')).toEqual(cleaned)
@@ -163,7 +165,7 @@ export function assistantDirectoryContractCases(expect: ContractExpect) {
         expect(row?.requiredPermissions).toEqual(['auditLog:read', 'webhook:list'])
         expect(yield* directory.policyMatches('policy', 0)).toBe(false)
         const again = yield* directory.raisePolicy('policy', ['webhook:list'])
-        expect(again.policyRevision === row?.policyRevision).toBe(true)
+        expect(again.policyRevision).toBe(row?.policyRevision)
         yield* directory.fence({ conversationId: 'policy' })
         expect(yield* directory.policyMatches('policy', again.policyRevision)).toBe(
           false
@@ -591,7 +593,7 @@ export function assistantDirectoryContractCases(expect: ContractExpect) {
         expect(yield* directory.get(foreign.id)).toEqual(foreign)
         expect(yield* directory.get('scope-deleted')).toEqual(deleted)
         yield* directory.fence({ workspaceId: WorkspaceId.make('workspace') })
-        expect((yield* directory.get(target.id))?.deletedAt !== null).toBe(true)
+        expect((yield* directory.get(target.id))?.deletedAt).toEqual(expect.any(String))
         expect(yield* directory.get(foreign.id)).toEqual(foreign)
       })
     }

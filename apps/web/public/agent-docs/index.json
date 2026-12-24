@@ -89,7 +89,7 @@
       "canonicalUrl": "/en/docs/getting-started/first-business-feature",
       "markdownUrl": "/agent-docs/getting-started/first-business-feature.md",
       "sourcePath": "apps/web/content/docs/getting-started/first-business-feature.mdx",
-      "digest": "sha256:856bbfddb440815e9ff12b9469c29fd2e15d4c9f072a52e8f8057b8b3e787099"
+      "digest": "sha256:fddf706582cedd2d5331cdbd3b49c67abfce629608b89e709d2f8d1ca7dc39ac"
     },
     {
       "id": "docs/getting-started/optional-providers",
@@ -116,7 +116,7 @@
       "canonicalUrl": "/en/docs/getting-started/seed-workspace",
       "markdownUrl": "/agent-docs/getting-started/seed-workspace.md",
       "sourcePath": "apps/web/content/docs/getting-started/seed-workspace.mdx",
-      "digest": "sha256:0ba470d3afb158b11c64ff2f02ba6e6964e4bd0c6165c3dba2e2920f20db62c3"
+      "digest": "sha256:eb0a85e32cd4f11b71fbad8645a994e55adf3a8c336148ca413f8976a2e7f25f"
     },
     {
       "id": "docs/governance/account-deletion",

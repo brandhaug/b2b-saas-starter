@@ -1,6 +1,6 @@
 import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Effect, Option } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type MembershipChangeRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -91,8 +91,7 @@ export type InvitationContractCase = {
 }
 
 export function workspaceInvitationsContractCases(
-  ids: InvitationContractIds,
-  expect: ContractExpect
+  ids: InvitationContractIds
 ): ReadonlyArray<InvitationContractCase> {
   return [
     {
@@ -264,8 +263,8 @@ export function workspaceInvitationsContractCases(
         expect(found.value.status).toBe('pending')
         // The workspace rides along because the accept page has only the id: it
         // cannot name a workspace it is not yet allowed to look up by slug.
-        expect(found.value.workspaceSlug.length > 0).toBe(true)
-        expect(found.value.workspaceName.length > 0).toBe(true)
+        expect(found.value.workspaceSlug.length).toBeGreaterThan(0)
+        expect(found.value.workspaceName.length).toBeGreaterThan(0)
       })
     },
     {
@@ -360,7 +359,7 @@ export function workspaceInvitationsContractCases(
           role: 'member'
         })
         const sentPage = yield* log.list({ eventType: 'workspace_invitation.sent' })
-        expect(sentPage.items.length).toBe(sentBefore + 1)
+        expect(sentPage.items).toHaveLength(sentBefore + 1)
         expect(
           sentPage.items.some(
             (event) =>

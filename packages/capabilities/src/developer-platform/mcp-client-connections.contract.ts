@@ -2,7 +2,7 @@ import { UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { McpClientConnections } from './mcp-client-connections.ts'
 
@@ -45,8 +45,7 @@ export type McpClientConnectionsContractCase = {
 }
 
 export function mcpClientConnectionsContractCases(
-  grants: McpGrantFixtures,
-  expect: ContractExpect
+  grants: McpGrantFixtures
 ): ReadonlyArray<McpClientConnectionsContractCase> {
   return [
     {

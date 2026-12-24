@@ -1,6 +1,6 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type UserAdminRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -41,8 +41,7 @@ export type UserAdminContractCase = {
 }
 
 export function platformUserAdminContractCases(
-  ids: UserAdminContractIds,
-  expect: ContractExpect
+  ids: UserAdminContractIds
 ): ReadonlyArray<UserAdminContractCase> {
   return [
     {
@@ -51,7 +50,7 @@ export function platformUserAdminContractCases(
         const admin = yield* PlatformUserAdmin
         const users = yield* admin.listUsers
         const existing = users.find((each) => each.id === ids.existing)
-        expect(existing === undefined).toBe(false)
+        expect(existing).toBeDefined()
         expect(users.some((each) => each.id === ids.unknown)).toBe(false)
       })
     },
@@ -218,8 +217,7 @@ export function platformUserAdminContractCases(
  * rejected targets, and later grants erasing conservative recovery restrictions. */
 export function platformUserAdminRecoveryContract(
   ids: UserAdminContractIds,
-  records: ReadonlyArray<SecurityEvidenceRecord>,
-  expect: ContractExpect
+  records: ReadonlyArray<SecurityEvidenceRecord>
 ) {
   return Effect.gen(function* () {
     const admin = yield* PlatformUserAdmin
@@ -232,7 +230,7 @@ export function platformUserAdminRecoveryContract(
         actorUserId: ids.admin
       })
     )
-    expect(records.length).toBe(0)
+    expect(records).toHaveLength(0)
     yield* admin.banUser({ userId: ids.existing, actorUserId: ids.admin })
     yield* admin.unbanUser({ userId: ids.existing, actorUserId: ids.admin })
     for (const role of ['member', 'owner'] satisfies Array<WorkspaceRole>) {

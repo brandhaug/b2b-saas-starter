@@ -14,9 +14,8 @@ import {
   TestDatabase
 } from './testing/live-harness.ts'
 
-// Decision 25: an app hands its plugin bindings to these selectors per call,
-// not on a module-level env, because `apps/web/src/lib/capabilities.ts` is
-// bundled for the browser as well as the worker. Every other live suite is
+// An app hands its plugin bindings to these selectors per call, so selecting a
+// layer never loads the Better Auth server instance. Every other live suite is
 // handed a layer already built — these two exercise the selection an app
 // actually makes, and so are the only cases that prove a binding put on
 // `StarterEnv` reaches the capability at all.

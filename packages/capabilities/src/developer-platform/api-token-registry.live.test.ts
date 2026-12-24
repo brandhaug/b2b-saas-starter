@@ -25,7 +25,7 @@ import {
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live api token registry',
   (it) => {
-    for (const contractCase of apiTokenRegistryContractCases(expect)) {
+    for (const contractCase of apiTokenRegistryContractCases()) {
       it.effect(contractCase.name, () =>
         inWorkspace('dev-contract-lab', contractCase.assert, {
           userId: UserId.make('usr_owner')
@@ -135,8 +135,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               {
                 kind: 'api_token_revoked',
                 subjectId: created.id,
-                workspaceId: 'wrk_dev_contract',
-                source: 'live'
+                workspaceId: 'wrk_dev_contract'
               }
             ])
           }).pipe(Effect.provide(Layer.fresh(LiveApiTokenRegistry(sink))))

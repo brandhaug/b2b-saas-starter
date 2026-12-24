@@ -8,7 +8,8 @@ export const PERSONAL_DATA_EXPORT_TTL_MS = 86_400_000
  * The owner of the `personal_data_exports` lifecycle (ADR 0077). The table
  * has no status column to declare transitions over: an archive is born
  * ready — `request` renders it synchronously — and dies by `expires_at`,
- * one TTL later. The predicates below are that whole machine.
+ * one TTL later. The expiry below and the download filter are that whole
+ * machine.
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `personal_data_exports_expiry_idx` pages cleanup by `(expires_at, id)`
@@ -17,8 +18,8 @@ export const PERSONAL_DATA_EXPORT_TTL_MS = 86_400_000
  *   clock.
  * - the cascading `user_id` and `session_id` foreign keys (same migration)
  *   delete an artifact with the account or session that asked for it;
- *   the download filter `expires_at > now` is the SQL mirror of
- *   {@link isExpiredPersonalDataExport}.
+ *   the download filter is `expires_at > now`, so the expiry instant itself
+ *   is no longer served.
  * - the `assistant_workspace_suspension` trigger (migration
  *   `20260915114634_friendly_madame_hydra`) deletes a suspended workspace's
  *   conversation creators' artifacts on a committed suspension transition.
@@ -27,11 +28,6 @@ export const PERSONAL_DATA_EXPORT_TTL_MS = 86_400_000
 /** The expiry a new archive is born with: one TTL past its request. */
 export function personalDataExportExpiresAt(now: number): number {
   return now + PERSONAL_DATA_EXPORT_TTL_MS
-}
-
-/** Whether an artifact is past its expiry at `now` — the whole lifecycle decision. */
-export function isExpiredPersonalDataExport(expiresAt: number, now: number): boolean {
-  return expiresAt <= now
 }
 
 export const PersonalDataExportReceipt = Schema.Struct({

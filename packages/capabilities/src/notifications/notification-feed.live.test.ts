@@ -90,7 +90,7 @@ function dropDataset(
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (it) => {
   describe('live notification feed contract', () => {
-    for (const contractCase of notificationFeedContractCases(freshIds, expect)) {
+    for (const contractCase of notificationFeedContractCases(freshIds)) {
       it.effect(contractCase.name, () =>
         Effect.flatMap(insertDataset(contractCase.dataset), () =>
           Effect.flatMap(inWorkspace('live-lab', contractCase.assert), () =>

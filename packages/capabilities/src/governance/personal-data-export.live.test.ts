@@ -137,36 +137,31 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         yield* Effect.ignore(addSession(UserId.make('usr_owner'), 'pde-owner-session'))
       })
 
-      const cases = personalDataExportContractCases(
-        {
-          userId: UserId.make('usr_pde'),
-          sessionId: 'pde-session',
-          otherSessionId: 'pde-other-session',
-          otherUser: {
-            userId: UserId.make('usr_owner'),
-            sessionId: 'pde-owner-session'
-          },
-          unknownUserId: UserId.make('usr_never_existed'),
-          expected: {
-            workspaceIds: [WorkspaceId.make('wrk_live')],
-            notifications: [
-              { id: 'not_pde', workspaceId: WorkspaceId.make('wrk_live') }
-            ],
-            sessionIds: ['pde-session', 'pde-other-session'],
-            linkedAccountIds: ['acc_pde'],
-            oauthClientIds: ['pde-client'],
-            oauthConsentIds: ['con_pde'],
-            passkeyIds: ['pky_pde']
-          },
-          secrets: [
-            'pde-private-client-secret',
-            'pde-private-password-hash',
-            'pde-private-public-key',
-            'secret-pde-session'
-          ]
+      const cases = personalDataExportContractCases({
+        userId: UserId.make('usr_pde'),
+        sessionId: 'pde-session',
+        otherSessionId: 'pde-other-session',
+        otherUser: {
+          userId: UserId.make('usr_owner'),
+          sessionId: 'pde-owner-session'
         },
-        expect
-      )
+        unknownUserId: UserId.make('usr_never_existed'),
+        expected: {
+          workspaceIds: [WorkspaceId.make('wrk_live')],
+          notifications: [{ id: 'not_pde', workspaceId: WorkspaceId.make('wrk_live') }],
+          sessionIds: ['pde-session', 'pde-other-session'],
+          linkedAccountIds: ['acc_pde'],
+          oauthClientIds: ['pde-client'],
+          oauthConsentIds: ['con_pde'],
+          passkeyIds: ['pky_pde']
+        },
+        secrets: [
+          'pde-private-client-secret',
+          'pde-private-password-hash',
+          'pde-private-public-key',
+          'secret-pde-session'
+        ]
+      })
       for (const contractCase of cases) {
         it.effect(contractCase.name, () =>
           Effect.flatMap(plantContractSubject, () =>

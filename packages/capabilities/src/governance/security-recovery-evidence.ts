@@ -26,9 +26,7 @@ export const SecurityEvidenceRecord = Schema.Struct({
   subjectId: Schema.String,
   workspaceId: Schema.NullOr(WorkspaceId),
   creatorUserId: Schema.optionalKey(UserId),
-  occurredAt: Schema.String,
-  /** Fixed provenance the evidence store records for application writes. */
-  source: Schema.Literal('live')
+  occurredAt: Schema.String
 })
 export type SecurityEvidenceRecord = typeof SecurityEvidenceRecord.Type
 
@@ -113,8 +111,7 @@ const appendSecurityEvidence = Effect.fn('SecurityEvidence.record')(function* (
     kind: input.kind,
     subjectId: input.subjectId,
     workspaceId: input.workspaceId ?? null,
-    occurredAt: DateTime.formatIso(now),
-    source: 'live'
+    occurredAt: DateTime.formatIso(now)
   }
   if (input.creatorUserId !== undefined) {
     record = { ...record, creatorUserId: input.creatorUserId }

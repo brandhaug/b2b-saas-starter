@@ -23,7 +23,7 @@ const bindings = {
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live webhook investigation tasks',
   (it) => {
-    for (const contractCase of webhookInvestigationTaskContractCases(expect)) {
+    for (const contractCase of webhookInvestigationTaskContractCases()) {
       it.effect(contractCase.name, () =>
         inWorkspace(
           'dev-contract-lab',

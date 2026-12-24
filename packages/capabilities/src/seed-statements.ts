@@ -181,8 +181,8 @@ function credentialRows(demoPasswordHash: string): ReadonlyArray<string> {
       issuer: 'local:credential',
       userId: credential.userId,
       password: demoPasswordHash,
-      createdAt: 1_778_918_400,
-      updatedAt: 1_778_918_400
+      createdAt: seedAccountCreatedAt,
+      updatedAt: seedAccountCreatedAt
     })
   )
 }
@@ -221,8 +221,8 @@ function linkedProviderRows(): ReadonlyArray<string> {
       providerId: linked.providerId,
       issuer: linked.issuer,
       userId: linked.userId,
-      createdAt: 1_778_918_400,
-      updatedAt: 1_778_918_400
+      createdAt: seedAccountCreatedAt,
+      updatedAt: seedAccountCreatedAt
     })
   )
 }
@@ -419,6 +419,9 @@ function subscriptionRows(): ReadonlyArray<string> {
       // column defaults describe a canceled Starter subscription.
       status: 'active',
       subscribedPlanId: seedWorkspaceRecord.planId,
+      interval: 'month',
+      // Billing verifies a subscription only from a dated payment.
+      lastPaymentAt: now,
       paymentVerified: true,
       updatedAt: now
     })
@@ -426,15 +429,15 @@ function subscriptionRows(): ReadonlyArray<string> {
 }
 
 /**
- * One row per explicit choice of the demo owner. The id is derived from the
+ * One row per explicit choice. The id is derived from the
  * (user, kind) pair the unique index covers, so `INSERT OR REPLACE` re-seeds
  * in place instead of tripping the index.
  */
 function notificationPreferenceRows(): ReadonlyArray<string> {
   return seedNotificationPreferences.map((preference) =>
     insert(notificationPreferences, {
-      id: `npref_${demoUserIdentity.id}_${preference.kind.replaceAll('.', '_')}`,
-      userId: demoUserIdentity.id,
+      id: `npref_${preference.userId}_${preference.kind.replaceAll('.', '_')}`,
+      userId: preference.userId,
       kind: preference.kind,
       channel: preference.channel,
       updatedAt: now

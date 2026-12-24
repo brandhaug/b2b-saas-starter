@@ -11,6 +11,10 @@ defines `starter-lab`, the demo identity, and the owners, admins, and members.
 `seed-fixture.ts` defines the API tokens, webhook endpoints, audit history, and
 notifications.
 
+The workspace has an active Team subscription, billed for its four members. The
+Stripe IDs are invented. An active subscription blocks deletion, so use a
+workspace you created yourself to try deleting one.
+
 Visit [/demo](/demo) to browse the Reference Application without signing in.
 The preview shows synthetic data in the application pages. You can open forms
 and dialogs, but actions explain that they are unavailable in the preview.

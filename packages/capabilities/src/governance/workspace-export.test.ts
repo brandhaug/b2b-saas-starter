@@ -3,9 +3,7 @@ import { describe, expect, it } from '@effect/vitest'
 
 import {
   issueWorkspaceExportDownloadLink,
-  isPendingWorkspaceExport,
   isReadyWorkspaceExport,
-  nextWorkspaceExportStatus,
   settledWorkspaceExportStatuses,
   signWorkspaceExportDownload,
   verifyWorkspaceExportDownload,
@@ -14,29 +12,14 @@ import {
 } from './workspace-export.ts'
 
 describe('workspace export transitions', () => {
-  it('settles a pending export either way', () => {
-    expect(nextWorkspaceExportStatus('pending', 'completed')).toBe('ready')
-    expect(nextWorkspaceExportStatus('pending', 'failed')).toBe('failed')
-  })
-
-  it('refuses every settlement against a settled export', () => {
-    // Pinned, not read from the set under test: an emptied set would let the
-    // loop run zero times, and retention's SQL reads the same set.
-    const settled = ['ready', 'failed'] as const
-    expect(settledWorkspaceExportStatuses).toEqual(settled)
-    for (const status of settled) {
-      expect(nextWorkspaceExportStatus(status, 'completed')).toBeNull()
-      expect(nextWorkspaceExportStatus(status, 'failed')).toBeNull()
-    }
+  it('settles exactly the ready and failed statuses', () => {
+    expect(settledWorkspaceExportStatuses).toEqual(['ready', 'failed'])
   })
 
   it('gates downloads on the completed status alone', () => {
     expect(isReadyWorkspaceExport('ready')).toBe(true)
     expect(isReadyWorkspaceExport('pending')).toBe(false)
     expect(isReadyWorkspaceExport('failed')).toBe(false)
-    expect(isPendingWorkspaceExport('pending')).toBe(true)
-    expect(isPendingWorkspaceExport('ready')).toBe(false)
-    expect(isPendingWorkspaceExport('failed')).toBe(false)
   })
 })
 

@@ -1,7 +1,7 @@
 import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type Page } from '../internal/keyset-cursor.ts'
 import {
@@ -90,8 +90,7 @@ export function auditEventLogContractCases(
     Page<AuditEvent>,
     CapabilityUnavailable,
     AuditEventLog | WorkspaceContext
-  >,
-  expect: ContractExpect
+  >
 ): ReadonlyArray<AuditEventLogContractCase> {
   function ids(filter: AuditView['filters'][number]) {
     return list({ view: { match: 'all', filters: [filter], sorts: [] } }).pipe(
@@ -207,7 +206,7 @@ export function auditEventLogContractCases(
         }
         const first = yield* list({ view, limit: 1 })
         expect(first.items.map((event) => event.id)).toEqual(['aud_c_tie_a'])
-        expect(first.nextCursor === null).toBe(false)
+        expect(first.nextCursor).not.toBeNull()
         const second = yield* list({
           view,
           limit: 2,
@@ -336,7 +335,7 @@ export function auditEventLogContractCases(
           'aud_c_tie_b',
           'aud_c_tie_a'
         ])
-        expect(page.nextCursor !== null).toBe(true)
+        expect(page.nextCursor).not.toBeNull()
       })
     },
     {

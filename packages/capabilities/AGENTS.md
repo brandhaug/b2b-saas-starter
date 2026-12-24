@@ -37,7 +37,7 @@ Adding a capability:
 
 Place new capabilities in the owning context. Keep one module until contract and adapter need separate consumers. Add an adjacent intent node and wire the adapter in `layers.ts`. Consumers use curated package exports, without barrels or re-export shims.
 
-Mutating capabilities that write to D1 wrap the write in `governance/audited-mutation.ts` so mutation and audit row commit together. Contract cases (`<capability>.contract.ts`) are named lists of behavior that take `expect` as an argument and run from a `*.live.test.ts` suite.
+Mutating capabilities that write to D1 wrap the write in `governance/audited-mutation.ts` so mutation and audit row commit together. Contract cases (`<capability>.contract.ts`) are named lists of behavior that run from a `*.live.test.ts` suite.
 
 Live suites run on a migrated local D1. A suite that owns its rows uses `TestDatabase` and `inWorkspace` from `testing/live-harness.ts`; a suite that needs the demo data uses `SeedWorkspaceDatabase` or `seedWorkspaceCapabilities(bindings?)` from `testing/seed-workspace.ts`.
 

@@ -32,10 +32,10 @@ after the patch. The companion
 names the baseline and observed checks.
 
 Use a disposable checkout to try the finished recipe. Keep your main development
-database separate. From the root of a clean checkout containing this tutorial:
+database separate. From the root of your checkout:
 
 ```bash
-git worktree add --detach ../first-business-feature-example HEAD
+git worktree add --detach ../first-business-feature-example 3c243d12
 cd ../first-business-feature-example
 vp install
 cp .env.example .env
@@ -55,10 +55,9 @@ If `git apply --check` fails after you change the Starter, inspect the failed hu
 and apply the corresponding edits manually. Do not force a partial patch and
 continue. The steps below identify each registration point.
 
-The patch was recorded at commit `3c243d12` and does not apply cleanly to later
-revisions. To run the finished recipe as recorded, use that commit instead of `HEAD`
-in `git worktree add`. The patch also adds a `SeedWorkspaceNotes` layer, which the
-Starter does not use. Leave it out of a current checkout and write the one adapter
+The commands check out `3c243d12`, the commit the patch was recorded at. It does
+not apply cleanly to later revisions. The patch also adds a `SeedWorkspaceNotes`
+layer, which the Starter no longer uses. Leave it out of a current checkout and write the one adapter
 described in step 3.
 
 ## 1. Give the resource a Workspace owner

@@ -3,7 +3,7 @@ import { Effect, Result, Schema } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
 
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type ContractExpect } from './contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { PersonalDataExports } from './personal-data-export.ts'
 import { PersonalDataExport } from './personal-data-export-archive.ts'
 
@@ -57,8 +57,7 @@ export type PersonalDataExportContractCase = {
 }
 
 export function personalDataExportContractCases(
-  subject: PersonalDataExportSubject,
-  expect: ContractExpect
+  subject: PersonalDataExportSubject
 ): ReadonlyArray<PersonalDataExportContractCase> {
   /** Request and download in one breath — every case below starts this way. */
   const archive = Effect.gen(function* () {
@@ -192,7 +191,7 @@ export function personalDataExportContractCases(
           )
         ).toBe(true)
         const replacement = yield* exports.request(subject.userId, subject.sessionId)
-        expect(replacement.id === receipt.id).toBe(false)
+        expect(replacement.id).not.toBe(receipt.id)
         expect(
           (yield* exports.download(subject.userId, subject.sessionId, replacement.id))
             .fileName

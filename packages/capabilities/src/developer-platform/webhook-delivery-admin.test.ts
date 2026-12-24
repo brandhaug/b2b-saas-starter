@@ -89,7 +89,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           }
           yield* db.insert(webhookDeliveries).values(adminDeliveryFixtures)
           const messages: Array<WebhookQueueMessage> = []
-          const replay = yield* webhookDeliveryAdminContract(expect).pipe(
+          const replay = yield* webhookDeliveryAdminContract.pipe(
             Effect.provide(
               makeLiveCapabilitiesLayer({
                 webhookQueue: {

@@ -44,12 +44,10 @@ export type { CapabilityServices }
 /**
  * Plugin-backed write adapters a caller supplies for the duration of one call.
  *
- * They are not part of the module-level `starterEnv` below, and deliberately so:
- * an adapter has to reach `packages/auth`, this module is bundled for the
- * browser as well as the worker, and a module-level adapter would pull the whole
- * Better Auth server instance into the client bundle. Server functions — which
- * only ever run on the server — pass one in when they need a mutation. See
- * `server/invitation-binding.ts`.
+ * They are not part of the module-level `starterEnv` below: importing
+ * `packages/auth` here would load the whole Better Auth server instance for
+ * every module that only selects a layer. Server functions pass one in when they
+ * need a mutation. See `server/plugin-call.ts`.
  */
 export type CapabilityBindings = Pick<
   StarterEnv,

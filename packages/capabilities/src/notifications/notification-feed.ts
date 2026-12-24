@@ -261,7 +261,3 @@ export class NotificationFeed extends Context.Service<
 export type NotificationFeedOptions = {
   readonly emailQueue?: NotificationEmailQueueBinding | undefined
 }
-
-/** A broadcast reaches everyone; an addressed row reaches its addressee. */
-
-/** Whether `createdAt` falls inside `[since, until)`; ISO strings compare lexically. */

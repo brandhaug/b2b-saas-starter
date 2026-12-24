@@ -87,10 +87,6 @@ export function decodeKeysetCursor(cursor: string): KeysetCursorPosition | null 
  */
 export type KeysetOrder = 'desc' | 'asc'
 
-/** Whether `(key, id)` sits strictly after `position` in `order`. */
-
-/** `(key, id)` comparison in the list's order — the sort behind every page. */
-
 /**
  * Cuts one page off rows that are already ordered, emitting `nextCursor`
  * only when the limit actually cut rows off — never for an exact multiple,

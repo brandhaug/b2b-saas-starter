@@ -353,6 +353,25 @@ export function stripeFixture(options: FixtureOptions = {}) {
   return { state, fetch }
 }
 
+/** The workspace's audit rows of one billing event type. */
+export const auditsOf = Effect.fn('checkoutTestFixtures.auditsOf')(function* (
+  eventType:
+    | 'billing.checkout_started'
+    | 'billing.portal_opened'
+    | 'billing.seats_changed'
+) {
+  const db = yield* Database
+  return yield* db
+    .select()
+    .from(auditEvents)
+    .where(
+      and(
+        eq(auditEvents.workspaceId, workspaceId),
+        eq(auditEvents.eventType, eventType)
+      )
+    )
+})
+
 export const reset = Effect.gen(function* () {
   const db = yield* Database
   yield* db.delete(billingCheckoutClaims)

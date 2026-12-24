@@ -85,10 +85,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       )
     }
     describe('live workspace lifecycle contract', () => {
-      const cases = workspaceLifecycleContractCases(
-        { creator: UserId.make('usr_joiner'), existingSlug: 'live-lab' },
-        expect
-      )
+      const cases = workspaceLifecycleContractCases({
+        creator: UserId.make('usr_joiner'),
+        existingSlug: 'live-lab'
+      })
       for (const contractCase of cases) {
         it.effect(contractCase.name, () =>
           Effect.gen(function* () {

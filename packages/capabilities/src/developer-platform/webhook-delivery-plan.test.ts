@@ -19,7 +19,6 @@ import {
   failureLadderNotification,
   isDispatchableDeliveryStatus,
   isReplayableDeliveryStatus,
-  isSettledDeliveryStatus,
   isTerminalDeliveryStatus,
   nextConsecutiveFailures,
   nextWebhookDeliveryStatus,
@@ -194,11 +193,6 @@ describe('delivery predicate sets', () => {
       'failed_permanent',
       'dead_lettered'
     ])
-    for (const status of deliveryStatuses) {
-      expect(isSettledDeliveryStatus(status)).toBe(
-        status !== 'pending' && status !== 'failed'
-      )
-    }
   })
 
   it('names the single statuses the adapters compose SQL from', () => {

@@ -68,7 +68,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             })
             yield* inWorkspace(
               'live-lab',
-              resourceEntitlementsContract(expect),
+              resourceEntitlementsContract,
               {
                 userId: UserId.make('usr_owner')
               },
@@ -114,7 +114,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             paymentVerified: true,
             lastPaymentAt: '2026-09-01T00:00:00.000Z'
           })
-          yield* inWorkspace('live-lab', resourceAdmissionContract(expect), {
+          yield* inWorkspace('live-lab', resourceAdmissionContract, {
             userId: UserId.make('usr_owner')
           })
         })

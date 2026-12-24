@@ -14,7 +14,10 @@ sets instead of inline literals. Where SQL mirrors a predicate set — a partial
 index, a trigger guard, a retention `CASE` — the owner module's doc comment
 names that SQL by table and migration, so a vocabulary change surfaces every
 mirror that must follow. Contract tests pin the legal transitions and refuse
-the illegal ones. Applied migration files are never edited to match; their SQL
+the illegal ones. A machine whose status this repository never writes needs no
+map: Better Auth's plugin settles invitations, and conversation tombstones and
+personal data exports store timestamps instead of a status. Their owner modules
+hold the birth value and the predicates the adapters call. Applied migration files are never edited to match; their SQL
 is named, not rewritten.
 
 ## Why not a state machine library

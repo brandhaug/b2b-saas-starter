@@ -8,7 +8,7 @@ import { type NotificationFeed } from '../notifications/notification-feed.ts'
 import { webhookAttemptHistoryCases } from './webhook-attempt-history.contract.ts'
 import { Effect, Exit } from 'effect'
 import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { failureTag } from '../internal/failure-tag.ts'
 import { type InvalidApiTokenInput } from '../errors.ts'
 import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
@@ -80,12 +80,10 @@ export type PlanLimitContractCase = {
   >
 }
 
-export function developerPlatformContractCases(
-  expect: ContractExpect
-): ReadonlyArray<DeveloperPlatformContractCase> {
+export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatformContractCase> {
   return [
-    ...webhookAttemptHistoryCases(expect),
-    ...webhookCompletionCases(expect),
+    ...webhookAttemptHistoryCases(),
+    ...webhookCompletionCases(),
     {
       name: 'the same token mutation records the invocation actor',
       assert: Effect.gen(function* () {
@@ -167,7 +165,7 @@ export function developerPlatformContractCases(
         yield* tokens.revoke({ tokenId: created.id })
 
         const page = yield* log.list({ eventType: 'api_token.revoked' })
-        expect(page.items.length).toBe(before + 1)
+        expect(page.items).toHaveLength(before + 1)
         // Other cases in the suite revoke too, so scope to this token rather
         // than assuming the newest event is ours.
         expect(
@@ -353,12 +351,12 @@ export function developerPlatformContractCases(
         expect((yield* attempt('failed', 5)).consecutiveFailures).toBe(1)
         // A climb alone never disables: the dispatch target still resolves.
         expect(
-          (yield* dispatch.getDispatchTarget(
+          yield* dispatch.getDispatchTarget(
             endpoint.id,
             ctx.workspace.id,
             WebhookDeliveryId.make('whd_contract_ladder_5')
-          )) !== null
-        ).toBe(true)
+          )
+        ).not.toBeNull()
       })
     },
     {
@@ -405,12 +403,12 @@ export function developerPlatformContractCases(
 
         // Disabled: no dispatch target, and the governance log says why.
         expect(
-          (yield* dispatch.getDispatchTarget(
+          yield* dispatch.getDispatchTarget(
             endpoint.id,
             ctx.workspace.id,
             sent.deliveryId
-          )) === null
-        ).toBe(true)
+          )
+        ).toBeNull()
         const events = yield* log.list({
           eventType: 'webhook_endpoint.auto_disabled'
         })
@@ -443,12 +441,12 @@ export function developerPlatformContractCases(
         })
         expect(reEnabled.enabled).toBe(true)
         expect(
-          (yield* dispatch.getDispatchTarget(
+          yield* dispatch.getDispatchTarget(
             endpoint.id,
             ctx.workspace.id,
             sent.deliveryId
-          )) !== null
-        ).toBe(true)
+          )
+        ).not.toBeNull()
       })
     },
     {
@@ -598,15 +596,13 @@ export function developerPlatformContractCases(
         // the assertions stay relative — never positional.
         const newest = ids.indexOf(WebhookDeliveryId.make('whd_contract_global_zb'))
         const older = ids.indexOf(WebhookDeliveryId.make('whd_contract_global_za'))
-        expect(newest !== -1).toBe(true)
-        expect(older !== -1).toBe(true)
-        expect(newest < older).toBe(true)
+        expect(newest).not.toBe(-1)
+        expect(older).not.toBe(-1)
+        expect(newest).toBeLessThan(older)
         expect(
           ids.filter((id) => id === WebhookDeliveryId.make('whd_contract_global_zb'))
         ).toHaveLength(1)
-        expect(ids.includes(WebhookDeliveryId.make('whd_contract_global_ok'))).toBe(
-          false
-        )
+        expect(ids).not.toContain(WebhookDeliveryId.make('whd_contract_global_ok'))
 
         // The rows carry the columns the admin replay decision reads: the
         // endpoint's URL and enabled state, and the owning workspace.
@@ -843,9 +839,7 @@ export function developerPlatformContractCases(
  * interface's real error channel instead of silently passing on an unreachable
  * gate.
  */
-export function planLimitContractCases(
-  expect: ContractExpect
-): ReadonlyArray<PlanLimitContractCase> {
+export function planLimitContractCases(): ReadonlyArray<PlanLimitContractCase> {
   return [
     {
       name: 'creating past the plan token cap fails PlanLimitExceeded',

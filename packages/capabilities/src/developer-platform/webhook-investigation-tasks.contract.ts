@@ -7,7 +7,7 @@ import { Effect, Exit } from 'effect'
 
 import { type PlanLimitExceeded } from '@b2b-saas-starter/billing/errors'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type ContractExpect } from '../governance/contract-expect.ts'
+import { expect } from '@effect/vitest'
 import { failureTag } from '../internal/failure-tag.ts'
 import { type Workspace } from '../governance/workspace-identity.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
@@ -112,9 +112,7 @@ const foreignWorkspace = {
   planId: 'team'
 } satisfies Workspace
 
-export function webhookInvestigationTaskContractCases(
-  expect: ContractExpect
-): ReadonlyArray<WebhookInvestigationTaskContractCase> {
+export function webhookInvestigationTaskContractCases(): ReadonlyArray<WebhookInvestigationTaskContractCase> {
   return [
     {
       name: 'saves bounded typed evidence without payload, headers, or response body',

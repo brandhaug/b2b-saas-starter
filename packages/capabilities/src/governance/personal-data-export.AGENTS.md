@@ -2,7 +2,7 @@
 
 The capability owns collection, the session-bound persistent archive, request/download audit evidence, and expiry. Its interface is `request(userId, sessionId)` followed by `download(userId, sessionId, exportId)`.
 
-- `personal-data-export.ts` is the lifecycle owner module (ADR 0077): the table has no status column, so the machine is `personalDataExportExpiresAt` (born ready, one TTL horizon) and `isExpiredPersonalDataExport`, which the adapter consults for horizons and refusals. Its doc comment names the `personal_data_exports_expiry_idx` index, the retention rule's clock, and the cascading session foreign keys that mirror the lifecycle in SQL.
+- `personal-data-export.ts` is the lifecycle owner module (ADR 0077): the table has no status column, so the machine is `personalDataExportExpiresAt` (born ready, one TTL horizon) and the download filter `expires_at > now`. Its doc comment names the `personal_data_exports_expiry_idx` index, the retention rule's clock, and the cascading session foreign keys that mirror the lifecycle in SQL.
 
 Archives are personal account records across all of the user's workspaces. Currently authorized private Assistant Conversations include every saved attempt and task reference. Workspace-owned records and other users' data are excluded. OAuth output is limited to client metadata and consent scopes; secrets, credentials, access tokens, refresh tokens, and signing material are never selected.
 

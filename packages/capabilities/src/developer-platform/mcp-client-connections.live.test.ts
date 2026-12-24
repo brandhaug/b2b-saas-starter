@@ -288,10 +288,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           workspaceId: WorkspaceId.make('wrk_live')
         }
       }
-      for (const contractCase of mcpClientConnectionsContractCases(
-        contractGrants,
-        expect
-      )) {
+      for (const contractCase of mcpClientConnectionsContractCases(contractGrants)) {
         it.effect(contractCase.name, () =>
           Effect.flatMap(insertContractGrantRows, () =>
             inWorkspace('live-lab', contractCase.assert)
