@@ -57,10 +57,10 @@ const viewer = { role: 'owner' } satisfies WorkspaceViewer
 const members = seedMembers satisfies WorkspaceMembersPayload['members']
 const notifications = [
   {
-    id: 'not_export',
+    id: 'not_rename',
     kind: 'announcement',
-    title: 'Workspace export ready',
-    message: `Your export of ${seedWorkspaceRecord.name} is ready to download from workspace settings.`,
+    title: 'Workspace renamed',
+    message: 'The workspace has a new name. Its address stays the same.',
     read: false,
     createdAt: '2026-05-16T07:30:05.000Z'
   },
@@ -222,15 +222,15 @@ const invitations = [
 ] satisfies NonNullable<WorkspaceMembersPayload['invitations']>
 const auditDetails = [
   {
-    id: 'aud_export',
-    actorType: 'system',
-    eventType: 'workspace.export_completed',
-    targetType: 'workspace_export',
-    targetId: 'exp_ready',
-    actor: 'system',
+    id: 'aud_rename',
+    actorType: 'user',
+    eventType: 'workspace.renamed',
+    targetType: 'workspace',
+    targetId: seedWorkspaceRecord.id,
+    actor: 'Demo Admin',
     createdAt: '2026-05-16T07:30:05.000Z',
-    actorUserId: null,
-    metadata: { sizeBytes: 8192 }
+    actorUserId: UserId.make('usr_demo'),
+    metadata: {}
   },
   {
     id: 'aud_token',
@@ -315,7 +315,9 @@ export type DemoRecords = {
   readonly deliveryAttempts: ReadonlyArray<WebhookDeliveryAttempt>
   readonly auditDetails: ReadonlyArray<DemoAuditDetail>
   readonly ssoConnections: NonNullable<WorkspaceSettingsPayload['ssoConnections']>
+  // #region feature:exports
   readonly exports: NonNullable<WorkspaceSettingsPayload['exports']>['exports']
+  // #endregion feature:exports
 }
 
 export type DemoDataset = ReturnType<typeof demoDataset>
@@ -451,7 +453,9 @@ export function demoDataset(records: DemoRecords) {
       workspaceName: records.workspace.name,
       unreadCount,
       ssoConnections: records.ssoConnections,
+      // #region feature:exports
       exports: { availability: { available: true }, exports: records.exports }
+      // #endregion feature:exports
     } satisfies WorkspaceSettingsPayload,
     // Both providers read as inactive, the provider-light default the landing
     // page promises: an unset key leaves the surface honest instead of faking
@@ -510,6 +514,7 @@ export const defaultDemoDataset = demoDataset({
       createdAt: '2026-05-15T09:30:00.000Z'
     }
   ],
+  // #region feature:exports
   exports: [
     {
       id: 'exp_ready',
@@ -521,6 +526,7 @@ export const defaultDemoDataset = demoDataset({
       failureReason: null
     }
   ]
+  // #endregion feature:exports
 })
 
 /**

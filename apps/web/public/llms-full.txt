@@ -1292,9 +1292,8 @@ previews, and tests that need demo data all load those statements.
 end-to-end preview. Re-running resets fixture records; do not use it on a
 database whose demo records you need to preserve.
 
-The audit history and notifications mention a finished export, `exp_seed_ready`.
-The seed has no export row for it, because there is no matching bucket artifact.
-Request an export through the normal queue flow to get a download.
+The seed holds no workspace export, because there is no matching bucket artifact.
+Request one through the normal queue flow to get a download.
 
 Browser code can import `seed-identity.ts`; the client build refuses the other
 seed modules. See [Quickstart](/agent-docs/getting-started/quickstart.md) for the sign-in

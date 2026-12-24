@@ -72,6 +72,7 @@ export type ServerEnv = {
   readonly ENVIRONMENT?: string | undefined
   /** Pauses customer traffic and business processing during recovery. */
   readonly MAINTENANCE_MODE?: string | undefined
+  // #region feature:exports
   // Workspace data export (ADR 0055). `WORKSPACE_EXPORTS_ENABLED` is a
   // deploy-time switch only — alchemy provisions the export bucket and queue
   // when it is `true`, and names the bucket from the stage
@@ -82,6 +83,7 @@ export type ServerEnv = {
   // app points signed download links.
   readonly WORKSPACE_EXPORTS_ENABLED?: string | undefined
   readonly API_PUBLIC_URL?: string | undefined
+  // #endregion feature:exports
   readonly SUPPORT_EMAIL?: string | undefined
   readonly SUPPORT_HELPDESK_URL?: string | undefined
   readonly SUPPORT_HELP_CENTER_URL?: string | undefined
@@ -92,7 +94,9 @@ export type ServerEnv = {
   readonly RETENTION_NOTIFICATION_DAYS?: string | undefined
   readonly RETENTION_INVITATION_DAYS?: string | undefined
   readonly RETENTION_TOKEN_DAYS?: string | undefined
+  // #region feature:exports
   readonly RETENTION_EXPORT_DAYS?: string | undefined
+  // #endregion feature:exports
   readonly RETENTION_BILLING_DAYS?: string | undefined
   readonly RETENTION_EMAIL_DAYS?: string | undefined
   readonly RETENTION_UNRESOLVED_EMAIL_DAYS?: string | undefined
@@ -168,7 +172,9 @@ export const optionalModuleEnvPlainKeys = [
   'GIT_COMMIT_SHA',
   'ENVIRONMENT',
   'MAINTENANCE_MODE',
+  // #region feature:exports
   'API_PUBLIC_URL',
+  // #endregion feature:exports
   'SUPPORT_EMAIL',
   'SUPPORT_HELPDESK_URL',
   'SUPPORT_HELP_CENTER_URL',
@@ -178,7 +184,9 @@ export const optionalModuleEnvPlainKeys = [
   'RETENTION_NOTIFICATION_DAYS',
   'RETENTION_INVITATION_DAYS',
   'RETENTION_TOKEN_DAYS',
+  // #region feature:exports
   'RETENTION_EXPORT_DAYS',
+  // #endregion feature:exports
   'RETENTION_BILLING_DAYS',
   'RETENTION_EMAIL_DAYS',
   'RETENTION_UNRESOLVED_EMAIL_DAYS',

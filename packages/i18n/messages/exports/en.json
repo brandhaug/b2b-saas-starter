@@ -1,0 +1,28 @@
+{
+  "export_download_failed": "Could not download the export. Try again.",
+  "empty_no_exports": "No exports yet",
+  "export_request_failed": "Failed to request the export",
+  "export_description": "A gzipped JSON document of members, invitations, API token metadata, webhook endpoints with their deliveries, audit events, notifications, and the workspace record, with a README section describing every field. Archives are kept for seven days.",
+  "request_export": "Request export",
+  "export_empty_description": "Requested exports appear here with a download link once they are built.",
+  "export_requested_at": "Requested {time}",
+  "export_available_until": "Available until {time}",
+  "export_building": "Building in the background.",
+  "export_failed": "Failed{reason}",
+  "data_export": "Data export",
+  "export_requested": "Export requested",
+  "audit_workspace_export_requested": "Workspace export requested",
+  "audit_workspace_export_ready": "Workspace export ready",
+  "audit_workspace_export_downloaded": "Workspace export downloaded",
+  "audit_workspace_export_failed": "Workspace export failed",
+  "unknown_value": "unknown",
+  "action_download_archive": "Download archive",
+  "backend": {
+    "email": {
+      "notification": {
+        "event_export_ready_title": "Workspace export ready",
+        "event_export_ready_message": "Your export of {workspaceName} is ready to download from workspace settings until {expiresAt}."
+      }
+    }
+  }
+}

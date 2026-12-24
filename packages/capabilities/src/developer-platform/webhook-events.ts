@@ -36,10 +36,12 @@ export const AUDIT_EVENT_PUBLICATION_POLICY = {
   'workspace.suspended': 'audit-only',
   'workspace.unsuspended': 'audit-only',
   'workspace.onboarding_dismissed': 'audit-only',
+  // #region feature:exports
   'workspace.export_requested': 'audit-only',
   'workspace.export_completed': 'audit-only',
   'workspace.export_failed': 'audit-only',
   'workspace.export_downloaded': 'audit-only',
+  // #endregion feature:exports
   'auth.personal_data_exported': 'audit-only',
   'workspace_member.added': 'webhook',
   'workspace_member.removed': 'webhook',

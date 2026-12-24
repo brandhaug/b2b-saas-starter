@@ -1,6 +1,8 @@
 import * as m from '@b2b-saas-starter/i18n/messages'
 import { DEFAULT_LOCALE, type Locale } from '@b2b-saas-starter/i18n/locale'
+// #region feature:exports
 import { formatDateTime } from '@b2b-saas-starter/i18n/format'
+// #endregion feature:exports
 import { Schema } from 'effect'
 import {
   isSecurityNotificationKind,
@@ -39,11 +41,13 @@ const AccountImpersonatedEvent = Schema.Struct({
   adminName: Schema.String,
   minutes: Schema.Finite
 })
+// #region feature:exports
 const WorkspaceExportReadyEvent = Schema.Struct({
   type: Schema.Literal('workspace.export_ready'),
   workspaceName: Schema.String,
   expiresAt: Schema.String
 })
+// #endregion feature:exports
 const BillingPlanChangedEvent = Schema.Struct({
   type: Schema.Literal('billing.plan_changed'),
   planName: Schema.String
@@ -79,7 +83,9 @@ export const NotificationEventSchema = Schema.Union([
   WebhookLadderThresholdEvent,
   WebhookLadderWarningEvent,
   AccountImpersonatedEvent,
+  // #region feature:exports
   WorkspaceExportReadyEvent,
+  // #endregion feature:exports
   BillingPlanChangedEvent,
   WorkspaceMemberJoinedEvent,
   ApiTokenCreatedEvent,
@@ -108,7 +114,7 @@ export function renderNotificationCopy(
   if (notification.event === undefined) {
     return { title: notification.title, message: notification.message }
   }
-  return renderNotificationEvent(notification.event, locale, timeZone)
+  return renderNotificationEvent(notification.event, { locale, timeZone })
 }
 
 /** Security and suspension state notices remain deliverable during suspension. */
@@ -125,10 +131,9 @@ export function isAllowedDuringWorkspaceSuspension(input: {
 /** Render an event with the recipient's current locale, including old rows. */
 export function renderNotificationEvent(
   input: SystemNotificationEvent,
-  locale: Locale = DEFAULT_LOCALE,
-  timeZone = 'UTC'
+  recipient: { readonly locale?: Locale; readonly timeZone?: string } = {}
 ): RenderedNotificationEvent {
-  const options = { locale }
+  const options = { locale: recipient.locale ?? DEFAULT_LOCALE }
   return NotificationEventSchema.match(input, {
     'workspace.suspension_changed': (event) => {
       let customerExplanation = ''
@@ -227,6 +232,7 @@ export function renderNotificationEvent(
         )
       }
     },
+    // #region feature:exports
     'workspace.export_ready': (event) => {
       return {
         title: m.backend_email_notification_event_export_ready_title({}, options),
@@ -235,15 +241,16 @@ export function renderNotificationEvent(
             workspaceName: event.workspaceName,
             expiresAt: formatDateTime(
               event.expiresAt,
-              locale,
+              options.locale,
               { dateStyle: 'medium', timeStyle: 'short' },
-              timeZone
+              recipient.timeZone ?? 'UTC'
             )
           },
           options
         )
       }
     },
+    // #endregion feature:exports
     'billing.plan_changed': (event) => {
       return {
         title: m.backend_email_notification_event_plan_changed_title(
@@ -291,30 +298,26 @@ export function renderNotificationEvent(
       }
     },
     'sso.test_failed': (event) => {
-      const reasonOptions = { locale }
-      let reason = m.backend_email_notification_event_sso_reason_unknown(
-        {},
-        reasonOptions
-      )
+      let reason = m.backend_email_notification_event_sso_reason_unknown({}, options)
       switch (event.reasonCode) {
         case 'discovery_unreachable': {
           reason = m.backend_email_notification_event_sso_reason_discovery_unreachable(
             {},
-            reasonOptions
+            options
           )
           break
         }
         case 'discovery_invalid': {
           reason = m.backend_email_notification_event_sso_reason_discovery_invalid(
             {},
-            reasonOptions
+            options
           )
           break
         }
         case 'saml_metadata_invalid': {
           reason = m.backend_email_notification_event_sso_reason_saml_metadata_invalid(
             {},
-            reasonOptions
+            options
           )
           break
         }
@@ -322,7 +325,7 @@ export function renderNotificationEvent(
           reason =
             m.backend_email_notification_event_sso_reason_saml_metadata_missing_entry_point(
               {},
-              reasonOptions
+              options
             )
           break
         }

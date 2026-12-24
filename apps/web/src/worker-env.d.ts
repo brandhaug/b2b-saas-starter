@@ -51,11 +51,13 @@ type WebBindingTypes = {
   // default: without it (or without WORKERS_AI_ENABLED=true) the assistant
   // stays on its mock provider and the UI shows the honest not-enabled copy.
   readonly AI: import('@b2b-saas-starter/ai').WorkersAIBinding
+  // #region feature:exports
   // Workspace data export (ADR 0055). Optional and unwired by default: without
   // both, `WorkspaceExports.availability` reports unavailable and the settings
   // page explains instead of offering a button.
   readonly WORKSPACE_EXPORT_QUEUE: import('@b2b-saas-starter/capabilities/exports/workspace-export').WorkspaceExportQueueBinding
   readonly WORKSPACE_EXPORT_BUCKET: import('@b2b-saas-starter/capabilities/exports/workspace-export').WorkspaceExportBucketBinding
+  // #endregion feature:exports
   // Seat-sync queue producer. Optional and unwired by default: without it the
   // membership mutations publish nothing and seat sync heals on the next
   // mutation or provider webhook (CLAUDE.md rule 3).

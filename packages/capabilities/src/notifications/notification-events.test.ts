@@ -13,8 +13,8 @@ describe('system notification events', () => {
       minutes: 60
     } satisfies SystemNotificationEvent
 
-    const english = renderNotificationEvent(event, 'en')
-    const bokmal = renderNotificationEvent(event, 'nb')
+    const english = renderNotificationEvent(event, { locale: 'en' })
+    const bokmal = renderNotificationEvent(event, { locale: 'nb' })
 
     expect(english.title).toBe('A System Admin accessed your account')
     expect(english.message).toContain('Martin Brandhaug')

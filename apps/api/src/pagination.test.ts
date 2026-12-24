@@ -84,7 +84,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('REST list paging', (it) => 
       const response = yield* send(get('/workspaces/starter-lab/notifications?limit=2'))
       const page = yield* jsonBody(response, PageBody)
       expect(page.items).toHaveLength(2)
-      expect(page.items.map((item) => item.id)).toEqual(['not_email', 'not_export'])
+      expect(page.items.map((item) => item.id)).toEqual(['not_email', 'not_rename'])
       expect(page.nextCursor).not.toBe(null)
 
       const resumed = yield* send(
@@ -105,7 +105,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('REST list paging', (it) => 
       const ids = yield* walk('/workspaces/starter-lab/notifications?limit=2')
       expect(ids).toEqual([
         'not_email',
-        'not_export',
+        'not_rename',
         'not_webhook',
         'not_token',
         'not_token_call',
@@ -123,7 +123,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('REST list paging', (it) => 
       // The fixture holds several workspace-scoped audit events, so the
       // newest-first first page holds one and names the next.
       expect(page.items).toHaveLength(1)
-      expect(page.items[0]?.id).toBe('aud_export')
+      expect(page.items[0]?.id).toBe('aud_rename')
       expect(page.nextCursor).not.toBe(null)
     })
   )

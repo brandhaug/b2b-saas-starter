@@ -10,7 +10,9 @@ import {
   type WorkspaceSettingsInput,
   type WorkspaceSettingsPayload
 } from './workspace-settings'
+// #region feature:exports
 import { workspaceExportsSegment } from './workspace-exports.effects'
+// #endregion feature:exports
 
 const settingsPayload: WorkspacePageFrame<WorkspaceSettingsPayload> = workspacePage(
   { notification: ['read'] },
@@ -22,10 +24,12 @@ const settingsPayload: WorkspacePageFrame<WorkspaceSettingsPayload> = workspaceP
             { sso: ['list'] },
             Effect.flatMap(SsoConnections, (sso) => sso.list)
           ),
+          // #region feature:exports
           exports: whenPermitted(
             { workspaceExport: ['request'] },
             workspaceExportsSegment
           )
+          // #endregion feature:exports
         },
         { concurrency: 'unbounded' }
       ),

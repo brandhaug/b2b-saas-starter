@@ -71,14 +71,16 @@ export const ownerRole = accessControl.newRole({
 
 /**
  * Everything the owner has except deleting the workspace — `adminAc` already
- * omits it — and except the workspace data export, which is owner-only: the
- * archive carries every member's email and the complete audit trail, the same
- * material `organization:delete` guards.
+ * omits it.
  */
 export const adminRole = accessControl.newRole({
   ...adminAc.statements,
   ...starterResources,
+  // #region feature:exports
+  // Owner-only: the archive carries every member's email and the complete audit
+  // trail, the same material `organization:delete` guards.
   workspaceExport: []
+  // #endregion feature:exports
 })
 
 /**
@@ -97,9 +99,11 @@ export const memberRole = accessControl.newRole({
   // Members see the onboarding checklist read-only; dismissing it is a
   // workspace-level decision for owners and admins.
   onboarding: [],
+  // #region feature:exports
   // A full export carries every member's email and the audit trail —
   // owner-only by policy.
   workspaceExport: [],
+  // #endregion feature:exports
   // SSO connections decide how every human in the workspace authenticates —
   // the same security-posture class as the audit log and the token list.
   sso: []

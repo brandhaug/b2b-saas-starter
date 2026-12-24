@@ -204,6 +204,27 @@ Wrangler credentials (`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, or an
 authenticated Wrangler session). Drizzle Kit commands that connect directly to
 remote D1 use the credentials in `packages/db/drizzle.config.ts`.
 
+## Remove a feature
+
+[`features.json`](../features.json) lists the features a fork can delete. To remove
+workspace export, commit your work and run:
+
+```sh
+pnpm run feature:remove exports
+pnpm run db:generate --name drop_workspace_exports
+pnpm -C apps/web docs:generate
+pnpm run format
+pnpm run check
+```
+
+The second command writes the migration that drops the feature's tables. Applying
+it deletes their rows. Then search the docs for the feature's name: the command
+does not edit prose. [ADR 0078](adr/0078-removable-features.md) explains the
+approach.
+
+If the feature is deployed, the next deploy deletes the resources that only it
+used. For workspace export that includes the bucket and every stored archive.
+
 ## Agent skills
 
 The `implement` workflow is included in the repo. Install its supporting skills

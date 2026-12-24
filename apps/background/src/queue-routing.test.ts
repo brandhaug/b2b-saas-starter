@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vite-plus/test'
 
 import { productionStage, stageResourceNames } from '@b2b-saas-starter/infra'
+// #region feature:exports
 import { buildWorkspaceExport } from './export-consumer.ts'
+// #endregion feature:exports
 import { sendNotificationEmail } from './notification-email-consumer.ts'
 import { consumeEmailEvent } from './email-events-consumer.ts'
 import { deliverSeatSync } from './seat-sync-consumer.ts'
@@ -23,7 +25,9 @@ function expected(
     [names.webhookDeadLetterQueue, recordDeadLetter],
     [names.billingQueue, deliverSeatSync],
     [names.billingDeadLetterQueue, recoverBillingDeadLetter],
+    // #region feature:exports
     [names.workspaceExportQueue, buildWorkspaceExport],
+    // #endregion feature:exports
     [names.notificationEmailQueue, sendNotificationEmail],
     [names.emailEventsQueue, consumeEmailEvent]
   ]
@@ -39,7 +43,6 @@ describe('queueConsumerFor', () => {
   it('routes the prefixed queues of a preview stage to the same consumers', () => {
     const names = stageResourceNames('pr-1')
     // The prefix is what the old equality branch missed.
-    expect(names.workspaceExportQueue).toBe('b2b-saas-starter-pr-1-workspace-exports')
     expect(names.billingDeadLetterQueue).toBe('b2b-saas-starter-pr-1-billing-dlq')
     for (const [queue, consumer] of expected(names)) {
       expect(queueConsumerFor(queue)).toBe(consumer)

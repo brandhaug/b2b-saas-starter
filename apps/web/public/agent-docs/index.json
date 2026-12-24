@@ -116,7 +116,7 @@
       "canonicalUrl": "/en/docs/getting-started/seed-workspace",
       "markdownUrl": "/agent-docs/getting-started/seed-workspace.md",
       "sourcePath": "apps/web/content/docs/getting-started/seed-workspace.mdx",
-      "digest": "sha256:eb0a85e32cd4f11b71fbad8645a994e55adf3a8c336148ca413f8976a2e7f25f"
+      "digest": "sha256:967a4450b7fd8d24b349207ea2bf881a2218437658421c6af4b0aeaa04346560"
     },
     {
       "id": "docs/governance/account-deletion",

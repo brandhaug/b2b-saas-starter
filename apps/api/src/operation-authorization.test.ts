@@ -62,8 +62,10 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('operation authorization', (
           body: { scopes: ['read'], overlapSeconds: 0 }
         },
         { method: 'DELETE', path: 'api-tokens/tok_seed' },
+        // #region feature:exports
         { method: 'POST', path: 'exports' },
         { method: 'POST', path: 'exports/exp_absent/download-link' },
+        // #endregion feature:exports
         {
           method: 'POST',
           path: 'webhooks',

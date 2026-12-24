@@ -5,14 +5,20 @@ import {
 import { type NotificationPolicyMechanisms } from '@alchemy.run/cloudflare/Alerting/NotificationPolicy'
 import { stageResourceNames, type WorkerApp } from './bindings.ts'
 
-export type MonitoringQueueKey =
+/** Provisioned by every deployment. */
+type CoreQueueKey =
   | 'webhookQueue'
   | 'webhookDeadLetterQueue'
   | 'billingQueue'
   | 'billingDeadLetterQueue'
-  | 'workspaceExportQueue'
   | 'notificationEmailQueue'
   | 'emailEventsQueue'
+
+export type MonitoringQueueKey =
+  | CoreQueueKey
+  // #region feature:exports
+  | 'workspaceExportQueue'
+// #endregion feature:exports
 
 export type MonitoringConfig =
   | { readonly enabled: false }
@@ -59,10 +65,9 @@ export type MonitoringConfig =
       }
     }
 
+/** A queue its deployment left out has no id, and no monitoring target. */
 type MonitoringQueues = Readonly<
-  Record<Exclude<MonitoringQueueKey, 'workspaceExportQueue'>, string> & {
-    workspaceExportQueue?: string
-  }
+  Record<CoreQueueKey, string> & Partial<Record<MonitoringQueueKey, string>>
 >
 
 export function monitoringQueueTargets(stage: string, queues: MonitoringQueues) {
@@ -72,16 +77,19 @@ export function monitoringQueueTargets(stage: string, queues: MonitoringQueues) 
     'webhookDeadLetterQueue',
     'billingQueue',
     'billingDeadLetterQueue',
+    // #region feature:exports
     'workspaceExportQueue',
+    // #endregion feature:exports
     'notificationEmailQueue',
     'emailEventsQueue'
   ]
+  const ids: Partial<Record<MonitoringQueueKey, string>> = queues
   return keys.flatMap((key) =>
-    queues[key] === undefined
+    ids[key] === undefined
       ? []
       : [
           {
-            id: queues[key],
+            id: ids[key],
             name: names[key],
             deadLetter:
               key === 'webhookDeadLetterQueue' || key === 'billingDeadLetterQueue'

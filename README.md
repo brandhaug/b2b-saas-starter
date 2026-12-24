@@ -40,6 +40,8 @@ pnpm run validate   # check, build, generated configs, local DB setup, and E2E
 
 [Setup](docs/setup.md) covers prerequisites, local accounts, database commands, and validation. [Contributing](CONTRIBUTING.md) covers commits and PRs.
 
+Remove an optional feature with `pnpm run feature:remove`; see [setup](docs/setup.md#remove-a-feature).
+
 ## Documentation
 
 - [Deployment](docs/deploying.md): Cloudflare credentials, CI, previews, and verification.

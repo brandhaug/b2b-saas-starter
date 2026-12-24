@@ -12,18 +12,23 @@ const githubRepositoryConfig = Config.schema(
   ),
   'BOOTSTRAP_GITHUB_REPOSITORY'
 )
+// #region feature:exports
 const workspaceExportsConfig = Config.schema(
   Schema.Literals(['true', 'false']),
   'WORKSPACE_EXPORTS_ENABLED'
 ).pipe(Config.withDefault('false'))
+// #endregion feature:exports
 
 /** Only APIs used by the production stack and its Cloudflare state backend. */
 export const deploymentTokenConfig = Config.all({
   accountId: accountIdConfig,
   githubRepository: githubRepositoryConfig,
+  // #region feature:exports
   workspaceExports: workspaceExportsConfig
+  // #endregion feature:exports
 }).pipe(
-  Config.map(({ accountId, githubRepository, workspaceExports }) => {
+  Config.map((config) => {
+    const { accountId, githubRepository } = config
     const separator = githubRepository.indexOf('/')
     const owner = githubRepository.slice(0, separator)
     const repository = githubRepository.slice(separator + 1)
@@ -38,9 +43,11 @@ export const deploymentTokenConfig = Config.all({
       // RUM listing requires Read explicitly; Write alone returns HTTP 403.
       'Account Settings Read'
     ]
-    if (workspaceExports === 'true') {
+    // #region feature:exports
+    if (config.workspaceExports === 'true') {
       permissionGroups.push('Workers R2 Storage Write')
     }
+    // #endregion feature:exports
     const policies: Array<Policy> = [
       {
         effect: 'allow',
@@ -53,7 +60,9 @@ export const deploymentTokenConfig = Config.all({
       owner,
       repository,
       policies,
-      workspaceExportsEnabled: workspaceExports === 'true'
+      // #region feature:exports
+      workspaceExportsEnabled: config.workspaceExports === 'true'
+      // #endregion feature:exports
     }
   })
 )

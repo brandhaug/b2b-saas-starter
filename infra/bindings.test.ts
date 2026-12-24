@@ -52,7 +52,9 @@ describe('stageResourceNames', () => {
       names.billingQueue,
       names.billingDeadLetterQueue,
       names.notificationEmailQueue,
+      // #region feature:exports
       names.workspaceExportBucket,
+      // #endregion feature:exports
       names.worker('web'),
       names.worker('api'),
       names.worker('background')

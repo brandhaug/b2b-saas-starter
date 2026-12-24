@@ -175,45 +175,48 @@ function sweep(
 
 function recoveryCandidates(d1: D1Binding, now: number) {
   return Effect.gen(function* () {
-    const exportCutoff = DateTime.formatIso(DateTime.makeUnsafe(now - 3_600_000))
     const webhookCutoff = DateTime.formatIso(DateTime.makeUnsafe(now - 86_400_000))
-    const [exports, webhookPages] = yield* Effect.all(
-      [
+    const webhookPages = yield* Effect.forEach(
+      ['pending', 'failed'],
+      (status) =>
         query(() =>
           d1
             .prepare(
-              `SELECT id FROM workspace_exports INDEXED BY workspace_exports_recovery_idx
-       WHERE status = 'pending' AND created_at <= ? ORDER BY created_at, id LIMIT 101`
+              `SELECT id FROM webhook_deliveries INDEXED BY webhook_deliveries_recovery_idx
+         WHERE status = ? AND last_attempt_at <= ? ORDER BY last_attempt_at, id LIMIT 51`
             )
-            .bind(exportCutoff)
+            .bind(status, webhookCutoff)
             .all<{ id: string }>()
         ),
-        Effect.forEach(
-          ['pending', 'failed'],
-          (status) =>
-            query(() =>
-              d1
-                .prepare(
-                  `SELECT id FROM webhook_deliveries INDEXED BY webhook_deliveries_recovery_idx
-         WHERE status = ? AND last_attempt_at <= ? ORDER BY last_attempt_at, id LIMIT 51`
-                )
-                .bind(status, webhookCutoff)
-                .all<{ id: string }>()
-            ),
-          { concurrency: 2 }
-        )
-      ],
       { concurrency: 2 }
     )
     const webhooks = webhookPages.reduce(
       (total, rows) => total + rows.results.length,
       0
     )
-    const webhookCapped = webhookPages.some((rows) => rows.results.length === 51)
+    // #region feature:exports
+    const exportCutoff = DateTime.formatIso(DateTime.makeUnsafe(now - 3_600_000))
+    const exports = yield* query(() =>
+      d1
+        .prepare(
+          `SELECT id FROM workspace_exports INDEXED BY workspace_exports_recovery_idx
+       WHERE status = 'pending' AND created_at <= ? ORDER BY created_at, id LIMIT 101`
+        )
+        .bind(exportCutoff)
+        .all<{ id: string }>()
+    )
+    // #endregion feature:exports
     return {
+      // #region feature:exports
       exports: exports.results.length,
+      // #endregion feature:exports
       webhooks,
-      capped: exports.results.length === 101 || webhookCapped
+      capped: [
+        // #region feature:exports
+        exports.results.length === 101,
+        // #endregion feature:exports
+        webhookPages.some((rows) => rows.results.length === 51)
+      ].includes(true)
     }
   })
 }

@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import {
   cpSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
@@ -50,7 +51,11 @@ await test('public collection generates deterministic linked Markdown with verif
       readFileSync(join(root, 'public/agent-docs/index.json'), 'utf8')
     )
     assert.equal(index.language, 'en')
-    assert.ok(index.articles.length >= 28)
+    const sources = readdirSync(join(root, 'content/docs'), { recursive: true })
+    assert.equal(
+      index.articles.length,
+      sources.filter((file) => file.endsWith('.mdx')).length
+    )
     for (const article of index.articles) {
       const markdown = readFileSync(join(root, 'public', article.markdownUrl), 'utf8')
       assert.equal(

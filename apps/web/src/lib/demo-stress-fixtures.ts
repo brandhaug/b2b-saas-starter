@@ -137,7 +137,7 @@ const allEventTypes = [
   'workspace_member.role_changed',
   'workspace_member.removed',
   'billing.plan_changed',
-  'workspace.export_completed'
+  'workspace.renamed'
 ]
 
 const htmlErrorPage =
@@ -326,6 +326,7 @@ const worstSso = [
   }
 ] satisfies DemoRecords['ssoConnections']
 
+// #region feature:exports
 const worstExports = [
   {
     id: 'exp_failed',
@@ -355,6 +356,7 @@ const worstExports = [
     failureReason: null
   }
 ] satisfies DemoRecords['exports']
+// #endregion feature:exports
 
 const worstRecords: DemoRecords = {
   workspace: longWorkspace,
@@ -367,7 +369,9 @@ const worstRecords: DemoRecords = {
   deliveryAttempts: worstAttempts,
   auditDetails: worstAudit,
   ssoConnections: worstSso,
+  // #region feature:exports
   exports: worstExports
+  // #endregion feature:exports
 }
 
 const emptyRecords: DemoRecords = {
@@ -381,7 +385,9 @@ const emptyRecords: DemoRecords = {
   deliveryAttempts: [],
   auditDetails: [],
   ssoConnections: [],
+  // #region feature:exports
   exports: []
+  // #endregion feature:exports
 }
 
 const oneRecords: DemoRecords = {
@@ -395,7 +401,9 @@ const oneRecords: DemoRecords = {
   deliveryAttempts: worstAttempts.slice(0, 1),
   auditDetails: worstAudit.slice(0, 1),
   ssoConnections: worstSso,
+  // #region feature:exports
   exports: worstExports.slice(2)
+  // #endregion feature:exports
 }
 
 const firstNames = ['Ingrid', 'Ola', 'Aisha', 'Mateo', 'Yuki', 'Siobhán', 'Thảo', 'Jo']

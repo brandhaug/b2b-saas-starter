@@ -59,13 +59,17 @@ export const env = {
   GIT_COMMIT_SHA: process.env.GIT_COMMIT_SHA,
   ENVIRONMENT: process.env.ENVIRONMENT,
   MAINTENANCE_MODE: process.env.MAINTENANCE_MODE,
+  // #region feature:exports
   // Workspace export (ADR 0055): where signed download links point. Unset,
   // the web app assumes the API worker's local dev port.
   API_PUBLIC_URL: process.env.API_PUBLIC_URL,
+  // #endregion feature:exports
   SUPPORT_EMAIL: process.env.SUPPORT_EMAIL,
   SUPPORT_HELPDESK_URL: process.env.SUPPORT_HELPDESK_URL,
   SUPPORT_HELP_CENTER_URL: process.env.SUPPORT_HELP_CENTER_URL,
+  // #region feature:exports
   WORKSPACE_EXPORT_BUCKET: process.env.WORKSPACE_EXPORT_BUCKET,
+  // #endregion feature:exports
   // Seat-sync queue: unwired outside a real deployment — membership
   // mutations publish nothing and the provider webhook reconciles instead.
   BILLING_QUEUE: undefined,

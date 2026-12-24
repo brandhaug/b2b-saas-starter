@@ -52,9 +52,11 @@ export function failureText(error: ToolFailure): string {
       if (error.capability === 'webhook-publisher') {
         return 'webhook queue unavailable; a pending delivery may have been saved, but enqueue was not confirmed. Inspect deliveries before retrying'
       }
+      // #region feature:exports
       if (error.capability === 'workspace-exports') {
         return 'export unavailable; an enqueue failure may have saved a failed export'
       }
+      // #endregion feature:exports
       return 'capability unavailable in this environment'
     }
     case 'Unauthorized': {
@@ -84,9 +86,11 @@ export function failureText(error: ToolFailure): string {
     case 'WebhookDispatchRejected': {
       return `webhook dispatch refused: ${error.reason}`
     }
+    // #region feature:exports
     case 'WorkspaceExportNotDownloadable': {
       return 'workspace export not downloadable'
     }
+    // #endregion feature:exports
     case 'WorkspaceNotFound': {
       return 'workspace not found'
     }

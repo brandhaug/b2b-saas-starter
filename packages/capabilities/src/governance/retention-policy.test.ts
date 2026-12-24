@@ -35,7 +35,13 @@ function preview(overrides: Partial<RetentionResult> = {}): RetentionResult {
     backlog: 0,
     status: 'success',
     records: [],
-    recovery: { exports: 0, webhooks: 0, capped: false },
+    recovery: {
+      // #region feature:exports
+      exports: 0,
+      // #endregion feature:exports
+      webhooks: 0,
+      capped: false
+    },
     ...overrides
   }
 }

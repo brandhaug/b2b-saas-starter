@@ -27,7 +27,9 @@ import {
 } from './mcp-catalog.ts'
 import {
   authorizeMcpOperation,
+  // #region feature:exports
   mcpCallerPolicy,
+  // #endregion feature:exports
   provideMcpWorkspace,
   verifyMcpCredential,
   type McpCaller
@@ -49,7 +51,9 @@ import {
   READ_OPERATIONS,
   readOperations,
   OperationOrigin,
+  // #region feature:exports
   OperationExportRecipient,
+  // #endregion feature:exports
   OperationPrincipal,
   capabilityMutationServices,
   capabilityReadServices,
@@ -270,9 +274,13 @@ function registerMutationTools(env: ApiEnv) {
                 operation.permission,
                 MCP_WRITE_SCOPE
               )
+              // #region feature:exports
               const recipient = yield* mcpCallerPolicy(caller).exportRecipient
+              // #endregion feature:exports
               return yield* invoke.pipe(
+                // #region feature:exports
                 Effect.provideService(OperationExportRecipient, recipient),
+                // #endregion feature:exports
                 Effect.provideService(OperationPrincipal, principal),
                 Effect.provideService(OperationOrigin, invocation.origin)
               )

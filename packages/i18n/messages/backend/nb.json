@@ -146,8 +146,6 @@
         "event_webhook_ladder_warning_message": "{target} har hatt {consecutiveFailures} mislykkede leveringer på rad og blir deaktivert automatisk etter {disableAt} feil.",
         "event_impersonation_title": "En systemadministrator åpnet kontoen din",
         "event_impersonation_message": "{adminName} startet en representasjonsøkt på kontoen din. Den avsluttes når administratoren stopper den eller etter {minutes} minutter, og kan ikke endre passordet, tofaktorinnstillingene eller e-postadressen din.",
-        "event_export_ready_title": "Eksport av arbeidsområdet er klar",
-        "event_export_ready_message": "Eksporten av {workspaceName} er klar for nedlasting fra innstillingene for arbeidsområdet frem til {expiresAt}.",
         "event_plan_changed_title": "Abonnementet ble endret til {planName}",
         "event_plan_changed_message": "Arbeidsområdet bruker nå grensene for {planName}-abonnementet.",
         "event_member_joined_title": "Invitasjonen ble godtatt",

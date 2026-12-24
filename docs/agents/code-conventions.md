@@ -122,6 +122,22 @@ Every lint suppression must explain why the rule is inappropriate, using `-- rea
 or adjacent prose. Stacked directives may share a reason; blank lines and code break
 adjacency. A syntactically valid explanation must still justify the exception.
 
+## Removable features
+
+[`features.json`](../../features.json) lists the features a fork can delete, with
+the files each one owns ([ADR 0078](../adr/0078-removable-features.md)).
+
+- Put new code for such a feature in a file it owns. A folder in the list covers
+  every file under it.
+- In a shared file, wrap its lines in `#region feature:<name>` and
+  `#endregion feature:<name>` comments. Include the imports only it needs. Regions
+  do not nest.
+- Keep expressions valid without the region. Put the feature's operand before an
+  `&&` or `||`, not last, and its element anywhere in a list.
+- Shared tests must pass without it: assert names inside regions, not totals.
+
+The `feature-removal` CI job removes each feature and runs every check.
+
 ## Test synchronization
 
 Wait for observable readiness with locators, responses or events. Do not add fixed

@@ -4,6 +4,8 @@ Workspace export (ADR 0055): an owner requests an archive, the background consum
 
 - `workspace-export.ts` is the transition owner module (ADR 0077): it declares the `pending → ready | failed` set (settled exports refuse everything), the status a request births, the settled set retention composes from, and `isWorkspaceExportDownloadable`'s ready gate. The generation worker's status writes, the adapter's pending matches, and signed-link gating route through it; its doc comment names the `workspace_exports_retention_idx` / `workspace_exports_secret_expiry_idx` CASE expressions and `workspace_exports_recovery_idx` that mirror the sets in SQL.
 
+Forks can delete this feature. Mark its lines in shared files as [code conventions](../../../../docs/agents/code-conventions.md#removable-features) describe.
+
 ## Contracts
 
 - `WorkspaceExportGeneration` owns queued generation: suspension re-check,

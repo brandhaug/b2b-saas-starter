@@ -15,7 +15,9 @@ import {
   notificationEmailConsumerSettings,
   type QueueConsumerSettings,
   webhookConsumerSettings,
+  // #region feature:exports
   workspaceExportConsumerSettings
+  // #endregion feature:exports
 } from '@b2b-saas-starter/infra'
 import { type DeliveryOutcome, type Env } from './queue-consumer.ts'
 
@@ -50,7 +52,9 @@ export function exhaustedQueueDelivery(
     ['-billing', billingConsumerSettings],
     ['-email-events', emailEventsConsumerSettings],
     ['-notification-emails', notificationEmailConsumerSettings],
+    // #region feature:exports
     ['-workspace-exports', workspaceExportConsumerSettings],
+    // #endregion feature:exports
     ['-webhooks', webhookConsumerSettings]
   ] as const
   const policy = policies.find(([suffix]) => queue.endsWith(suffix))?.[1]

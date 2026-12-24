@@ -413,12 +413,12 @@ export const seedAuditEvents: ReadonlyArray<{
     createdAt: '2026-05-15T10:00:00.000Z'
   },
   {
-    id: 'aud_export',
-    actorType: 'system',
-    eventType: 'workspace.export_completed',
-    targetType: 'workspace_export',
-    targetId: 'exp_seed_ready',
-    actorUserId: null,
+    id: 'aud_rename',
+    actorType: 'user',
+    eventType: 'workspace.renamed',
+    targetType: 'workspace',
+    targetId: 'wrk_starter',
+    actorUserId: UserId.make('usr_demo'),
     workspaceId: WorkspaceId.make('wrk_starter'),
     createdAt: '2026-05-16T07:30:05.000Z'
   },
@@ -439,10 +439,10 @@ export const seedAuditEvents: ReadonlyArray<{
 
 export const seedNotifications: ReadonlyArray<Notification> = [
   {
-    id: 'not_export',
+    id: 'not_rename',
     kind: 'announcement',
-    title: 'Workspace export ready',
-    message: 'Your export of Starter Lab is ready to download from workspace settings.',
+    title: 'Workspace renamed',
+    message: 'The workspace has a new name. Its address stays the same.',
     createdAt: '2026-05-16T07:30:05.000Z',
     read: false
   },

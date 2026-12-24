@@ -1,5 +1,7 @@
 import { type WebhookQueueMessage } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
+// #region feature:exports
 import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/exports/workspace-export'
+// #endregion feature:exports
 import { TestD1 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
 import { Database } from '@b2b-saas-starter/db/service'
@@ -25,7 +27,9 @@ export const { d1: seededD1, db: seededDatabase } = await runtime.runPromise(
 )
 
 export const webhookQueueMessages: Array<WebhookQueueMessage> = []
+// #region feature:exports
 export const exportQueueMessages: Array<WorkspaceExportQueueMessage> = []
+// #endregion feature:exports
 
 Object.assign(env, {
   DB: seededD1,
@@ -37,6 +41,7 @@ Object.assign(env, {
       webhookQueueMessages.push(...Array.from(messages, ({ body }) => body))
     }
   },
+  // #region feature:exports
   WORKSPACE_EXPORT_QUEUE: {
     send: async (message: WorkspaceExportQueueMessage) => {
       exportQueueMessages.push(message)
@@ -45,6 +50,7 @@ Object.assign(env, {
   // No suite here builds an archive; the binding only has to be present for
   // exports to report themselves available.
   WORKSPACE_EXPORT_BUCKET: { put: async () => {}, get: async () => null }
+  // #endregion feature:exports
 })
 
 afterAll(() => runtime.dispose())

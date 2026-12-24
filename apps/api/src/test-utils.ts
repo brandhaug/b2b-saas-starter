@@ -1,15 +1,21 @@
 import { RateLimiter } from '@b2b-saas-starter/api'
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { type WebhookQueueBinding } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
+// #region feature:exports
 import {
   WorkspaceExports,
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
 } from '@b2b-saas-starter/capabilities/exports/workspace-export'
+// #endregion feature:exports
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
+// #region feature:exports
 import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-identity'
+// #endregion feature:exports
 import {
+  // #region feature:exports
   inWorkspace,
+  // #endregion feature:exports
   TestD1
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
@@ -69,6 +75,7 @@ export const acceptingWebhookQueue: WebhookQueueBinding = {
   sendBatch: () => Promise.resolve()
 }
 
+// #region feature:exports
 /** The export bindings, with the stored objects and the keys read back. */
 export function exportStorage() {
   const objects = new Map<string, Uint8Array>()
@@ -101,9 +108,11 @@ export function exportStorage() {
     env: { WORKSPACE_EXPORT_QUEUE: queue, WORKSPACE_EXPORT_BUCKET: bucket }
   }
 }
+// #endregion feature:exports
 
 // oxlint-enable effect/noNewPromise
 
+// #region feature:exports
 type ExportStorage = ReturnType<typeof exportStorage>
 
 /** Settles a requested Seed Workspace export, as the background worker does. */
@@ -136,6 +145,7 @@ export const readyExport = Effect.fn('ApiTest.readyExport')(function* (
   yield* completeExport(storage, requested.id, archive)
   return requested.id
 })
+// #endregion feature:exports
 
 const decodeJsonObject = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.JsonObject)

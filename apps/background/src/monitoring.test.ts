@@ -14,13 +14,9 @@ describe('queue exhaustion policy', () => {
     ).toBe(true)
   })
 
-  it('recognizes isolated stages, exhausted exports and dead letters', () => {
+  it('recognizes isolated stages, exhausted queues and dead letters', () => {
     expect(
-      exhaustedQueueDelivery(
-        'b2b-saas-starter-recovery-drill-workspace-exports',
-        4,
-        true
-      )
+      exhaustedQueueDelivery('b2b-saas-starter-recovery-drill-webhooks', 7, true)
     ).toBe(true)
     expect(exhaustedQueueDelivery('b2b-saas-starter-billing-dlq', 1, false)).toBe(true)
     expect(exhaustedQueueDelivery('b2b-saas-starter-webhooks', 7, false)).toBe(false)

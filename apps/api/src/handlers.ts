@@ -8,7 +8,9 @@ import { type ListPageInput } from '@b2b-saas-starter/capabilities/internal/keys
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WebhookDeliveries } from '@b2b-saas-starter/capabilities/developer-platform/webhook-deliveries'
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
+// #region feature:exports
 import { WorkspaceExports } from '@b2b-saas-starter/capabilities/exports/workspace-export'
+// #endregion feature:exports
 import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
 import { ApiPrincipal, StarterApi } from '@b2b-saas-starter/api'
 import { AssistantService, isAssistantConfigured } from '@b2b-saas-starter/ai'
@@ -28,7 +30,9 @@ import {
   type MutationRequestOptions,
   MUTATION_OPERATIONS,
   OperationOrigin,
+  // #region feature:exports
   OperationExportRecipient,
+  // #endregion feature:exports
   OperationPrincipal,
   READ_OPERATIONS
 } from './operations.ts'
@@ -67,7 +71,9 @@ function workspaceOperation<A, E, R>(
       yield* enforcePermission(permission, slug)
       const principal = yield* ApiPrincipal
       return yield* provideWorkspace(env, slug, body, WorkspaceCaller.apiToken).pipe(
+        // #region feature:exports
         Effect.provideService(OperationExportRecipient, { type: 'api_token' }),
+        // #endregion feature:exports
         Effect.provideService(OperationPrincipal, tokenPrincipal(principal.scopes)),
         Effect.provideService(OperationOrigin, new URL(webRequest(request).url).origin)
       )
@@ -267,6 +273,7 @@ export function mcpGroup(env: ApiEnv) {
   )
 }
 
+// #region feature:exports
 /**
  * Workspace data export over the REST surface (ADR 0055): `request` enqueues
  * the job; `download-link` mints the signed URL, re-checking the permission
@@ -290,3 +297,4 @@ export function workspaceExportGroup(env: ApiEnv) {
     })
   )
 }
+// #endregion feature:exports

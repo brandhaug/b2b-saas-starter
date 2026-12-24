@@ -8,7 +8,9 @@ export const RetentionPolicy = Schema.Struct({
   notificationDays: Schema.Finite,
   invitationDays: Schema.Finite,
   tokenDays: Schema.Finite,
+  // #region feature:exports
   exportDays: Schema.Finite,
+  // #endregion feature:exports
   billingDays: Schema.Finite,
   emailDays: Schema.Finite,
   unresolvedEmailDays: Schema.Finite,
@@ -38,12 +40,16 @@ export const RetentionRecordClass = Schema.Literals([
   'sessions',
   'verification',
   'api_tokens',
+  // #region feature:exports
   'exports',
+  // #endregion feature:exports
   'billing_events',
   'email_deliveries',
   'oauth_tokens',
   'webhooks',
+  // #region feature:exports
   'export_secrets',
+  // #endregion feature:exports
   'webhook_secrets',
   'email_unresolved',
   'oauth_assertions',
@@ -60,12 +66,16 @@ export const RetentionCounts = Schema.Struct({
   sessions: Schema.Finite,
   verification: Schema.Finite,
   api_tokens: Schema.Finite,
+  // #region feature:exports
   exports: Schema.Finite,
+  // #endregion feature:exports
   billing_events: Schema.Finite,
   email_deliveries: Schema.Finite,
   oauth_tokens: Schema.Finite,
   webhooks: Schema.Finite,
+  // #region feature:exports
   export_secrets: Schema.Finite,
+  // #endregion feature:exports
   webhook_secrets: Schema.Finite,
   email_unresolved: Schema.Finite,
   oauth_assertions: Schema.Finite,
@@ -99,7 +109,9 @@ export const RetentionResult = Schema.Struct({
   status: Schema.Literals(['success', 'disabled', 'failed']),
   records: Schema.Array(RetentionRuleResult),
   recovery: Schema.Struct({
+    // #region feature:exports
     exports: Schema.Finite,
+    // #endregion feature:exports
     webhooks: Schema.Finite,
     capped: Schema.Boolean
   })
@@ -130,12 +142,16 @@ export function emptyCounts(): RetentionCounts {
     sessions: 0,
     verification: 0,
     api_tokens: 0,
+    // #region feature:exports
     exports: 0,
+    // #endregion feature:exports
     billing_events: 0,
     email_deliveries: 0,
     oauth_tokens: 0,
     webhooks: 0,
+    // #region feature:exports
     export_secrets: 0,
+    // #endregion feature:exports
     webhook_secrets: 0,
     email_unresolved: 0,
     oauth_assertions: 0,

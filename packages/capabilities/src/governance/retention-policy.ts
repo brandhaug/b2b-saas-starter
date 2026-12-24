@@ -15,7 +15,9 @@ export const RETENTION_DEFAULTS = {
   notificationDays: 90,
   invitationDays: 30,
   tokenDays: 90,
+  // #region feature:exports
   exportDays: 30,
+  // #endregion feature:exports
   billingDays: 90,
   emailDays: 30,
   unresolvedEmailDays: 90,
@@ -31,7 +33,9 @@ export function retentionPolicyDigest(policy: RetentionPolicy): string {
     policy.notificationDays,
     policy.invitationDays,
     policy.tokenDays,
+    // #region feature:exports
     policy.exportDays,
+    // #endregion feature:exports
     policy.billingDays,
     policy.emailDays,
     policy.unresolvedEmailDays,
@@ -99,7 +103,9 @@ export function validateRetentionPolicy(
     const safety: ReadonlyArray<readonly [string, number, number]> = [
       ['invitationDays', policy.invitationDays, 30],
       ['tokenDays', policy.tokenDays, 90],
+      // #region feature:exports
       ['exportDays', policy.exportDays, 30],
+      // #endregion feature:exports
       ['billingDays', policy.billingDays, 90],
       ['emailDays', policy.emailDays, 30]
     ]
@@ -206,7 +212,9 @@ export function retentionPolicyFromEnv(env: {
   readonly RETENTION_NOTIFICATION_DAYS?: string | undefined
   readonly RETENTION_INVITATION_DAYS?: string | undefined
   readonly RETENTION_TOKEN_DAYS?: string | undefined
+  // #region feature:exports
   readonly RETENTION_EXPORT_DAYS?: string | undefined
+  // #endregion feature:exports
   readonly RETENTION_BILLING_DAYS?: string | undefined
   readonly RETENTION_EMAIL_DAYS?: string | undefined
   readonly RETENTION_UNRESOLVED_EMAIL_DAYS?: string | undefined
@@ -247,10 +255,12 @@ export function retentionPolicyFromEnv(env: {
         env.RETENTION_TOKEN_DAYS,
         RETENTION_DEFAULTS.tokenDays
       ),
+      // #region feature:exports
       exportDays: environmentNumber(
         env.RETENTION_EXPORT_DAYS,
         RETENTION_DEFAULTS.exportDays
       ),
+      // #endregion feature:exports
       billingDays: environmentNumber(
         env.RETENTION_BILLING_DAYS,
         RETENTION_DEFAULTS.billingDays

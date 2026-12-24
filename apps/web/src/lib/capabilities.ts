@@ -64,17 +64,18 @@ export type CapabilityBindings = Pick<
 // `CapabilityUnavailable` and routes render their degraded state. The Stripe
 // options come from the shared env mapping — unset vars leave `billing` off
 // and checkout degrades to `provider_not_configured`; an unwired
-// `BILLING_QUEUE` leaves seat sync to the provider webhooks. The export
-// bindings (ADR 0055) ride along the same way: absent under the shim and in
-// an unconfigured deploy, present when alchemy provisioned them.
+// `BILLING_QUEUE` leaves seat sync to the provider webhooks.
 const starterEnv: StarterEnv = {
   DB: cloudflareEnv.DB,
   ASSISTANT_CONVERSATIONS: cloudflareEnv.ASSISTANT_CONVERSATIONS,
   ASSISTANT_RESOURCE_URL: cloudflareEnv.ASSISTANT_RESOURCE_URL,
   WEBHOOK_QUEUE: cloudflareEnv.WEBHOOK_QUEUE,
   BILLING_QUEUE: cloudflareEnv.BILLING_QUEUE,
+  // #region feature:exports
+  // Absent under the shim and in a deploy that did not provision them.
   WORKSPACE_EXPORT_QUEUE: cloudflareEnv.WORKSPACE_EXPORT_QUEUE,
   WORKSPACE_EXPORT_BUCKET: cloudflareEnv.WORKSPACE_EXPORT_BUCKET,
+  // #endregion feature:exports
   NOTIFICATION_EMAIL_QUEUE: cloudflareEnv.NOTIFICATION_EMAIL_QUEUE,
   billing: billingOptionsFromEnv(cloudflareEnv)
 }

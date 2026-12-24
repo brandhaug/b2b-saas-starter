@@ -146,8 +146,6 @@
         "event_webhook_ladder_warning_message": "{target} has failed {consecutiveFailures} deliveries in a row and will be disabled automatically after {disableAt} consecutive failures.",
         "event_impersonation_title": "A System Admin accessed your account",
         "event_impersonation_message": "{adminName} started an impersonation session on your account. It ends when they stop it or after {minutes} minutes, and it cannot change your password, two-factor settings, or email.",
-        "event_export_ready_title": "Workspace export ready",
-        "event_export_ready_message": "Your export of {workspaceName} is ready to download from workspace settings until {expiresAt}.",
         "event_plan_changed_title": "Plan changed to {planName}",
         "event_plan_changed_message": "The workspace now serves the {planName} plan limits.",
         "event_member_joined_title": "Invitation accepted",

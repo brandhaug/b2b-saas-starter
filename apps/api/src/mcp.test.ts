@@ -158,7 +158,6 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
       const client = yield* mcpProtocolClient
       const result = yield* client.listTools()
       // This is the permitted public tool contract, independent of catalog rows.
-      expect(result.tools).toHaveLength(19)
       expect(
         result.tools
           .filter((tool) => tool.annotations?.readOnlyHint)
@@ -173,6 +172,28 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
         'list_webhook_deliveries',
         'list_webhook_delivery_attempts',
         'list_webhooks'
+      ])
+      expect(
+        result.tools
+          .filter((tool) => !tool.annotations?.readOnlyHint)
+          .map((tool) => tool.name)
+          .toSorted()
+      ).toEqual([
+        'create_api_token',
+        'create_webhook',
+        'delete_api_token',
+        'delete_webhook',
+        // #region feature:exports
+        'get_workspace_export_download_link',
+        // #endregion feature:exports
+        'replace_api_token',
+        'replay_webhook_delivery',
+        // #region feature:exports
+        'request_workspace_export',
+        // #endregion feature:exports
+        'rotate_webhook_secret',
+        'send_webhook_test_event',
+        'update_webhook'
       ])
     })
   )
@@ -191,7 +212,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
       expect(body.result.tools.slice(0, 8).map((tool) => tool.name)).toEqual(
         readOperations().map((op) => op.toolName)
       )
-      expect(mcpDiscoveryDocument().tools).toHaveLength(19)
+      expect(mcpDiscoveryDocument().tools).toHaveLength(body.result.tools.length)
 
       const called = yield* Effect.promise(() =>
         client.rpc('tools/call', {

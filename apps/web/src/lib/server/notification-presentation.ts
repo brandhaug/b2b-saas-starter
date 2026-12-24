@@ -23,7 +23,7 @@ export function presentNotifications(
     delete literal.event
     return {
       ...literal,
-      ...renderNotificationEvent(notification.event, locale, timeZone)
+      ...renderNotificationEvent(notification.event, { locale, timeZone })
     }
   })
 }

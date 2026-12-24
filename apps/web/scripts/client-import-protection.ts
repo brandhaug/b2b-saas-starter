@@ -56,7 +56,9 @@ export const clientImportProtection = {
         'webhook-publisher',
         'webhook-replay'
       ].map((name) => `**/packages/capabilities/src/developer-platform/${name}.ts`),
+      // #region feature:exports
       /\/packages\/capabilities\/src\/exports\/workspace-export-(?:archive|generation|snapshot)\.ts$/,
+      // #endregion feature:exports
       /\/packages\/capabilities\/src\/internal\/(?:ids|queue-publisher|best-effort)\.ts$/,
       /\/packages\/capabilities\/src\/notifications\/(?:notification-fan-out|notification-preferences|notification-email-eligibility)\.ts$/,
       /\/packages\/capabilities\/src\/billing\/(?:stripe|billing-config|billing-lease|billing-sync-store|seat-sync)\.ts$/,

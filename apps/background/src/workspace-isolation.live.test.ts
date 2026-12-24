@@ -1,11 +1,25 @@
 import { ApiTokenId, UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+// #region feature:exports
 import { gunzipSync } from 'node:zlib'
+// #endregion feature:exports
 import { expect, layer } from '@effect/vitest'
-import { Deferred, Effect, Fiber, Layer, Option, Result, Schema } from 'effect'
+import {
+  Deferred,
+  Effect,
+  Fiber,
+  Layer,
+  // #region feature:exports
+  Option,
+  // #endregion feature:exports
+  Result,
+  Schema
+} from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 import { Database } from '@b2b-saas-starter/db/service'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
+// #region feature:exports
 import { eq } from 'drizzle-orm'
+// #endregion feature:exports
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
 import {
   WebhookPublisher,
@@ -14,12 +28,14 @@ import {
   type WebhookQueueBinding,
   type WebhookQueueMessage
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
+// #region feature:exports
 import {
   WorkspaceExports,
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding,
   type WorkspaceExportQueueMessage
 } from '@b2b-saas-starter/capabilities/exports/workspace-export'
+// #endregion feature:exports
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import {
@@ -28,7 +44,9 @@ import {
   TestD1,
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
+// #region feature:exports
 import { buildWorkspaceExport } from './export-consumer.ts'
+// #endregion feature:exports
 import { deliverWebhook, recordDeadLetter } from './webhook-consumer.ts'
 import { WebhookDeliveries } from '@b2b-saas-starter/capabilities/developer-platform/webhook-deliveries'
 
@@ -43,9 +61,16 @@ function queuePorts(batch?: {
   readonly confirmation: Effect.Effect<void, Error>
 }) {
   const webhooks: Array<WebhookQueueMessage> = []
+  // #region feature:exports
   const exports: Array<WorkspaceExportQueueMessage> = []
   const objects = new Map<string, Uint8Array>()
-  const failures = { put: false, batch: false }
+  // #endregion feature:exports
+  const failures = {
+    // #region feature:exports
+    put: false,
+    // #endregion feature:exports
+    batch: false
+  }
   const webhookQueue: WebhookQueueBinding = {
     send: (message) => {
       webhooks.push(message)
@@ -64,6 +89,7 @@ function queuePorts(batch?: {
       return Promise.resolve()
     }
   }
+  // #region feature:exports
   const exportQueue: WorkspaceExportQueueBinding = {
     send: (message) => {
       exports.push(message)
@@ -91,19 +117,26 @@ function queuePorts(batch?: {
       })
     }
   }
+  // #endregion feature:exports
   return {
     webhooks,
+    // #region feature:exports
     exports,
     objects,
+    // #endregion feature:exports
     failures,
     bindings: {
       webhookQueue,
+      // #region feature:exports
       workspaceExports: { queue: exportQueue, bucket }
+      // #endregion feature:exports
     },
     env: {
       WEBHOOK_QUEUE: webhookQueue,
+      // #region feature:exports
       WORKSPACE_EXPORT_QUEUE: exportQueue,
       WORKSPACE_EXPORT_BUCKET: bucket
+      // #endregion feature:exports
     }
   }
 }
@@ -705,6 +738,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         })
     )
 
+    // #region feature:exports
     it.effect(
       'exports retain their Workspace through R2 retry and duplicate execution',
       () =>
@@ -890,5 +924,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           }
         })
     )
+    // #endregion feature:exports
   }
 )

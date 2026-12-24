@@ -48,8 +48,10 @@ const PERMISSIONS = [
   { label: 'assistant:read', request: { assistant: ['read'] } },
   { label: 'mcp:read', request: { mcp: ['read'] } },
   { label: 'onboarding:dismiss', request: { onboarding: ['dismiss'] } },
+  // #region feature:exports
   { label: 'workspaceExport:request', request: { workspaceExport: ['request'] } },
   { label: 'workspaceExport:download', request: { workspaceExport: ['download'] } },
+  // #endregion feature:exports
   { label: 'sso:list', request: { sso: ['list'] } },
   { label: 'sso:create', request: { sso: ['create'] } },
   { label: 'sso:update', request: { sso: ['update'] } },
@@ -85,6 +87,15 @@ const READ_ONLY = [
   'sso:list'
 ]
 
+/** What an admin never holds: each hands over the whole workspace. */
+const OWNER_ONLY = new Set([
+  'organization:delete',
+  // #region feature:exports
+  'workspaceExport:request',
+  'workspaceExport:download'
+  // #endregion feature:exports
+])
+
 const GRANTS: ReadonlyArray<{
   readonly name: string
   readonly principal: Principal
@@ -94,12 +105,7 @@ const GRANTS: ReadonlyArray<{
   {
     name: 'admin role',
     principal: memberPrincipal('admin'),
-    // Everything the owner has except deleting the workspace and exporting
-    // its data — both hand over the whole workspace.
-    granted: EVERY_LABEL.filter(
-      (label) =>
-        label !== 'organization:delete' && !label.startsWith('workspaceExport:')
-    )
+    granted: EVERY_LABEL.filter((label) => !OWNER_ONLY.has(label))
   },
   {
     name: 'member role',

@@ -1,0 +1,28 @@
+{
+  "export_download_failed": "Kunne ikke laste ned eksporten. Prøv igjen.",
+  "empty_no_exports": "Ingen eksporter ennå",
+  "export_request_failed": "Kunne ikke be om eksporten",
+  "export_description": "Et komprimert JSON-dokument med medlemmer, invitasjoner, API-tokenmetadata, webhook-endepunkter med leveringer, revisjonshendelser, varsler og arbeidsområdets data, med en README-del som beskriver hvert felt. Arkiver beholdes i sju dager.",
+  "request_export": "Be om eksport",
+  "export_empty_description": "Bestilte eksporter vises her med en nedlastingslenke når de er bygget.",
+  "export_requested_at": "Bestilt {time}",
+  "export_available_until": "Tilgjengelig til {time}",
+  "export_building": "Bygges i bakgrunnen.",
+  "export_failed": "Mislyktes{reason}",
+  "data_export": "Dataeksport",
+  "export_requested": "Eksport forespurt",
+  "audit_workspace_export_requested": "Eksport av arbeidsområde forespurt",
+  "audit_workspace_export_ready": "Eksport av arbeidsområde er klar",
+  "audit_workspace_export_downloaded": "Eksport av arbeidsområde lastet ned",
+  "audit_workspace_export_failed": "Eksport av arbeidsområde mislyktes",
+  "unknown_value": "ukjent",
+  "action_download_archive": "Last ned arkiv",
+  "backend": {
+    "email": {
+      "notification": {
+        "event_export_ready_title": "Eksport av arbeidsområdet er klar",
+        "event_export_ready_message": "Eksporten av {workspaceName} er klar for nedlasting fra innstillingene for arbeidsområdet frem til {expiresAt}."
+      }
+    }
+  }
+}

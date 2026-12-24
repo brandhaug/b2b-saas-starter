@@ -70,7 +70,9 @@ export function isSecureEndpoint(value: string): boolean {
 const secureEndpointKeys = [
   'BETTER_AUTH_URL',
   'BETTER_AUTH_TRUSTED_ORIGINS',
+  // #region feature:exports
   'API_PUBLIC_URL',
+  // #endregion feature:exports
   'MCP_RESOURCE_URL',
   'MCP_OAUTH_ISSUER',
   'OTEL_EXPORTER_OTLP_ENDPOINT',

@@ -31,8 +31,10 @@ import {
   webRateLimits,
   workerCompatibility,
   workerMainPath,
+  // #region feature:exports
   WORKSPACE_EXPORT_RETENTION_DAYS,
   workspaceExportConsumerSettings,
+  // #endregion feature:exports
   type RateLimitBindingSpec
 } from './infra/bindings.ts'
 import {
@@ -53,6 +55,7 @@ type OptionalWebAnalyticsBinding = {
   CLOUDFLARE_WEB_ANALYTICS_TOKEN?: Cloudflare.Rum.Site['siteToken']
 }
 
+// #region feature:exports
 /**
  * The workspace export bindings (ADR 0055), spread into every worker on the
  * same terms as EMAIL: both keys are absent — not `undefined` — when
@@ -63,6 +66,7 @@ type OptionalWorkspaceExportBindings = {
   WORKSPACE_EXPORT_QUEUE?: Cloudflare.Queues.Queue
   WORKSPACE_EXPORT_BUCKET?: Cloudflare.R2.Bucket
 }
+// #endregion feature:exports
 
 // Rate limits are Worker-only bindings with no backing cloud resource, so
 // they are declared inline on the Worker's `env` rather than provisioned as
@@ -129,6 +133,7 @@ const CLOUDFLARE_WORKERS_SUBDOMAIN = readEnv('CLOUDFLARE_WORKERS_SUBDOMAIN')
 // read the same `CLOUDFLARE_EMAIL_FROM` name via `optionalProviderEnv` below —
 // there is no second email var name.
 const CLOUDFLARE_EMAIL_FROM = readEnv('CLOUDFLARE_EMAIL_FROM')
+// #region feature:exports
 // Optional: off by default, and then no export bucket or queue is provisioned
 // and the `WorkspaceExports` capability reports unavailable (ADR 0055). A
 // switch, not a name — the bucket is named per stage below, so two stages can
@@ -137,6 +142,7 @@ const CLOUDFLARE_EMAIL_FROM = readEnv('CLOUDFLARE_EMAIL_FROM')
 // would read as on.
 const workspaceExportsEnabled =
   readEnv('WORKSPACE_EXPORTS_ENABLED')?.trim().toLowerCase() === 'true'
+// #endregion feature:exports
 
 // Optional provider env, forwarded to the web, API, and background workers so
 // a deployed worker receives its provider configuration. Unset values are
@@ -281,7 +287,9 @@ const Stack = Alchemy.Stack(
     }
     const providerEnv = {
       ...providerEnvForStage(stage),
+      // #region feature:exports
       API_PUBLIC_URL: origins.api,
+      // #endregion feature:exports
       ...localProviderEnv
     }
     const domains =
@@ -351,6 +359,7 @@ const Stack = Alchemy.Stack(
       emailBinding.EMAIL = transactionalEmail
     }
 
+    // #region feature:exports
     // Workspace export (ADR 0055): one queue for the jobs, one R2 bucket for
     // the archives, both only when `WORKSPACE_EXPORTS_ENABLED` is on, and both
     // named per stage by `infra/bindings.ts`. The lifecycle rule deletes every
@@ -384,6 +393,7 @@ const Stack = Alchemy.Stack(
       workspaceExportBindings.WORKSPACE_EXPORT_BUCKET = bucket
       workspaceExportBindings.WORKSPACE_EXPORT_QUEUE = workspaceExportQueue
     }
+    // #endregion feature:exports
 
     // Alchemy owns the site and token. Explicit embedding avoids edge injection
     // and lets the application withhold all analytics until browser consent.
@@ -418,9 +428,11 @@ const Stack = Alchemy.Stack(
         ...rateLimitBindings(webRateLimits),
         AI: ai,
         ...emailBinding,
+        // #region feature:exports
         // Workspace settings enqueues export jobs and reads the bucket binding
         // only to answer "are exports available here".
         ...workspaceExportBindings,
+        // #endregion feature:exports
         ...providerEnv,
         ...webAnalyticsBinding,
         BETTER_AUTH_SECRET,
@@ -448,9 +460,11 @@ const Stack = Alchemy.Stack(
         AI: ai,
         ...rateLimitBindings(apiRateLimits),
         ...emailBinding,
+        // #region feature:exports
         // Reads the export bucket to serve signed downloads; the queue lets
         // the REST surface request an export too.
         ...workspaceExportBindings,
+        // #endregion feature:exports
         ...providerEnv
       },
       ...workerDefaults,
@@ -475,7 +489,9 @@ const Stack = Alchemy.Stack(
         // Notification emails link back to the web app.
         BETTER_AUTH_URL,
         ...emailBinding,
+        // #region feature:exports
         ...workspaceExportBindings,
+        // #endregion feature:exports
         ...providerEnv,
         RETENTION_DATABASE_TARGET: Output.map(db.databaseId, (databaseId) =>
           retentionTargetKey(dev ? 'local' : 'remote', stage, databaseId)
@@ -492,6 +508,7 @@ const Stack = Alchemy.Stack(
       ]
     })
 
+    // #region feature:exports
     if (workspaceExportQueue) {
       yield* Cloudflare.Queues.Consumer('workspace-export-consumer', {
         queueId: workspaceExportQueue.queueId,
@@ -499,6 +516,7 @@ const Stack = Alchemy.Stack(
         settings: workspaceExportConsumerSettings
       })
     }
+    // #endregion feature:exports
 
     yield* Cloudflare.Queues.Consumer('webhook-consumer', {
       queueId: webhookQueue.queueId,
@@ -553,7 +571,9 @@ const Stack = Alchemy.Stack(
       webhookQueue,
       webhookDeadLetterQueue,
       notificationEmailQueue,
+      // #region feature:exports
       workspaceExportQueue
+      // #endregion feature:exports
     }
   })
 )

@@ -208,7 +208,9 @@ export const queueBindingKeys = {
   webhookQueue: 'WEBHOOK_QUEUE',
   billingQueue: 'BILLING_QUEUE',
   notificationEmailQueue: 'NOTIFICATION_EMAIL_QUEUE',
+  // #region feature:exports
   workspaceExportQueue: 'WORKSPACE_EXPORT_QUEUE'
+  // #endregion feature:exports
 } as const satisfies Record<QueueBindingKey, string>
 
 /** The queue bindings a worker's env may carry, by role. */
@@ -216,13 +218,14 @@ export type QueueBindingKey =
   | 'webhookQueue'
   | 'billingQueue'
   | 'notificationEmailQueue'
+  // #region feature:exports
   | 'workspaceExportQueue'
+// #endregion feature:exports
 
 /**
  * The binding names that are neither queues nor rate limits: the D1 database
- * every worker shares, the Workers AI binding the assistant surfaces read,
- * the Cloudflare Email send binding, and the workspace-export R2 bucket
- * (ADR 0055). `alchemy.run.ts` spells these values inline while the
+ * every worker shares, the provider bindings and the storage buckets.
+ * `alchemy.run.ts` spells these values inline while the
  * per-worker records below read them from here, so the exported unions have
  * a single home per name.
  */
@@ -231,7 +234,9 @@ const resourceBindingNames = {
   database: 'DB',
   workersAi: 'AI',
   email: 'EMAIL',
+  // #region feature:exports
   workspaceExportBucket: 'WORKSPACE_EXPORT_BUCKET'
+  // #endregion feature:exports
 } as const
 
 /**
@@ -245,7 +250,7 @@ const resourceBindingNames = {
  * row exists — the keys can no longer drift from the deploy silently. A row
  * says the key EXISTS when the deploy binds it, never that it is present:
  * the env types keep every key optional, because a provider-gated binding
- * (EMAIL, the workspace-export pair) is deliberately absent while its
+ * (such as EMAIL) is deliberately absent while its
  * provider is unset. The API worker carries no EMAIL row on purpose — it
  * wires no email dispatcher (apps/api/AGENTS.md), so the binding alchemy
  * spreads into its env simply has no reader there.
@@ -256,8 +261,10 @@ const apiBindingNames = {
   workersAi: resourceBindingNames.workersAi,
   webhookQueue: queueBindingKeys.webhookQueue,
   notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
+  // #region feature:exports
   workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
   workspaceExportBucket: resourceBindingNames.workspaceExportBucket
+  // #endregion feature:exports
 } as const
 
 const backgroundBindingNames = {
@@ -266,8 +273,10 @@ const backgroundBindingNames = {
   webhookQueue: queueBindingKeys.webhookQueue,
   billingQueue: queueBindingKeys.billingQueue,
   notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
+  // #region feature:exports
   workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
   workspaceExportBucket: resourceBindingNames.workspaceExportBucket,
+  // #endregion feature:exports
   email: resourceBindingNames.email
 } as const
 
@@ -278,8 +287,10 @@ const webBindingNames = {
   webhookQueue: queueBindingKeys.webhookQueue,
   billingQueue: queueBindingKeys.billingQueue,
   notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
+  // #region feature:exports
   workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
   workspaceExportBucket: resourceBindingNames.workspaceExportBucket,
+  // #endregion feature:exports
   email: resourceBindingNames.email
 } as const
 
@@ -406,8 +417,10 @@ export type StageResourceNames = {
   /** The seat-sync queue (ADR 0060). */
   readonly billingQueue: string
   readonly billingDeadLetterQueue: string
+  // #region feature:exports
   readonly workspaceExportQueue: string
   readonly workspaceExportBucket: string
+  // #endregion feature:exports
   readonly notificationEmailQueue: string
   readonly emailEventsQueue: string
   readonly worker: (app: WorkerApp) => string
@@ -427,8 +440,10 @@ export function stageResourceNames(stage: string): StageResourceNames {
       webhookDeadLetterQueue: webhookDeadLetterQueueName,
       billingQueue: billingQueueName,
       billingDeadLetterQueue: billingDeadLetterQueueName,
+      // #region feature:exports
       workspaceExportQueue: workspaceExportQueueName,
       workspaceExportBucket: workspaceExportBucketName,
+      // #endregion feature:exports
       notificationEmailQueue: notificationEmailQueueName,
       emailEventsQueue: emailEventsQueueName,
       worker: (app) => `b2b-saas-starter-${app}`
@@ -442,8 +457,10 @@ export function stageResourceNames(stage: string): StageResourceNames {
     webhookDeadLetterQueue: `${prefix}-webhooks-dlq`,
     billingQueue: `${prefix}-billing`,
     billingDeadLetterQueue: `${prefix}-billing-dlq`,
+    // #region feature:exports
     workspaceExportQueue: `${prefix}-workspace-exports`,
     workspaceExportBucket: `${prefix}-workspace-exports`,
+    // #endregion feature:exports
     notificationEmailQueue: `${prefix}-notification-emails`,
     emailEventsQueue: `${prefix}-email-events`,
     worker: (app) => `${prefix}-${app}`
@@ -460,6 +477,7 @@ export function workersDevUrl(workerName: string, subdomain: string): string {
   return `https://${workerName}.${subdomain}.workers.dev`
 }
 
+// #region feature:exports
 // Workspace data export (ADR 0055). One queue carries export jobs from the
 // requesting worker to the background worker, and one R2 bucket holds the
 // finished ZIP artifacts. Both are provisioned only when
@@ -487,6 +505,7 @@ export const workspaceExportConsumerSettings: QueueConsumerSettings = {
   maxWaitTimeMs: 1000,
   retryDelay: 60
 }
+// #endregion feature:exports
 
 // Instant notification emails: small batches so one slow send does not hold a
 // large batch. The consumer always retries with its own `backoffSeconds(attempts)`

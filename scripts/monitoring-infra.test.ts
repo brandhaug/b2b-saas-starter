@@ -183,11 +183,13 @@ test('queue monitoring includes the export queue only when that optional feature
     emailEventsQueue: '6'.repeat(32)
   }
   assert.equal(monitoringQueueTargets('prod', queues).length, 6)
+  // #region feature:exports
   assert.equal(
     monitoringQueueTargets('prod', { ...queues, workspaceExportQueue: '7'.repeat(32) })
       .length,
     7
   )
+  // #endregion feature:exports
 })
 
 test('prepared rules can remain disabled with explicit verified query evidence', () => {

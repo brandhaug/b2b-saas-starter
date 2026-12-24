@@ -261,10 +261,12 @@ describe('permission policy', () => {
       'POST /workspaces/{slug}/webhooks/deliveries/{deliveryId}/replay': {
         webhook: ['replay']
       },
+      // #region feature:exports
       'POST /workspaces/{slug}/exports': { workspaceExport: ['request'] },
       'POST /workspaces/{slug}/exports/{exportId}/download-link': {
         workspaceExport: ['download']
       }
+      // #endregion feature:exports
     })
   })
 

@@ -8,7 +8,9 @@ import {
   type DeleteWorkspace,
   type RenameWorkspace
 } from '@/components/workspace-general-settings'
+// #region feature:exports
 import { type RequestWorkspaceExport } from '@/components/workspace-export-panel'
+// #endregion feature:exports
 import { WorkspaceSettingsPage } from '@/components/workspace-settings-page'
 
 // The page takes its params and loader projection as props, so the test renders
@@ -34,6 +36,7 @@ const settingsSummary: WorkspaceSettingsPayload = {
       createdAt: '2026-05-15T09:30:00.000Z'
     }
   ],
+  // #region feature:exports
   exports: {
     availability: { available: true },
     exports: [
@@ -48,6 +51,7 @@ const settingsSummary: WorkspaceSettingsPayload = {
       }
     ]
   }
+  // #endregion feature:exports
 }
 
 /**
@@ -60,7 +64,9 @@ const memberSettings: WorkspaceSettingsPayload = {
   // SSO connections are security posture: the member's payload carries no
   // connection list at all, not an empty one.
   ssoConnections: null,
+  // #region feature:exports
   exports: null
+  // #endregion feature:exports
 }
 
 async function renderPage(data: WorkspaceSettingsPayload = settingsSummary) {
@@ -182,6 +188,7 @@ describe('WorkspaceSettingsPage lifecycle ports', () => {
   })
 })
 
+// #region feature:exports
 describe('WorkspaceSettingsPage data export', () => {
   it('offers explicit export and download actions to an owner', async () => {
     await renderPage()
@@ -244,3 +251,4 @@ describe('WorkspaceSettingsPage data export', () => {
     )
   })
 })
+// #endregion feature:exports

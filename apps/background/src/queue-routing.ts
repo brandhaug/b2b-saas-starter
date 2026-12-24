@@ -1,7 +1,9 @@
 import { type Effect } from 'effect'
 import { type HttpClient } from 'effect/http'
 
+// #region feature:exports
 import { buildWorkspaceExport } from './export-consumer.ts'
+// #endregion feature:exports
 import { sendNotificationEmail } from './notification-email-consumer.ts'
 import { consumeEmailEvent } from './email-events-consumer.ts'
 import { deliverSeatSync } from './seat-sync-consumer.ts'
@@ -18,8 +20,8 @@ type QueueConsumer = (
 /**
  * Queue suffix → consumer entry. Physical queue names are `stageResourceNames`
  * (`infra/bindings.ts`) and every non-production stage prefixes them, so a
- * preview's exports arrive on `b2b-saas-starter-pr-42-workspace-exports` while
- * production's arrive on `b2b-saas-starter-workspace-exports`. The stage is not
+ * preview's webhooks arrive on `b2b-saas-starter-pr-42-webhooks` while
+ * production's arrive on `b2b-saas-starter-webhooks`. The stage is not
  * in the worker's env, so the branch keys off the suffix both forms share — the
  * same way `exhaustedQueueDelivery` reads its retry policy. Dead letters come
  * first: `-webhooks-dlq` must not match as `-webhooks`.
@@ -29,8 +31,10 @@ const queueConsumers: ReadonlyArray<readonly [string, QueueConsumer]> = [
   ['-billing-dlq', recoverBillingDeadLetter],
   ['-webhooks', deliverWebhook],
   ['-billing', deliverSeatSync],
+  // #region feature:exports
   // Workspace export jobs (ADR 0055): build the archive into R2.
   ['-workspace-exports', buildWorkspaceExport],
+  // #endregion feature:exports
   ['-notification-emails', sendNotificationEmail],
   ['-email-events', consumeEmailEvent]
 ]

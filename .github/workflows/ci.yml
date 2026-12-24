@@ -101,10 +101,50 @@ jobs:
           cache-task: true
       - run: vp run build
 
+  removable-features:
+    runs-on: ubuntu-latest
+    outputs:
+      names: ${{ steps.names.outputs.names }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - id: names
+        run: echo "names=$(jq -c keys features.json)" >> "$GITHUB_OUTPUT"
+
+  # Removes each optional feature from a clean checkout and runs every check on
+  # what is left, so a new reference outside the feature's files and regions
+  # fails here instead of in a fork.
+  feature-removal:
+    needs: removable-features
+    if: ${{ needs.removable-features.outputs.names != '[]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        feature: ${{ fromJSON(needs.removable-features.outputs.names) }}
+    name: Without ${{ matrix.feature }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+      - name: Remove the feature
+        env:
+          FEATURE: ${{ matrix.feature }}
+        run: pnpm run feature:remove "$FEATURE"
+      - run: pnpm run db:generate --name drop_feature
+      - run: pnpm -C apps/web docs:generate
+      - run: pnpm run format
+      - run: pnpm run check
+      - run: pnpm run build
+
   # Keep the existing required check name, and fail on skipped/cancelled jobs.
+  # Removal is skipped only when `features.json` lists no feature.
   ci:
     if: ${{ always() }}
-    needs: [quality, tests, build]
+    needs: [quality, tests, build, removable-features, feature-removal]
     runs-on: ubuntu-latest
     steps:
       - name: Verify required CI jobs succeeded
@@ -112,9 +152,15 @@ jobs:
           QUALITY_RESULT: ${{ needs.quality.result }}
           TESTS_RESULT: ${{ needs.tests.result }}
           BUILD_RESULT: ${{ needs.build.result }}
+          REMOVAL_RESULT: ${{ needs.feature-removal.result }}
+          REMOVABLE_FEATURES: ${{ needs.removable-features.outputs.names }}
         run: |
           if [[ "$QUALITY_RESULT" != "success" || "$TESTS_RESULT" != "success" || "$BUILD_RESULT" != "success" ]]; then
             echo "CI jobs did not all succeed: quality=$QUALITY_RESULT tests=$TESTS_RESULT build=$BUILD_RESULT"
+            exit 1
+          fi
+          if [[ "$REMOVAL_RESULT" != "success" && "$REMOVABLE_FEATURES" != "[]" ]]; then
+            echo "Feature removal did not succeed: $REMOVAL_RESULT"
             exit 1
           fi
 
@@ -308,9 +354,11 @@ jobs:
           SUPPORT_EMAIL: ${{ vars.SUPPORT_EMAIL }}
           SUPPORT_HELPDESK_URL: ${{ vars.SUPPORT_HELPDESK_URL }}
           SUPPORT_HELP_CENTER_URL: ${{ vars.SUPPORT_HELP_CENTER_URL }}
+          # #region feature:exports
           # Workspace data export (ADR 0055): a deploy-time switch, not a
           # bucket name — alchemy names the bucket per stage.
           WORKSPACE_EXPORTS_ENABLED: ${{ vars.WORKSPACE_EXPORTS_ENABLED }}
+          # #endregion feature:exports
           # Retention (docs/retention.md): the `environment` object the
           # approval artifact prints, applied as repository/environment
           # variables. Without a matching approval the worker stays in preview
@@ -321,7 +369,9 @@ jobs:
           RETENTION_NOTIFICATION_DAYS: ${{ vars.RETENTION_NOTIFICATION_DAYS }}
           RETENTION_INVITATION_DAYS: ${{ vars.RETENTION_INVITATION_DAYS }}
           RETENTION_TOKEN_DAYS: ${{ vars.RETENTION_TOKEN_DAYS }}
+          # #region feature:exports
           RETENTION_EXPORT_DAYS: ${{ vars.RETENTION_EXPORT_DAYS }}
+          # #endregion feature:exports
           RETENTION_BILLING_DAYS: ${{ vars.RETENTION_BILLING_DAYS }}
           RETENTION_EMAIL_DAYS: ${{ vars.RETENTION_EMAIL_DAYS }}
           RETENTION_UNRESOLVED_EMAIL_DAYS: ${{ vars.RETENTION_UNRESOLVED_EMAIL_DAYS }}

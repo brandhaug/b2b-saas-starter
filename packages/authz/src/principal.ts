@@ -85,7 +85,9 @@ export function needsRecentAuthentication(permission: PermissionRequest): boolea
       'delete',
       'rotateSecret'
     ]) ||
-    requestsAction(permission.sso, ['create', 'update', 'remove']) ||
-    requestsAction(permission.workspaceExport, ['request', 'download'])
+    // #region feature:exports
+    requestsAction(permission.workspaceExport, ['request', 'download']) ||
+    // #endregion feature:exports
+    requestsAction(permission.sso, ['create', 'update', 'remove'])
   )
 }

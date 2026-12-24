@@ -7,7 +7,9 @@ import {
   StrongAuthentication,
   StrongAuthenticationRequired
 } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
+// #region feature:exports
 import { type WorkspaceExportRecipient } from '@b2b-saas-starter/capabilities/exports/workspace-export'
+// #endregion feature:exports
 import {
   WorkspaceCaller,
   WorkspaceContext,
@@ -91,10 +93,12 @@ type McpCallerPolicy<Token> = {
     StrongAuthenticationRequired | CapabilityUnavailable,
     StrongAuthentication
   >
+  // #region feature:exports
   /** Who a workspace export link is minted for. */
   readonly exportRecipient: (
     token: Token
   ) => Effect.Effect<WorkspaceExportRecipient, StrongAuthenticationRequired>
+  // #endregion feature:exports
 }
 
 function insufficientPermission() {
@@ -117,7 +121,9 @@ const MCP_CALLER_POLICIES: McpCallerPolicies = {
     caller: () => WorkspaceCaller.apiToken,
     principal: (token) => Effect.succeed(tokenPrincipal(token.scopes)),
     assurance: () => Effect.void,
+    // #region feature:exports
     exportRecipient: () => Effect.succeed({ type: 'api_token' })
+    // #endregion feature:exports
   },
   oauth: {
     caller: (token) => WorkspaceCaller.user(token.userId),
@@ -175,6 +181,7 @@ const MCP_CALLER_POLICIES: McpCallerPolicies = {
           yield* authentication.requireRecent(session)
         }
       }),
+    // #region feature:exports
     exportRecipient: (token) => {
       if (token.sessionId === undefined) {
         return Effect.fail(new StrongAuthenticationRequired())
@@ -185,6 +192,7 @@ const MCP_CALLER_POLICIES: McpCallerPolicies = {
         sessionId: token.sessionId
       })
     }
+    // #endregion feature:exports
   }
 }
 
@@ -198,7 +206,9 @@ export function mcpCallerPolicy<K extends McpCallerKind>(caller: McpCallerOf<K>)
       policy.principal(token, ctx, requiredScope),
     assurance: (ctx: WorkspaceContextInterface, permission: PermissionRequest) =>
       policy.assurance(token, ctx, permission),
+    // #region feature:exports
     exportRecipient: Effect.suspend(() => policy.exportRecipient(token))
+    // #endregion feature:exports
   }
 }
 

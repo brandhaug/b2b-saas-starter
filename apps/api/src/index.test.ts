@@ -1,4 +1,6 @@
+// #region feature:exports
 import { gzipSync } from 'node:zlib'
+// #endregion feature:exports
 import {
   ApiTokenId,
   WebhookDeliveryId,
@@ -18,9 +20,13 @@ import { buildWebHandler } from './http.ts'
 import {
   acceptingWebhookQueue,
   ApiHandler,
+  // #region feature:exports
   exportStorage,
+  // #endregion feature:exports
   jsonBody,
+  // #region feature:exports
   readyExport,
+  // #endregion feature:exports
   seededApi
 } from './test-utils.ts'
 
@@ -77,8 +83,10 @@ const AssistantAnswerBody = Schema.Struct({
   assistantConfigured: Schema.Boolean
 })
 const McpDiscoveryBody = Schema.Struct({ name: Schema.String })
+// #region feature:exports
 const ExportBody = Schema.Struct({ id: Schema.String, status: Schema.String })
 const DownloadLinkBody = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
+// #endregion feature:exports
 
 // Request payloads leave through the same JSON codec the contract decodes.
 const encodeJsonBody = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
@@ -117,8 +125,10 @@ function sendWith(env: ApiEnv, request: Request): Effect.Effect<Response> {
   return Effect.promise(() => buildWebHandler(env).handler(request))
 }
 
+// #region feature:exports
 const storage = exportStorage()
 const archive = new Uint8Array(gzipSync('workspace export'))
+// #endregion feature:exports
 
 /**
  * The one canonical line per request, as `Logger.consoleJson` prints it. The
@@ -137,8 +147,15 @@ const encodeWideEventLines = Schema.encodeSync(
   Schema.fromJsonString(Schema.Array(WideEventLine))
 )
 
+const apiEnv = {
+  WEBHOOK_QUEUE: acceptingWebhookQueue,
+  // #region feature:exports
+  ...storage.env
+  // #endregion feature:exports
+}
+
 // Exports expire against the wall clock the worker handler reads.
-layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
+layer(seededApi(apiEnv), {
   timeout: LIVE_SUITE_TIMEOUT,
   excludeTestServices: true
 })((it) => {
@@ -825,6 +842,7 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
     )
   })
 
+  // #region feature:exports
   describe('workspace exports (ADR 0055)', () => {
     it.effect(
       'POST /workspaces/:slug/exports requests an export with the owner-set token',
@@ -912,4 +930,5 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
       })
     )
   })
+  // #endregion feature:exports
 })

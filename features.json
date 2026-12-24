@@ -1,0 +1,17 @@
+{
+  "exports": [
+    "apps/api/src/export-download.live.test.ts",
+    "apps/api/src/export-download.ts",
+    "apps/background/src/export-consumer.pool.test.ts",
+    "apps/background/src/export-consumer.test.ts",
+    "apps/background/src/export-consumer.ts",
+    "apps/web/content/docs/governance/data-export.mdx",
+    "apps/web/public/agent-docs/governance/data-export.md",
+    "apps/web/src/components/workspace-export-panel.tsx",
+    "apps/web/src/lib/server/workspace-exports.effects.ts",
+    "apps/web/src/lib/server/workspace-exports.test.ts",
+    "apps/web/src/lib/server/workspace-exports.ts",
+    "packages/capabilities/src/exports",
+    "packages/i18n/messages/exports"
+  ]
+}

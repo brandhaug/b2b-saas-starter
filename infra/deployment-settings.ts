@@ -10,7 +10,9 @@ type VariableName = Exclude<
   | 'ENVIRONMENT'
   | 'GIT_COMMIT_SHA'
   | 'SERVICE_VERSION'
+  // #region feature:exports
   | 'API_PUBLIC_URL'
+  // #endregion feature:exports
   | 'CLOUDFLARE_EMAIL_FROM'
 >
 type SecretName = (typeof optionalModuleEnvSecretKeys)[number]

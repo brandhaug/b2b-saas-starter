@@ -18,7 +18,9 @@ import {
   type CapabilityMutationError,
   type CapabilityMutationServices,
   type OperationOrigin,
+  // #region feature:exports
   type OperationExportRecipient,
+  // #endregion feature:exports
   type OperationPrincipal
 } from './operations.ts'
 
@@ -34,7 +36,9 @@ type MutationInvocation<A = unknown> = Effect.Effect<
   | CapabilityMutationServices
   | WorkspaceContext
   | OperationOrigin
+  // #region feature:exports
   | OperationExportRecipient
+  // #endregion feature:exports
   | OperationPrincipal
   | Scope.Scope
 >
@@ -246,6 +250,7 @@ const projections = {
       }
     }
   ),
+  // #region feature:exports
   'workspace-exports.request': projection(
     MUTATION_OPERATIONS['workspace-exports.request'],
     Schema.Struct({}),
@@ -278,6 +283,7 @@ const projections = {
       }
     }
   )
+  // #endregion feature:exports
 } satisfies Record<keyof typeof MUTATION_OPERATIONS, ReturnType<typeof projection>>
 
 export function mcpMutationOperations() {
