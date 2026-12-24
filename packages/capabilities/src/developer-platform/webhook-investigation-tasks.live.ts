@@ -1,5 +1,5 @@
 import { workspaceAuditAttribution } from '@b2b-saas-starter/billing/ports'
-import { WebhookDeliveryId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 import { and, desc, eq, sql } from 'drizzle-orm'
 import { DateTime, Effect, Layer, Schema } from 'effect'
 import { webhookInvestigationTasks } from '@b2b-saas-starter/db/schema/developer-platform'
@@ -63,129 +63,67 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
         })
       )
     }
-    const store = {
-      get: Effect.fn('WebhookInvestigationTasks.store.get')(function* (
-        workspaceId: WorkspaceId,
-        taskId: string
-      ) {
-        const rows = yield* unavailable(
+    const transitionTask = Effect.fn('InvestigationTaskStore.transition')(function* (
+      task: WebhookInvestigationTask,
+      transition: InvestigationTaskTransition
+    ) {
+      const ctx = yield* WorkspaceContext
+      const transitionId = yield* newCapabilityId('transition')
+      const updatedAt = DateTime.formatIso(yield* DateTime.now)
+      const change = investigationTransition(task.id, transition)
+      return yield* mutate({
+        matched: Effect.succeed(true),
+        auditEvent: {
+          ...workspaceAuditAttribution(ctx),
+          eventType: change.eventType,
+          targetType: 'assistant_task',
+          targetId: task.id,
+          metadata: { sourceDeliveryId: task.sourceDeliveryId }
+        },
+        write: () => [
           db
-            .select()
-            .from(webhookInvestigationTasks)
+            .update(webhookInvestigationTasks)
+            .set({
+              status: change.status,
+              transitionId,
+              updatedAt,
+              replayDeliveryId: change.replayDeliveryId
+            })
             .where(
               and(
-                eq(webhookInvestigationTasks.id, taskId),
-                eq(webhookInvestigationTasks.workspaceId, workspaceId)
+                eq(webhookInvestigationTasks.id, task.id),
+                eq(webhookInvestigationTasks.workspaceId, ctx.workspace.id),
+                eq(webhookInvestigationTasks.status, proposedInvestigationTaskStatus)
               )
             )
-            .limit(1)
-        )
-        if (rows[0] === undefined) {
-          return null
+        ],
+        transition: {
+          condition: sql`exists (select 1 from ${webhookInvestigationTasks} where ${webhookInvestigationTasks.id} = ${task.id} and ${webhookInvestigationTasks.workspaceId} = ${ctx.workspace.id} and ${webhookInvestigationTasks.transitionId} = ${transitionId})`,
+          alongside: []
         }
-        return yield* decode(rows[0])
-      }),
-      list: Effect.fn('WebhookInvestigationTasks.store.list')(function* (
-        workspaceId: WorkspaceId
-      ) {
-        const rows = yield* unavailable(
-          db
-            .select()
-            .from(webhookInvestigationTasks)
-            .where(eq(webhookInvestigationTasks.workspaceId, workspaceId))
-            .orderBy(
-              desc(webhookInvestigationTasks.createdAt),
-              desc(webhookInvestigationTasks.id)
-            )
-            .limit(30)
-        )
-        return yield* Effect.forEach(rows, decode)
-      }),
-      insert: Effect.fn('WebhookInvestigationTasks.store.insert')(function* (
-        task: WebhookInvestigationTask
-      ) {
-        const ctx = yield* WorkspaceContext
-        yield* mutate({
-          matched: Effect.succeed(true),
-          auditEvent: {
-            ...workspaceAuditAttribution(ctx),
-            eventType: 'assistant_task.created',
-            targetType: 'assistant_task',
-            targetId: task.id,
-            metadata: { sourceDeliveryId: task.sourceDeliveryId }
-          },
-          write: () => [
-            db.insert(webhookInvestigationTasks).values({
-              id: task.id,
-              workspaceId: ctx.workspace.id,
-              status: task.status,
-              record: {
-                sourceDeliveryId: task.sourceDeliveryId,
-                requestedBy: task.requestedBy,
-                question: task.question,
-                diagnosis: task.diagnosis,
-                evidence: {
-                  ...task.evidence,
-                  attempts: task.evidence.attempts.map((attempt) => ({ ...attempt }))
-                }
-              },
-              createdAt: task.createdAt,
-              updatedAt: task.updatedAt
-            })
-          ]
-        })
-      }),
-      transition: Effect.fn('WebhookInvestigationTasks.store.transition')(function* (
-        task: WebhookInvestigationTask,
-        transition: InvestigationTaskTransition
-      ) {
-        const ctx = yield* WorkspaceContext
-        const transitionId = yield* newCapabilityId('transition')
-        const updatedAt = DateTime.formatIso(yield* DateTime.now)
-        const change = investigationTransition(task.id, transition)
-        return yield* mutate({
-          matched: Effect.succeed(true),
-          auditEvent: {
-            ...workspaceAuditAttribution(ctx),
-            eventType: change.eventType,
-            targetType: 'assistant_task',
-            targetId: task.id,
-            metadata: { sourceDeliveryId: task.sourceDeliveryId }
-          },
-          write: () => [
-            db
-              .update(webhookInvestigationTasks)
-              .set({
-                status: change.status,
-                transitionId,
-                updatedAt,
-                replayDeliveryId: change.replayDeliveryId
-              })
-              .where(
-                and(
-                  eq(webhookInvestigationTasks.id, task.id),
-                  eq(webhookInvestigationTasks.workspaceId, ctx.workspace.id),
-                  eq(webhookInvestigationTasks.status, proposedInvestigationTaskStatus)
-                )
-              )
-          ],
-          transition: {
-            condition: sql`exists (select 1 from ${webhookInvestigationTasks} where ${webhookInvestigationTasks.id} = ${task.id} and ${webhookInvestigationTasks.workspaceId} = ${ctx.workspace.id} and ${webhookInvestigationTasks.transitionId} = ${transitionId})`,
-            alongside: []
-          }
-        })
       })
-    }
+    })
     const webhooks = yield* WebhookDeliveries
     const read = Effect.fn('WebhookInvestigationTasks.read')(function* (
       taskId: string
     ) {
       const ctx = yield* WorkspaceContext
-      const task = yield* store.get(ctx.workspace.id, taskId)
-      if (task === null) {
+      const rows = yield* unavailable(
+        db
+          .select()
+          .from(webhookInvestigationTasks)
+          .where(
+            and(
+              eq(webhookInvestigationTasks.id, taskId),
+              eq(webhookInvestigationTasks.workspaceId, ctx.workspace.id)
+            )
+          )
+          .limit(1)
+      )
+      if (rows[0] === undefined) {
         return yield* new WebhookInvestigationTaskNotFound({ taskId })
       }
-      return task
+      return yield* decode(rows[0])
     })
     const inspect = Effect.fn('WebhookInvestigationTasks.inspect')(function* (
       deliveryId: WebhookDeliveryId
@@ -271,7 +209,35 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
         createdAt: now,
         updatedAt: now
       }
-      yield* store.insert(task)
+      yield* mutate({
+        matched: Effect.succeed(true),
+        auditEvent: {
+          ...workspaceAuditAttribution(ctx),
+          eventType: 'assistant_task.created',
+          targetType: 'assistant_task',
+          targetId: task.id,
+          metadata: { sourceDeliveryId: task.sourceDeliveryId }
+        },
+        write: () => [
+          db.insert(webhookInvestigationTasks).values({
+            id: task.id,
+            workspaceId: ctx.workspace.id,
+            status: task.status,
+            record: {
+              sourceDeliveryId: task.sourceDeliveryId,
+              requestedBy: task.requestedBy,
+              question: task.question,
+              diagnosis: task.diagnosis,
+              evidence: {
+                ...task.evidence,
+                attempts: task.evidence.attempts.map((attempt) => ({ ...attempt }))
+              }
+            },
+            createdAt: task.createdAt,
+            updatedAt: task.updatedAt
+          })
+        ]
+      })
       return task
     })
     const get = Effect.fn('WebhookInvestigationTasks.get')(function* (input: {
@@ -281,7 +247,19 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
     })
     const list = Effect.gen(function* () {
       const ctx = yield* WorkspaceContext
-      return yield* Effect.forEach(yield* store.list(ctx.workspace.id), project, {
+      const rows = yield* unavailable(
+        db
+          .select()
+          .from(webhookInvestigationTasks)
+          .where(eq(webhookInvestigationTasks.workspaceId, ctx.workspace.id))
+          .orderBy(
+            desc(webhookInvestigationTasks.createdAt),
+            desc(webhookInvestigationTasks.id)
+          )
+          .limit(30)
+      )
+      const tasks = yield* Effect.forEach(rows, decode)
+      return yield* Effect.forEach(tasks, project, {
         concurrency: 4
       })
     }).pipe(Effect.withSpan('WebhookInvestigationTasks.list'))
@@ -306,7 +284,7 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
             reason: 'proposal_changed'
           })
         }
-        yield* store.transition(task, transition)
+        yield* transitionTask(task, transition)
         task = yield* read(task.id)
         if (task.status !== claimedInvestigationTaskStatus(transition)) {
           return yield* new WebhookInvestigationTaskRejected({ reason: 'not_proposed' })
@@ -345,7 +323,7 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
       if (task.status !== proposedInvestigationTaskStatus) {
         return task
       }
-      yield* store.transition(task, transition)
+      yield* transitionTask(task, transition)
       // A concurrent cancellation that won the claim still leaves the
       // requested outcome; a concurrent approval does not.
       const result = yield* read(task.id)

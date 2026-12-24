@@ -201,7 +201,6 @@ function* resourceEntitlementsAssertions() {
 
 export const resourceEntitlementsContract = Effect.gen(resourceEntitlementsAssertions)
 
-/** Admission-only contract against an empty Starter workspace. */
 function* resourceAdmissionAssertions() {
   yield* TestClock.setTime(Date.parse('2026-09-01T00:00:00.000Z'))
   const tokens = yield* ApiTokenRegistry
@@ -267,6 +266,7 @@ function* resourceAdmissionAssertions() {
   ).toBe('PlanLimitExceeded')
 }
 
+/** Admission-only contract against an empty Starter workspace. */
 export const resourceAdmissionContract = Effect.gen(resourceAdmissionAssertions)
 import { ApiTokenId, WebhookEndpointId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { WebhookDispatch } from '../developer-platform/webhook-dispatch.ts'

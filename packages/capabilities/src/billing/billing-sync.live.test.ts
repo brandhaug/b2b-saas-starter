@@ -1019,7 +1019,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         )
     )
 
-    it.effect('uses a new logical write for each quantity oscillation', () =>
+    it.effect('writes and audits seats only when the quantity changes', () =>
       withStripe(({ state }) =>
         Effect.gen(function* () {
           yield* billingRun((billing) =>
@@ -1045,6 +1045,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
           yield* billingRun((billing) => billing.reconcileWorkspace({ workspaceId }))
           expect(state.seatWrites).toEqual([2, 1, 2])
+          const seatAudits = Effect.map(stored, ({ audits }) =>
+            audits.filter((row) => row.eventType === 'billing.seats_changed')
+          )
+          const recorded = yield* seatAudits
+          expect(recorded.length).toBeGreaterThan(0)
+          yield* billingRun((billing) => billing.reconcileWorkspace({ workspaceId }))
+          expect(yield* seatAudits).toEqual(recorded)
         })
       )
     )

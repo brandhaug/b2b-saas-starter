@@ -31,15 +31,6 @@ export const deliveryViewEndpoints = [
   }
 ]
 
-/** The workspace records behind the fixture endpoints, as the live harness holds them. */
-
-/**
- * Delivery-view filters, run on D1 by `webhook-delivery-view.live.test.ts` over
- * `adminDeliveryFixtures` (whose terminal rows are the global list). The
- * cases pin the table-filter semantics (`internal/table-filter.ts`) on a
- * numeric field, a nullable timestamp and joined text, and the largest view
- * the schema admits, which must stay inside D1's bound-parameter limit.
- */
 function* deliveryViewFilterAssertions() {
   const deliveryAdmin = yield* WebhookDeliveryAdmin
   function ids(filter: DeliveryViewFilter) {
@@ -149,4 +140,11 @@ function* deliveryViewFilterAssertions() {
   ])
 }
 
+/**
+ * Delivery-view filters, run on D1 by `webhook-delivery-view.live.test.ts` over
+ * `adminDeliveryFixtures` (whose terminal rows are the global list). The
+ * cases pin the table-filter semantics (`internal/table-filter.ts`) on a
+ * numeric field, a nullable timestamp and joined text, and the largest view
+ * the schema admits, which must stay inside D1's bound-parameter limit.
+ */
 export const deliveryViewFilterContract = Effect.gen(deliveryViewFilterAssertions)

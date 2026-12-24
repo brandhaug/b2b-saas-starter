@@ -419,7 +419,10 @@ function subscriptionRows(): ReadonlyArray<string> {
       // column defaults describe a canceled Starter subscription.
       status: 'active',
       subscribedPlanId: seedWorkspaceRecord.planId,
+      stripePriceId: 'price_seed_team',
       interval: 'month',
+      currentPeriodStart: '2026-05-16T00:00:00.000Z',
+      currentPeriodEnd: '2026-06-16T00:00:00.000Z',
       // Billing verifies a subscription only from a dated payment.
       lastPaymentAt: now,
       paymentVerified: true,

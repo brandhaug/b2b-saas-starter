@@ -1,11 +1,12 @@
 # Webhook investigation tasks
 
 Saved delivery checks and exact replay proposals. `webhook-investigation-tasks.ts`
-owns the contract and behavior; `webhook-investigation-tasks.live.ts` owns storage only.
+owns the schema, service tag and status machine; `webhook-investigation-tasks.live.ts`
+owns the operations and their D1 storage.
 
 - The module owns the task status machine (ADR 0077): tasks are born `proposed`
   or `completed` from the diagnosis, a proposal moves only to `approved` or
-  `cancelled`, and the store claims a transition from `proposed` alone.
+  `cancelled`, and the adapter claims a transition from `proposed` alone.
   Approve and cancel consult `nextInvestigationTaskStatus` first: repeating
   approve or cancel returns the task unchanged, and cancelling a completed or
   approved task is refused. An
