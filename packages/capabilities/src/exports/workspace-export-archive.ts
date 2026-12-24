@@ -2,9 +2,9 @@ import { type ApiToken } from '../developer-platform/api-token-registry.ts'
 import { type WebhookDelivery } from '../developer-platform/webhook-delivery-plan.ts'
 import { type WebhookEndpoint } from '../developer-platform/webhook-endpoints.ts'
 import { type Notification } from '../notifications/notification-feed.ts'
-import { type AuditEvent } from './audit-event-log.ts'
-import { type Member, type Workspace } from './workspace-identity.ts'
-import { type Invitation } from './workspace-invitations.ts'
+import { type AuditEvent } from '../governance/audit-event-log.ts'
+import { type Member, type Workspace } from '../governance/workspace-identity.ts'
+import { type Invitation } from '../governance/workspace-invitations.ts'
 
 // oxlint-disable effect/noAsyncFunction -- platform adapter: the gzip pipeline is the web-standard CompressionStream (promise-based; no Effect service exists), and the caller folds it in through Effect.tryPromise
 

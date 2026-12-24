@@ -1,7 +1,7 @@
 import {
   type WorkspaceExport,
   type WorkspaceExportAvailability
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 

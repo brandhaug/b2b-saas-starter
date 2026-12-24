@@ -12,7 +12,7 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import { AuditEventLog } from './audit-event-log.ts'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
 import {
   WorkspaceExportGeneration,
   WorkspaceExportGenerationLayer
@@ -25,8 +25,8 @@ import {
   type WorkspaceExportQueueBinding,
   type WorkspaceExportQueueMessage
 } from './workspace-export.ts'
-import { WorkspaceMembership } from './workspace-membership.ts'
-import { WorkspaceSuspensionService } from './workspace-suspension.ts'
+import { WorkspaceMembership } from '../governance/workspace-membership.ts'
+import { WorkspaceSuspensionService } from '../governance/workspace-suspension.ts'
 import { workspaceExportContractCases } from './workspace-export.contract.ts'
 
 /**

@@ -11,7 +11,7 @@ import { initialInvitationStatus } from './workspace-invitations.ts'
 import {
   failedWorkspaceExportStatus,
   settledWorkspaceExportStatuses
-} from './workspace-export.ts'
+} from '../exports/workspace-export.ts'
 
 /** Each scan follows its expiry index before testing protocol eligibility.
  * Protected rows still advance the cursor, so they cannot starve later rows. */

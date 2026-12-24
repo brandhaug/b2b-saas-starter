@@ -3,7 +3,7 @@ import { guardFailureResponse, type RateLimited } from '@b2b-saas-starter/api/er
 import {
   WorkspaceExports,
   type WorkspaceExportHumanRecipient
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { StrongAuthentication } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
 import {
   WorkspaceCaller,

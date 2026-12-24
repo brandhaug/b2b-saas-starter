@@ -19,7 +19,7 @@ import {
   type WorkspaceExportsInterface
 } from './workspace-export.ts'
 import { type WorkspaceContext } from '../workspace-context.ts'
-import { WorkspaceSuspensionService } from './workspace-suspension.ts'
+import { WorkspaceSuspensionService } from '../governance/workspace-suspension.ts'
 
 /** The trusted context adapter selected by the queue composition root. */
 export type ResolveWorkspace = (

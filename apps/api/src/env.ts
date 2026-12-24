@@ -3,7 +3,7 @@ import { type WebhookQueueBinding } from '@b2b-saas-starter/capabilities/develop
 import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { type NotificationEmailQueueBinding } from '@b2b-saas-starter/capabilities/notifications/notification-email-queue'
 import { type ServerEnv } from '@b2b-saas-starter/env/server'
 import { type WorkersAIBinding } from '@b2b-saas-starter/ai'

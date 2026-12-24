@@ -10,10 +10,10 @@ import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
 import { NotificationFeed } from '../notifications/notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
-import { AuditEventLog, type AuditEvent } from './audit-event-log.ts'
+import { AuditEventLog, type AuditEvent } from '../governance/audit-event-log.ts'
 import { type WorkspaceExportSnapshot } from './workspace-export-archive.ts'
-import { WorkspaceInvitations } from './workspace-invitations.ts'
-import { WorkspaceMembership } from './workspace-membership.ts'
+import { WorkspaceInvitations } from '../governance/workspace-invitations.ts'
+import { WorkspaceMembership } from '../governance/workspace-membership.ts'
 
 /**
  * The services a snapshot reads through, named so export generation can declare

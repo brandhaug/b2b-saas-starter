@@ -1,5 +1,5 @@
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { workspaceExportQueueName } from '@b2b-saas-starter/infra'
 import { type MessageBatchMessage } from 'cloudflare:test'
 import { env } from 'cloudflare:workers'

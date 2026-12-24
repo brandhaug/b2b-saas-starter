@@ -7,7 +7,7 @@ import {
   StrongAuthentication,
   StrongAuthenticationRequired
 } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
-import { type WorkspaceExportRecipient } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { type WorkspaceExportRecipient } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import {
   WorkspaceCaller,
   WorkspaceContext,

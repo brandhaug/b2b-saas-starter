@@ -37,7 +37,7 @@ import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-e
 import {
   WorkspaceExports,
   type WorkspaceExportRecipient
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import {

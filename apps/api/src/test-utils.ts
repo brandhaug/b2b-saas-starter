@@ -5,7 +5,7 @@ import {
   WorkspaceExports,
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { seedWorkspaceRecord } from '@b2b-saas-starter/capabilities/seed-identity'
 import {

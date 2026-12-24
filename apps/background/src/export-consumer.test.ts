@@ -3,7 +3,7 @@ import {
   WORKSPACE_EXPORT_RETENTION_DAYS as CAPABILITY_RETENTION_DAYS,
   workspaceExportExpiresAt,
   WorkspaceExportQueueMessage
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { describe, expect, it } from '@effect/vitest'
 import { DateTime } from 'effect'
 

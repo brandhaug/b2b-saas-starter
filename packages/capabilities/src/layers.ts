@@ -95,8 +95,8 @@ import { LivePlatformUserAdmin } from './governance/platform-user-admin.live.ts'
 import {
   LiveWorkspaceExports,
   type LiveWorkspaceExportsOptions
-} from './governance/workspace-export.live.ts'
-import { type WorkspaceExports } from './governance/workspace-export.ts'
+} from './exports/workspace-export.live.ts'
+import { type WorkspaceExports } from './exports/workspace-export.ts'
 import { type PersonalDataExports } from './governance/personal-data-export.ts'
 import { LivePersonalDataExports } from './governance/personal-data-export.live.ts'
 import { type WorkspaceSuspensionService } from './governance/workspace-suspension.ts'

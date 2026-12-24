@@ -1,5 +1,5 @@
 import { type WebhookQueueMessage } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
-import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { type WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { TestD1 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
 import { Database } from '@b2b-saas-starter/db/service'

@@ -9,7 +9,7 @@ import { workspaceExports } from '@b2b-saas-starter/db/schema/governance'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { session, passkey } from '@b2b-saas-starter/db/schema/auth'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
-import { WorkspaceExports } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { WorkspaceExports } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import {
   inWorkspace,

@@ -3,7 +3,7 @@ import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability
 import {
   WorkspaceExports,
   type WorkspaceExport
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import {
   type WorkspaceContext,
   WorkspaceCaller

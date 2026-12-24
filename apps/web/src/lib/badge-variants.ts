@@ -1,5 +1,5 @@
 import { type Invitation } from '@b2b-saas-starter/capabilities/governance/workspace-invitations'
-import { type WorkspaceExport } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { type WorkspaceExport } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { type WorkspaceRole } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 import { type Badge } from '@/components/ui/badge'
 

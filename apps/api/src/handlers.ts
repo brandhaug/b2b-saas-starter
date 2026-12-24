@@ -8,7 +8,7 @@ import { type ListPageInput } from '@b2b-saas-starter/capabilities/internal/keys
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WebhookDeliveries } from '@b2b-saas-starter/capabilities/developer-platform/webhook-deliveries'
 import { WebhookEndpoints } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
-import { WorkspaceExports } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { WorkspaceExports } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
 import { ApiPrincipal, StarterApi } from '@b2b-saas-starter/api'
 import { AssistantService, isAssistantConfigured } from '@b2b-saas-starter/ai'

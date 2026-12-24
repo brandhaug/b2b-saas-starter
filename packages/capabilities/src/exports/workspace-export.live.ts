@@ -15,9 +15,12 @@ import { newCapabilityId } from '../internal/ids.ts'
 import { makeQueuePublisher } from '../internal/queue-publisher.ts'
 import { NotificationFeed } from '../notifications/notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
-import { AuditEventLog, workspaceAuditAttribution } from './audit-event-log.ts'
-import { auditedMutations } from './audited-mutation.ts'
-import { WorkspaceSuspensionService } from './workspace-suspension.ts'
+import {
+  AuditEventLog,
+  workspaceAuditAttribution
+} from '../governance/audit-event-log.ts'
+import { auditedMutations } from '../governance/audited-mutation.ts'
+import { WorkspaceSuspensionService } from '../governance/workspace-suspension.ts'
 import { workspaceExportFileName } from './workspace-export-archive.ts'
 import { objectKeyFor, pendingWhere } from './workspace-export.internal.ts'
 import {

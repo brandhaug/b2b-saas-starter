@@ -19,7 +19,7 @@ import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding,
   type WorkspaceExportQueueMessage
-} from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import {

@@ -1,6 +1,6 @@
 import { authFailure } from '@/lib/auth-result'
 import { statusLabel } from '@/lib/value-labels'
-import { type WorkspaceExport } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { type WorkspaceExport } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { toast } from 'sonner'
 
 import { ActionFeedback } from '@/components/page/action-feedback'

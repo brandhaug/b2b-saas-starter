@@ -1,7 +1,7 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it } from '@effect/vitest'
 import { type AssistantConversationLifecycle } from './assistant/lifecycle.ts'
-import { objectKeyFor, pendingWhere } from './governance/workspace-export.internal.ts'
+import { objectKeyFor, pendingWhere } from './exports/workspace-export.internal.ts'
 
 /**
  * Type-level guards for positional identity arguments the audits named. Each

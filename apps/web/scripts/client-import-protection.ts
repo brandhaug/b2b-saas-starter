@@ -41,10 +41,7 @@ export const clientImportProtection = {
         'workspace-lifecycle',
         'workspace-membership',
         'workspace-onboarding',
-        'workspace-suspension.internal',
-        'workspace-export-archive',
-        'workspace-export-generation',
-        'workspace-export-snapshot'
+        'workspace-suspension.internal'
       ].map((name) => `**/packages/capabilities/src/governance/${name}.ts`),
       ...[
         'api-token-policy',
@@ -59,6 +56,7 @@ export const clientImportProtection = {
         'webhook-publisher',
         'webhook-replay'
       ].map((name) => `**/packages/capabilities/src/developer-platform/${name}.ts`),
+      /\/packages\/capabilities\/src\/exports\/workspace-export-(?:archive|generation|snapshot)\.ts$/,
       /\/packages\/capabilities\/src\/internal\/(?:ids|queue-publisher|best-effort)\.ts$/,
       /\/packages\/capabilities\/src\/notifications\/(?:notification-fan-out|notification-preferences|notification-email-eligibility)\.ts$/,
       /\/packages\/capabilities\/src\/billing\/(?:stripe|billing-config|billing-lease|billing-sync-store|seat-sync)\.ts$/,

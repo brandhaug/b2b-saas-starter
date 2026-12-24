@@ -36,7 +36,7 @@ import {
   WebhookDeliveryAttempt
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
 import { InvalidWebhookUrl } from '@b2b-saas-starter/capabilities/developer-platform/webhook-url'
-import { WorkspaceExport } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+import { WorkspaceExport } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import {
   Member,
   Workspace

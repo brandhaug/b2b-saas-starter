@@ -15,7 +15,7 @@ import {
   TestDatabase
 } from '../testing/live-harness.ts'
 import { liveWorkspaceContext, WorkspaceCaller } from '../workspace-context.ts'
-import { AUDIT_EVENT_PAGE_SIZE } from './audit-event-log.ts'
+import { AUDIT_EVENT_PAGE_SIZE } from '../governance/audit-event-log.ts'
 import {
   WorkspaceExportGeneration,
   WorkspaceExportGenerationLayer

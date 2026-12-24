@@ -2,9 +2,9 @@ import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
-import { type WorkspaceSuspended } from './workspace-suspension.ts'
+import { type WorkspaceSuspended } from '../governance/workspace-suspension.ts'
 import { expect } from '@effect/vitest'
-import { AuditEventLog } from './audit-event-log.ts'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import { WorkspaceExports } from './workspace-export.ts'
 

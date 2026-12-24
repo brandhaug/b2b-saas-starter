@@ -12,7 +12,7 @@ import { type NotificationEmailQueueBinding } from './notifications/notification
 import {
   type WorkspaceExportBucketBinding,
   type WorkspaceExportQueueBinding
-} from './governance/workspace-export.ts'
+} from './exports/workspace-export.ts'
 import {
   type CapabilityBindings,
   makeLiveCapabilitiesLayer,

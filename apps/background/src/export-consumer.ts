@@ -7,8 +7,8 @@ import {
   WorkspaceExportGeneration,
   WorkspaceExportGenerationLayer,
   type WorkspaceExportGenerationResult
-} from '@b2b-saas-starter/capabilities/governance/workspace-export-generation'
-import { WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/governance/workspace-export'
+} from '@b2b-saas-starter/capabilities/exports/workspace-export-generation'
+import { WorkspaceExportQueueMessage } from '@b2b-saas-starter/capabilities/exports/workspace-export'
 import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { Effect, Layer, type Scope } from 'effect'
