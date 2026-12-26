@@ -2,7 +2,7 @@
 
 Global user management via Better Auth's admin plugin, distinct from any Workspace Role.
 
-Canonical: /en/docs/governance/system-admin
+Canonical: /docs/governance/system-admin
 Source: apps/web/content/docs/governance/system-admin.mdx
 Language: en
 

@@ -777,15 +777,8 @@ export const Auth = service(
   })
 )
 
-/**
- * `Session` does not carry the active workspace, and nothing should read
- * `session.activeOrganizationId` from it. The plugin declares that field
- * unconditionally and writes it on create, accept, and set-active — no option
- * turns it off — but the starter resolves the workspace from the request slug
- * through `liveWorkspaceContext`. Two sources of truth for "which workspace" is
- * how a user ends up looking at one workspace's URL and another's data; the
- * slug wins because it is the one the address bar shows.
- */
+/** The request slug selects the workspace. Only MCP consent reads the plugin's
+ * activeOrganizationId, within the same authorization that selected it. */
 export type Session = BrandedIdentities<InferredSession<AuthOptions>>
 
 /** The plugin's session as `getSession` returns it: identities still plain strings. */

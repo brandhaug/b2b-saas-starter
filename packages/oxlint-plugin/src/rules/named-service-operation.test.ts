@@ -16,6 +16,14 @@ import { Feed } from './feed'
 `
 
   invalid(
+    'inspects a satisfies-wrapped implementation',
+    `${header} Layer.succeed(Feed, { list: Effect.gen(function* () { return [] }) } satisfies Impl)`
+  )
+  valid(
+    'allows a traced satisfies-wrapped implementation',
+    `${header} Layer.succeed(Feed, { list: Effect.gen(function* () { return [] }).pipe(Effect.withSpan('Feed.list')) } satisfies Impl)`
+  )
+  invalid(
     'Effect-valued operation in a Layer.effect generator',
     `${header}
 export const LiveFeed = Layer.effect(Feed)(
@@ -24,8 +32,7 @@ export const LiveFeed = Layer.effect(Feed)(
   })
 )`,
     (messages) => {
-      assert.include(messages, "Effect.fn('Feed.list')")
-      assert.include(messages, '})()')
+      assert.include(messages, ".pipe(Effect.withSpan('Feed.list'))")
     }
   )
   invalid(
@@ -161,7 +168,7 @@ export const LiveFeed = Layer.effect(Feed)(
   Effect.gen(function* () {
     const prepare = Effect.fn('Feed.prepare')(function* (input) { return input })
     return {
-      list: Effect.fn('Feed.list')(function* () { return [] })(),
+      list: Effect.gen(function* () { return [] }).pipe(Effect.withSpan('Feed.list')),
       read: Effect.fn('Feed.read')((id) => Effect.succeed(id)),
       prepare
     }
@@ -202,7 +209,7 @@ export const LiveFeed = Layer.effect(Feed)(
     const rows = [1, 2].map((row) => {
       return { publish: Effect.gen(function* () { return row }) }
     })
-    return Feed.of({ rows: Effect.fn('Feed.rows')(function* () { return rows })() })
+    return Feed.of({ rows: Effect.gen(function* () { return rows }).pipe(Effect.withSpan('Feed.rows')) })
   })
 )`
   )

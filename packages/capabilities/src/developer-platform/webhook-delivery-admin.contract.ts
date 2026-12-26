@@ -147,8 +147,17 @@ function* webhookDeliveryAdminAssertions() {
   })
   expect(all.items).toHaveLength(0)
   const advancedFirst = yield* deliveryAdmin.listGlobalDeliveries({ view, limit: 1 })
+  expect(advancedFirst.nextCursor).toBeTypeOf('string')
+  const fractional: DeliveryView = {
+    ...view,
+    filters: [{ field: 'attempts', operator: 'gt', value: '1.5' }]
+  }
+  const matching = yield* deliveryAdmin.listGlobalDeliveries({ view: fractional })
+  expect(matching.items.map((row) => row.id)).toEqual([
+    WebhookDeliveryId.make('whd_admin_z')
+  ])
   const changed = yield* deliveryAdmin.listGlobalDeliveries({
-    view: { ...view, match: 'all' },
+    view: fractional,
     cursor: advancedFirst.nextCursor ?? undefined
   })
   expect(changed).toEqual({ items: [], nextCursor: null })
@@ -160,27 +169,6 @@ function* webhookDeliveryAdminAssertions() {
     }
   })
   expect(literal.items).toHaveLength(0)
-  const nullAttempts = yield* deliveryAdmin.listGlobalDeliveries({
-    view: {
-      match: 'all',
-      sorts: [],
-      filters: [{ field: 'lastAttemptAt', operator: 'isEmpty', value: '' }]
-    }
-  })
-  expect(nullAttempts.items.map((row) => row.id)).toEqual([
-    WebhookDeliveryId.make('whd_admin_null_z'),
-    WebhookDeliveryId.make('whd_admin_null_a')
-  ])
-  const fractional = yield* deliveryAdmin.listGlobalDeliveries({
-    view: {
-      match: 'all',
-      sorts: [],
-      filters: [{ field: 'attempts', operator: 'gt', value: '1.5' }]
-    }
-  })
-  expect(fractional.items.map((row) => row.id)).toEqual([
-    WebhookDeliveryId.make('whd_admin_z')
-  ])
 
   const replay = yield* deliveryAdmin.replayDeliveryAsAdmin({
     deliveryId: WebhookDeliveryId.make('whd_admin_z'),
@@ -211,19 +199,16 @@ function* webhookDeliveryAdminAssertions() {
     )
     expect(failureTag(refused)).toBe('WebhookDispatchRejected')
   }
-  yield* Effect.forEach(
-    Array.from({ length: 20 }, (_, index) => index),
-    (index) =>
-      dispatch.recordDeliveryAttempt({
-        id: WebhookDeliveryId.make(`whd_admin_disable_${index}`),
-        endpointId: WebhookEndpointId.make('wh_admin_b'),
-        workspaceId: WorkspaceId.make('wrk_other'),
-        eventType: 'demo.event',
-        status: 'failed',
-        attempts: 1,
-        payload: {}
-      })
-  )
+  const failure = yield* dispatch.recordDeliveryAttempt({
+    id: WebhookDeliveryId.make('whd_admin_disable'),
+    endpointId: WebhookEndpointId.make('wh_admin_b'),
+    workspaceId: WorkspaceId.make('wrk_other'),
+    eventType: 'demo.event',
+    status: 'failed',
+    attempts: 1,
+    payload: {}
+  })
+  expect(failure.failureAction).toBe('disable')
   const disabled = yield* Effect.exit(
     deliveryAdmin.replayDeliveryAsAdmin({
       deliveryId: WebhookDeliveryId.make('whd_admin_y'),

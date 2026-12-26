@@ -7,8 +7,8 @@ Workspace export (ADR 0055): an owner requests an archive, the background consum
 ## Contracts
 
 - `WorkspaceExportGeneration` owns queued generation: suspension re-check,
-  context resolution, snapshot collection, archive construction, workspace
-  identity matching, completion, and terminal failure settlement. The queue
+  context resolution, workspace identity matching, snapshot collection, archive
+  construction, completion, and terminal failure settlement. The queue
   adapter only decodes the message, selects the trusted context resolver,
   annotates the wide event, and turns a retry disposition into platform
   scheduling.
@@ -29,7 +29,7 @@ Workspace export (ADR 0055): an owner requests an archive, the background consum
 
 - No snapshot built from Drizzle rows, and no API worker origin inside the capability.
 - No skipping `isWorkspaceExportDownloadable` on verify because issue checked; the row can expire between them.
-- Queue execution rechecks the current workspace suspension and matches `(exportId, workspaceId, status = pending)` before writing an artifact. A stale or cross-workspace message cannot complete a row; the adapter checks pending before the bucket write so a duplicate ready message cannot overwrite an artifact.
+- Queue execution rechecks the current workspace suspension and matches `(exportId, workspaceId, status = pending)` before writing an artifact. A stale or cross-workspace message cannot complete a row; the adapter checks pending before upload. Overlapping attempts write different R2 keys. The ready row, audit and conditional requester notice commit together. Only the winner publishes instant email, and a missing requester never receives a broadcast.
 - A transient snapshot, archive, or completion failure returns a retry
   disposition while attempts remain. On the final attempt the generation
   workflow marks the pending row failed; if that settlement write is itself

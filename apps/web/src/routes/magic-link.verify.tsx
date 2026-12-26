@@ -20,23 +20,11 @@ export const Route = createFileRoute('/magic-link/verify')({
       throw redirect({ to: '/workspaces' })
     }
   },
-  component: MagicLinkVerifyRoute,
+  component: MagicLinkVerifyPage,
   head: () => ({ meta: [{ title: pageTitle(m.public_meta_magic_link()) }] })
 })
 
-function MagicLinkVerifyRoute() {
-  return <MagicLinkVerifyPage />
-}
-
-/**
- * The failure landing for the magic link: the token was invalid, expired, or
- * already used. The hop answers every one of those the same way, so the page
- * does too, and offers the way back to a fresh link rather than a dead end.
- * It takes no props because it reads nothing: `beforeLoad` above guarantees
- * an `error` param is present by the time this renders, and the page reports
- * one opaque state for every code.
- */
-export function MagicLinkVerifyPage() {
+function MagicLinkVerifyPage() {
   return (
     <PublicLayout>
       <main

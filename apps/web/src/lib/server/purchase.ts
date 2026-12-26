@@ -1,13 +1,13 @@
+import { PurchaseIntent } from '../purchase-intent'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 import { type DisplayedPlan } from '@b2b-saas-starter/capabilities/billing/billing'
 
-const PurchaseInput = Schema.Struct({ planId: Schema.Literal('team') })
 const PurchaseCheckoutInput = Schema.Struct({
-  ...PurchaseInput.fields,
+  ...PurchaseIntent.fields,
   workspaceSlug: Schema.NonEmptyString
 })
-export type PurchaseInput = typeof PurchaseInput.Type
+export type PurchaseInput = PurchaseIntent
 export type PurchasePayload = {
   readonly plan: DisplayedPlan | null
   readonly stripeConfigured: boolean
@@ -16,7 +16,7 @@ export type PurchasePayload = {
 }
 
 export const loadPurchaseServerFn = createServerFn({ method: 'GET' })
-  .validator(Schema.decodeUnknownSync(PurchaseInput))
+  .validator(Schema.decodeUnknownSync(PurchaseIntent))
   .handler(async ({ data }): Promise<PurchasePayload> => {
     const { loadPurchaseHandler } = await import('./purchase.effects')
     return loadPurchaseHandler(data)

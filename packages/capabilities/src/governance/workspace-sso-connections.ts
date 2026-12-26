@@ -271,15 +271,7 @@ export type WorkspaceSsoBinding = {
       readonly providerId: string
     }
   ) => Promise<void>
-  readonly update: (input: {
-    readonly providerId: string
-    readonly enabled?: boolean | undefined
-    readonly requireSso?: boolean | undefined
-    readonly defaultWorkspaceRole?: SsoProvisionedRole | undefined
-    readonly oidcCredentials?:
-      | { readonly clientId: string; readonly clientSecret: Redacted.Redacted<string> }
-      | undefined
-  }) => Promise<void>
+  readonly update: (input: UpdateSsoConnectionInput) => Promise<void>
   readonly remove: (input: { readonly providerId: string }) => Promise<void>
 }
 
@@ -296,30 +288,23 @@ export function emailDomain(email: string): string | null {
   if (at === -1 || at === email.length - 1) {
     return null
   }
-  return email.slice(at + 1).toLowerCase()
+  return email
+    .slice(at + 1)
+    .trim()
+    .toLowerCase()
 }
 
 /**
- * Whether a bare domain is one of a connection's domains. The plugin stores a
+ * Whether a normalized domain is one of a connection's domains. The plugin stores a
  * comma-separated list so one IdP can serve several domains
  * (`company.com,subsidiary.com`); matching is exact and case-insensitive on
  * both sides, mirroring the plugin's own `domainMatches`.
  */
-export function matchesDomain(domain: string, connectionDomains: string): boolean {
-  const needle = domain.trim().toLowerCase()
-  if (needle === '') {
-    return false
-  }
+function matchesDomain(needle: string, connectionDomains: string): boolean {
   return connectionDomains
     .split(',')
     .map((entry) => entry.trim().toLowerCase())
     .includes(needle)
-}
-
-/** Whether an email's domain is one of a connection's domains. */
-export function matchesEmailDomain(email: string, connectionDomains: string): boolean {
-  const domain = emailDomain(email)
-  return domain !== null && matchesDomain(domain, connectionDomains)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -412,20 +397,7 @@ export function toRoutingDecision(target: SsoSignInTarget): SsoRoutingDecision {
 }
 
 /**
- * The fields the resolution reads off a stored connection. The adapter projects
- * its rows onto this, which keeps the pick below pure.
- */
-export type SsoRoutingFields = {
-  readonly id: string
-  readonly protocol: SsoProtocol
-  readonly domain: string
-  readonly workspaceId: WorkspaceId
-  readonly enabled: boolean
-  readonly requireSso: boolean
-}
-
-/**
- * The sign-in resolution order, mirroring the plugin's `signInSSO`: a
+ * The auth gate passes the selected providerId to the plugin. A
  * `providerId` addresses one connection outright; otherwise the
  * domain (the body's `domain`, or an email's domain) matches — the exact
  * column value before a comma-list entry, ties broken by lowest provider id.
@@ -434,7 +406,7 @@ export type SsoRoutingFields = {
  * page routes around it; the auth gate refuses it).
  */
 export function pickSignInTarget(
-  rows: ReadonlyArray<SsoRoutingFields>,
+  rows: ReadonlyArray<SsoSignInTarget>,
   input: {
     readonly email?: string | undefined
     readonly domain?: string | undefined
@@ -442,19 +414,10 @@ export function pickSignInTarget(
   }
 ): SsoSignInTarget | undefined {
   if (input.providerId !== undefined) {
-    const row = rows.find((candidate) => candidate.id === input.providerId)
-    if (row === undefined) {
-      return undefined
-    }
-    return toTarget(row)
+    return rows.find((candidate) => candidate.providerId === input.providerId)
   }
-  let domain: string | null = null
-  if (input.domain === undefined) {
-    domain = emailDomain(input.email ?? '')
-  } else {
-    domain = input.domain
-  }
-  if (domain === null) {
+  const domain = input.domain?.trim().toLowerCase() ?? emailDomain(input.email ?? '')
+  if (!domain) {
     return undefined
   }
   const matches = rows.filter((row) => matchesDomain(domain, row.domain))
@@ -465,30 +428,15 @@ export function pickSignInTarget(
   if (exact.length > 0) {
     pool = exact
   }
-  const match = pool.toSorted(byIdOrder)[0]
-  if (match === undefined) {
-    return undefined
-  }
-  return toTarget(match)
+  return pool.toSorted(byIdOrder)[0]
 }
 
-function byIdOrder(a: SsoRoutingFields, b: SsoRoutingFields): number {
-  if (a.id < b.id) {
+function byIdOrder(a: SsoSignInTarget, b: SsoSignInTarget): number {
+  if (a.providerId < b.providerId) {
     return -1
   }
-  if (a.id > b.id) {
+  if (a.providerId > b.providerId) {
     return 1
   }
   return 0
-}
-
-function toTarget(row: SsoRoutingFields): SsoSignInTarget {
-  return {
-    providerId: row.id,
-    protocol: row.protocol,
-    workspaceId: row.workspaceId,
-    domain: row.domain,
-    enabled: row.enabled,
-    requireSso: row.requireSso
-  }
 }

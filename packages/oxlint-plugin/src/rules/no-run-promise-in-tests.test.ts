@@ -61,11 +61,23 @@ const outcome = await E.runPromise(E.succeed('ack'))
 `
   )
 
+  rule.valid(
+    'ignores a shadowed Effect import',
+    "import {Effect} from 'effect'; export function run(Effect){return Effect.runPromise(value)}"
+  )
+  rule.invalid(
+    'reports a subpath namespace import',
+    "import * as E from 'effect/Effect'; E.runPromiseExit(value)"
+  )
+  rule.invalid(
+    'reports a named subpath import',
+    "import {runPromise as run} from 'effect/Effect'; run(value)"
+  )
   rule.invalid(
     'reports through a namespace import',
     `import * as Eff from 'effect'
 
-const outcome = await Eff.runPromise(Eff.succeed('ack'))
+const outcome = await Eff.Effect.runPromise(Eff.Effect.succeed('ack'))
 `
   )
 })

@@ -1,5 +1,10 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
-import { getPropertyName, getStringValue, parentOf } from '../internal/ast.ts'
+import {
+  staticPropertyKey,
+  getPropertyName,
+  getStringValue,
+  parentOf
+} from '../internal/ast.ts'
 
 const controls = new Set([
   'Button',
@@ -76,7 +81,9 @@ export default defineRule({
             return
           }
           let text = getStringValue(node)
-          if (node.type === 'TemplateElement') {
+          if (node.type === 'Property') {
+            text = staticPropertyKey(node)
+          } else if (node.type === 'TemplateElement') {
             text = node.value.cooked ?? undefined
           }
           rejected =
@@ -144,7 +151,7 @@ function contributesClassValue(
       return false
     }
     // clsx/cn object keys contribute classes; their values only select them.
-    if (parent.type === 'Property' && parent.key !== child) {
+    if (parent.type === 'Property') {
       return false
     }
     if (

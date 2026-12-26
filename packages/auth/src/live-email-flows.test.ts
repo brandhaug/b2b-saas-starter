@@ -1,18 +1,12 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { type DrizzleDatabase } from './ports.ts'
 import { user, verification } from '@b2b-saas-starter/db/schema/auth'
-import { Effect, type Layer } from 'effect'
+import { Effect } from 'effect'
 import { type BetterAuthApiError } from 'effectful-better-auth'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { describe, expect, it } from '@effect/vitest'
 import { type AuthEmailSender, Auth } from './index.ts'
-import {
-  buildAuthLayer,
-  provisionAuthD1,
-  signUpSession,
-  type AuthService,
-  type ProvisionedAuthD1
-} from './test-auth-layer.ts'
+import { authSuite, callbackUser, signUpSession } from './test-auth-layer.ts'
 
 // The account lifecycle's email-driven flows — verification, password reset,
 // the email-otp one-time codes, and the magic link — are only observable end
@@ -22,8 +16,6 @@ import {
 // a capturing email sender.
 
 let db: DrizzleDatabase
-let provisioned: ProvisionedAuthD1
-let authLayer: Layer.Layer<AuthService>
 
 // The lifecycle-email port, capturing what Better Auth hands it instead of
 // sending: these tests assert on the URLs and the calls, not on delivery.
@@ -70,26 +62,12 @@ const capturingEmailSender: AuthEmailSender = {
   sendPasswordResetConfirmation: () => Promise.resolve()
 }
 
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the workerd process
-beforeAll(
-  () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the hook is the port: layer() suites expose no live tester for a real-clock suite, and a memoized fixture could not dispose its workerd process
-    Effect.runPromise(
-      Effect.gen(function* () {
-        provisioned = yield* Effect.promise(() => provisionAuthD1())
-        db = provisioned.db
-        authLayer = buildAuthLayer(db, { emails: capturingEmailSender })
-      })
-    ),
-  60_000
+const run = authSuite(
+  (database) => {
+    db = database
+  },
+  { emails: capturingEmailSender }
 )
-
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the workerd process
-afterAll(() => provisioned.dispose())
-
-function run<A, E>(effect: Effect.Effect<A, E, AuthService>) {
-  return Effect.provide(effect, authLayer)
-}
 
 describe('account lifecycle email flows', () => {
   it.live(
@@ -130,8 +108,7 @@ describe('account lifecycle email flows', () => {
           expect(response.headers.get('location')).toBe(
             'http://localhost:3071/verify-email'
           )
-          // autoSignInAfterVerification: the hop sets a session cookie.
-          expect(response.headers.get('set-cookie')).toContain('better-auth')
+          expect((yield* callbackUser(response.headers)).id).toBe(signUp.user.id)
 
           const rows = yield* Effect.promise(() =>
             db.select().from(user).where(eq(user.email, email))
@@ -165,14 +142,8 @@ describe('account lifecycle email flows', () => {
         const email = 'resetter@lifecycle.test'
         const auth = yield* Auth.Tag
 
-        // The sign-up auto sign-in creates the session the reset must revoke.
-        const { headers } = yield* auth.full.signUpEmail({
-          body: {
-            name: 'Resetter',
-            email,
-            password: 'correct-horse-battery-staple'
-          }
-        })
+        const { headers, userId } = yield* signUpSession(email)
+        expect((yield* auth.api.getSession({ headers }))?.user.id).toBe(userId)
         const before = sentEmails.length
 
         const requested = yield* auth.api.requestPasswordReset({
@@ -208,7 +179,7 @@ describe('account lifecycle email flows', () => {
         const stale = yield* Effect.promise(() =>
           auth.instance.handler(
             new Request('http://localhost:3071/api/auth/get-session', {
-              headers: { cookie: headers.get('set-cookie') ?? '' }
+              headers
             })
           )
         )
@@ -267,13 +238,6 @@ describe('email-otp plugin', () => {
     return sent.otp
   }
 
-  /**
-   * Plays a verify round, collapsing the thrown APIError to its numeric
-   * status. This better-call version carries the code on `statusCode` (its
-   * `status` holds the status NAME). Non-async on purpose: the Effect lint
-   * rules ban `async` helpers, and a `.then` chain reads the same. Nothing
-   * reads the fulfilled value, so the generic is never bound at a call site.
-   */
   /** The outcome of one sign-in attempt: success, or the plugin's status code. */
   function attempt<A>(
     call: Effect.Effect<A, BetterAuthApiError>
@@ -307,7 +271,7 @@ describe('email-otp plugin', () => {
           body: { email, otp: code }
         })
         expect(response.user.email).toBe(email)
-        expect(headers.getSetCookie().join(' ')).toContain('better-auth')
+        expect((yield* callbackUser(headers)).id).toBe(response.user.id)
       })
     )
   )
@@ -493,9 +457,7 @@ describe('magic-link sign-in', () => {
         expect(response.headers.get('location')).toBe(
           'http://localhost:3071/magic-link/verify'
         )
-        // The hop opens the session itself — the arrival at the landing page
-        // is already signed in.
-        expect(response.headers.get('set-cookie')).toContain('better-auth')
+        expect((yield* callbackUser(response.headers)).email).toBe(email)
       })
     )
   )
@@ -506,7 +468,11 @@ describe('magic-link sign-in', () => {
         const email = 'hashed@magic.test'
         const auth = yield* Auth.Tag
         const before = sentEmails.length
-
+        const existing = new Set(
+          (yield* Effect.promise(() =>
+            db.select({ id: verification.id }).from(verification)
+          )).map((row) => row.id)
+        )
         yield* auth.api.signInMagicLink({
           body: { email, ...callbacks },
           headers: new Headers()
@@ -517,10 +483,13 @@ describe('magic-link sign-in', () => {
           .find((entry) => entry.kind === 'magic-link')?.url
         const token = new URL(url ?? '').searchParams.get('token') ?? ''
         expect(token).not.toBe('')
-        // A read of the `verification` table must not be enough to mint a
-        // session: the identifier is the hash, never the emailed token.
         const rows = yield* Effect.promise(() => db.select().from(verification))
-        expect(rows.some((row) => row.identifier === token)).toBe(false)
+        const added = rows.filter((row) => !existing.has(row.id))
+        expect(added).toHaveLength(1)
+        for (const row of added) {
+          expect(row.identifier).not.toContain(token)
+          expect(row.value).not.toContain(token)
+        }
       })
     )
   )
@@ -550,7 +519,7 @@ describe('magic-link sign-in', () => {
         expect(response.headers.get('location')).toBe(
           'http://localhost:3071/magic-link/verify'
         )
-        expect(response.headers.get('set-cookie')).toContain('better-auth')
+        expect((yield* callbackUser(response.headers)).email).toBe(email)
 
         const rows = yield* Effect.promise(() =>
           db.select().from(user).where(eq(user.email, email))

@@ -4,62 +4,18 @@ import { cn } from '@/lib/utils'
 import { GITHUB_URL } from '@/lib/github-url'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-type CodeTokenKind =
-  | 'comment'
-  | 'keyword'
-  | 'string'
-  | 'number'
-  | 'function'
-  | 'constant'
-  | 'punctuation'
-  | 'plain'
-
 const TOKEN_PATTERN =
-  /(\/\/[^\n]*|#[^\n]*|`[^`]*`|'[^'\n]*'|"[^"\n]*"|\b\d+(?:\.\d+)?\b|\b[A-Z][A-Z0-9_]+\b|\b(?:export|const|let|return|yield|function|async|await|new|type|readonly)\b|\b[a-zA-Z_$][\w$]*(?=\s*\()|[{}()[\].,:;<>])/g
+  /(?<comment>\/\/[^\n]*|#[^\n]*)|(?<string>`[^`]*`|'[^'\n]*'|"[^"\n]*")|(?<number>\b\d+(?:\.\d+)?\b)|(?<constant>\b[A-Z][A-Z0-9_]+\b)|(?<keyword>\b(?:export|const|let|return|yield|function|async|await|new|type|readonly)\b)|(?<function>\b[a-zA-Z_$][\w$]*(?=\s*\())|(?<punctuation>[{}()[\].,:;<>])/g
 
-const TOKEN_CLASSES = {
+const TOKEN_CLASSES = Object.entries({
   comment: 'code-token-comment',
   keyword: 'code-token-keyword',
   string: 'code-token-string',
   number: 'code-token-number',
   function: 'code-token-function',
   constant: 'code-token-constant',
-  punctuation: 'code-token-punctuation',
-  plain: 'code-token-plain'
-} satisfies Record<CodeTokenKind, string>
-
-function tokenKind(token: string): CodeTokenKind {
-  if (token.startsWith('//') || token.startsWith('#')) {
-    return 'comment'
-  }
-  if (token.startsWith('`') || token.startsWith("'") || token.startsWith('"')) {
-    return 'string'
-  }
-  if (/^\d/.test(token)) {
-    return 'number'
-  }
-  if (/^[A-Z][A-Z0-9_]+$/.test(token)) {
-    return 'constant'
-  }
-  if (
-    /^(?:export|const|let|return|yield|function|async|await|new|type|readonly)$/.test(
-      token
-    )
-  ) {
-    return 'keyword'
-  }
-  if (/^[a-zA-Z_$][\w$]*$/.test(token)) {
-    return 'function'
-  }
-  if (/^[{}()[\].,:;<>]$/.test(token)) {
-    return 'punctuation'
-  }
-  return 'plain'
-}
-
-function HighlightedCode({ code }: { readonly code: string }) {
-  return <>{highlightLine(code)}</>
-}
+  punctuation: 'code-token-punctuation'
+})
 
 function highlightLine(line: string): Array<ReactNode> {
   const parts: Array<ReactNode> = []
@@ -71,8 +27,11 @@ function highlightLine(line: string): Array<ReactNode> {
     if (start > cursor) {
       parts.push(line.slice(cursor, start))
     }
+    const className = TOKEN_CLASSES.find(
+      ([kind]) => match.groups?.[kind] !== undefined
+    )?.[1]
     parts.push(
-      <span key={`${start}-${token}`} className={TOKEN_CLASSES[tokenKind(token)]}>
+      <span key={`${start}-${token}`} className={className}>
         {token}
       </span>
     )
@@ -131,9 +90,7 @@ function SnippetPanel({
             '[mask-image:linear-gradient(to_right,black_calc(100%_-_2.5rem),transparent_100%)]'
         )}
       >
-        <code data-code-theme>
-          <HighlightedCode code={code} />
-        </code>
+        <code data-code-theme>{highlightLine(code)}</code>
       </pre>
     </figure>
   )

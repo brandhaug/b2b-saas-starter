@@ -1,30 +1,10 @@
 import { vi } from 'vite-plus/test'
 
-/**
- * The double, pre-built. Vitest isolates module state per test file, so one
- * instance serves the whole file: install it in the factory and bind the
- * endpoint mocks off it directly —
- *
- * ```ts
- * vi.mock('@/lib/auth-client', async () => {
- *   const { authClientDouble } = await import('@/test/fake-auth-client')
- *   return { authClient: authClientDouble }
- * })
- * import { authClientDouble } from '@/test/fake-auth-client'
- * authClientDouble.signIn.email.mockResolvedValue({ error: null })
- * ```
- *
- * Binding off the double beats re-typing the mocked module
- * (`authClient as unknown as FakeAuthClient`): the double's loose `vi.fn()`s
- * accept the wire-accurate envelope fixtures the real client's strict result
- * unions reject, with no cast and no disable chain.
- *
- * Every endpoint is an unstubbed `vi.fn()` (calls return `undefined` until a
- * test answers them), so a test that forgets to mock an endpoint it exercises
- * fails loudly instead of silently passing. `$store` and `useSession` keep
- * `src/test/setup.ts` and the shell working under the mock.
- */
-export function fakeAuthClient() {
+// Import this fixture before the component. Vitest isolates the client per test file.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Better Auth's generated browser client is a singleton imported by the components.
+vi.mock('@/lib/auth-client', () => ({ authClient: authClientDouble }))
+
+function fakeAuthClient() {
   return {
     $store: { atoms: { session: { subscribe: () => {} } } },
     useSession: vi.fn(() => ({ data: null, isPending: false, error: null })),
@@ -72,8 +52,4 @@ export function fakeAuthClient() {
 /** The double's own shape, for binding the endpoint mocks in a test. */
 export type FakeAuthClient = ReturnType<typeof fakeAuthClient>
 
-/**
- * The one double per test file, shared between the mock factory and the
- * test's own bindings — see the usage note above.
- */
 export const authClientDouble: FakeAuthClient = fakeAuthClient()

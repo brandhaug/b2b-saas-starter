@@ -1,7 +1,8 @@
 /* oxlint-disable effect/noNodeBuiltinImport -- Playwright verifies built browser assets against the local public content tree. */
 import { expect, test } from '@playwright/test'
 import { createHash } from 'node:crypto'
-import { readdirSync, readFileSync } from 'node:fs'
+import { articleRequestMatcher } from './docs-articles'
+import { readFileSync } from 'node:fs'
 
 const publicDocs = new URL('../content/docs/', import.meta.url)
 
@@ -9,13 +10,7 @@ test('public docs search supports empty states, body matches and keyboard naviga
   page
 }, testInfo) => {
   const scripts: Array<string> = []
-  const assets = new URL('../dist-e2e/client/assets/', import.meta.url)
-  const articleChunks = readdirSync(assets).filter(
-    (file) =>
-      file.endsWith('.js') &&
-      /as frontmatter\s*\}/.test(readFileSync(new URL(file, assets), 'utf8'))
-  )
-  expect(articleChunks.length).toBeGreaterThan(0)
+  const isArticle = articleRequestMatcher()
   page.on('request', (request) => {
     if (request.resourceType() === 'script') {
       scripts.push(request.url())
@@ -46,13 +41,12 @@ test('public docs search supports empty states, body matches and keyboard naviga
     'href',
     /github.com\/brandhaug\/b2b-saas-starter\/blob\/master\/apps\/web\/content\/docs\//
   )
-  expect(
-    scripts.filter(
-      (url) =>
-        url.includes('.mdx') || articleChunks.some((file) => url.endsWith(`/${file}`))
-    )
-  ).toEqual([])
-  const searchChunk = scripts.find((url) => url.includes('/_knowledge.docs.search-'))
+  expect(scripts.filter((url) => isArticle(new URL(url)))).toEqual([])
+  const searchChunk = scripts.find((url) =>
+    process.env.E2E_SERVER === 'dev'
+      ? url.includes('virtual:docs-search')
+      : url.includes('/_knowledge.docs.search-')
+  )
   expect(searchChunk).toBeDefined()
   const searchResponse = await page.request.get(searchChunk ?? '')
   const bundle = await searchResponse.text()

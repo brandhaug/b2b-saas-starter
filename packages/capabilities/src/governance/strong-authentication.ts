@@ -171,20 +171,8 @@ export const LiveStrongAuthentication: Layer.Layer<
         { concurrency: 'unbounded' }
       )
       const now = yield* DateTime.now
-      let evidence: SessionEvidence | null = null
-      if (row !== undefined) {
-        evidence = {
-          expiresAt: row.expiresAt,
-          impersonatedBy: row.impersonatedBy,
-          passwordVerifiedAt: row.passwordVerifiedAt,
-          strongAuthAt: row.strongAuthAt,
-          strongAuthMethod: row.strongAuthMethod,
-          strongAuthCredentialId: row.strongAuthCredentialId,
-          recoveryUntil: row.recoveryUntil
-        }
-      }
       return evaluateStrongAuthentication(
-        evidence,
+        row ?? null,
         totp?.id ?? null,
         keys.map((key) => key.id),
         DateTime.toDate(now)

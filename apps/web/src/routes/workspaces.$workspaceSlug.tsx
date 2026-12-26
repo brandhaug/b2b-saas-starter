@@ -44,7 +44,6 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug')({
         search: { redirect: location.href }
       })
     }
-    return { suspension }
   },
   component: Outlet
 })

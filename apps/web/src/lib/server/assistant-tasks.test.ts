@@ -3,15 +3,10 @@ import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
 import '@/test/qualified-session'
 // oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
 import '@/test/seeded-worker-env'
-import { describe, expect, it, vi } from 'vite-plus/test'
-import { fixtureAuthModule } from '@/test/fixture-session'
-import type * as AuthModule from './auth'
-import { createAssistantTaskHandler } from './assistant-tasks.effects'
+import { describe, expect, it } from 'vite-plus/test'
+import { actor } from '@/test/handler-session'
 
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-vi.mock('./auth', async (original) =>
-  fixtureAuthModule(await original<typeof AuthModule>(), actor)
-)
+import { createAssistantTaskHandler } from './assistant-tasks.effects'
 
 describe('assistant task authorization', () => {
   it('records the initiating member on a saved task', async () => {

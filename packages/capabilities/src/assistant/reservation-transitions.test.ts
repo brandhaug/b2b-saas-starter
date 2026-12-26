@@ -164,12 +164,7 @@ describe('reservation predicates', () => {
     ).toBe(false)
   })
 
-  it('names committed and released rows', () => {
-    expect(reservationStatus(reservation({ committedAt: now }))).toBe('committed')
-    expect(reservationStatus(reservation())).toBe('reserved')
-    expect(
-      reservationStatus(reservation({ committedAt: now, releasedAt: now + 1 }))
-    ).toBe('released')
+  it('recognizes release from the stored timestamp', () => {
     expect(isReservationReleased(reservation({ releasedAt: now }))).toBe(true)
     expect(isReservationReleased(reservation())).toBe(false)
   })

@@ -6,7 +6,7 @@ import {
   createUIMessageStreamResponse,
   type UIMessage
 } from 'ai'
-import { Effect, Layer, ManagedRuntime, Semaphore, Result } from 'effect'
+import { Cause, Effect, Layer, ManagedRuntime, Semaphore, Result } from 'effect'
 import {
   WideEventLoggerLive,
   annotateWideEventCause,
@@ -14,7 +14,7 @@ import {
   withTriggerScope,
   makeOtlpLayer
 } from '@b2b-saas-starter/logger'
-import { attemptPromise } from '@b2b-saas-starter/failure/narrowing'
+import { attemptPromise, narrowedFrom } from '@b2b-saas-starter/failure/narrowing'
 import {
   makeConversationHostLayer,
   type ConversationHostServices
@@ -43,7 +43,7 @@ import { selectConversationModelLayer } from '@b2b-saas-starter/ai/conversation'
 import { readConversationHistory } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation-transcript'
 import { ConversationLedger } from './conversation-ledger'
 import { observeConversationAttempt } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation-events'
-import { installConversationProtocol } from './conversation-sdk'
+import { installConversationProtocol, type Disclosure } from './conversation-sdk'
 import { conversationLimits } from './conversation-config'
 import {
   decodeConnectionState,
@@ -68,7 +68,7 @@ type ConversationRun = {
   readonly controller: AbortController
   text: string
   completion?: Promise<void>
-  settled: boolean
+  phase: 'starting' | 'executing' | 'settled'
 }
 
 /** The exported host owns SDK persistence/replay; every SDK entry and disclosure is gated here. */
@@ -82,11 +82,7 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
   private run: ConversationRun | undefined
   private readonly admission = Semaphore.makeUnsafe(1)
   private disclosurePending = false
-  private disclosures: Array<{
-    connection: Connection
-    data: string
-    send: (data: string) => void
-  }> = []
+  private disclosures: Array<Disclosure> = []
 
   constructor(ctx: AgentContext, env: Env) {
     super(ctx, env)
@@ -298,41 +294,83 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
     }).pipe(Effect.asVoid)
   }
 
-  // Called through `this` inside `Effect.gen({ self: this }, ...)`, which Fallow does not trace.
+  // Scheduled by name through the Agents SDK.
   // fallow-ignore-next-line unused-class-member
   revalidateAuthority() {
-    return this.runtime.runPromise(
-      Effect.gen({ self: this }, function* () {
-        const active = yield* this.ledger.active()
-        if (active !== null) {
-          const input = yield* this.ledger.input(active.id, Execution)
-          yield* this.authorize(
-            input.credential,
-            'write',
-            active,
-            input.runAccessRevision
-          ).pipe(Effect.catch(() => this.terminal(active, 'Interrupted', 'authority')))
-        }
-        for (const connection of this.getConnections()) {
-          yield* this.authorizeObserver(connection).pipe(
-            Effect.catch(() =>
-              Effect.sync(() => connection.close(1008, 'Access unavailable'))
+    return this.runtime.runPromise(this.checkAuthority())
+  }
+
+  private checkAuthority() {
+    return Effect.gen({ self: this }, function* () {
+      const active = yield* this.ledger.active()
+      if (active !== null) {
+        const input = yield* this.ledger.input(active.id, Execution)
+        yield* this.authorize(
+          input.credential,
+          'write',
+          active,
+          input.runAccessRevision
+        ).pipe(
+          Effect.catch((error) =>
+            this.terminal(
+              active,
+              'Interrupted',
+              error._tag === 'CapabilityUnavailable' ||
+                (error._tag === 'ConversationUnavailable' && error.reason === 'storage')
+                ? 'storage'
+                : 'authority'
             )
           )
-        }
-        if (
-          (yield* this.ledger.active()) === null &&
-          [...this.getConnections()].length === 0
-        ) {
-          const schedules = yield* Effect.tryPromise(() => this.listSchedules())
-          for (const schedule of schedules) {
-            if (schedule.callback === 'revalidateAuthority') {
-              yield* Effect.tryPromise(() => this.cancelSchedule(schedule.id))
-            }
+        )
+      }
+      for (const connection of this.getConnections()) {
+        yield* this.authorizeObserver(connection).pipe(
+          Effect.catch(() =>
+            Effect.sync(() => connection.close(1008, 'Access unavailable'))
+          )
+        )
+      }
+      // A failed final write leaves admission fenced. Retry only the saved
+      // output after streaming has settled, including after a committed Stop.
+      const pending = yield* this.ledger.pendingOutput()
+      const run = this.run
+      if (
+        pending !== null &&
+        run?.attemptId === pending.id &&
+        run.phase === 'settled'
+      ) {
+        yield* attemptPromise({
+          try: () => this.persistOutput(run, pending),
+          narrow: conversationStorageFailure
+        })
+        yield* this.terminal(pending, 'Interrupted', 'storage')
+      }
+      if (
+        pending !== null &&
+        run === undefined &&
+        this.recoveryAttemptId === pending.id
+      ) {
+        // A completed SDK turn may have no recovery callback after restart.
+        // Let any interrupted turn restore its checkpoint before clearing the fence.
+        yield* attemptPromise({
+          try: () => this.waitUntilStable(),
+          narrow: conversationStorageFailure
+        })
+        yield* this.ledger.finishOutput(pending.id)
+      }
+      if (
+        (yield* this.ledger.active()) === null &&
+        (yield* this.ledger.pendingOutput()) === null &&
+        [...this.getConnections()].length === 0
+      ) {
+        const schedules = yield* Effect.tryPromise(() => this.listSchedules())
+        for (const schedule of schedules) {
+          if (schedule.callback === 'revalidateAuthority') {
+            yield* Effect.tryPromise(() => this.cancelSchedule(schedule.id))
           }
         }
-      })
-    )
+      }
+    })
   }
 
   // Called by the AIChatAgent runtime through its lifecycle/protocol interface.
@@ -352,12 +390,13 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
   private terminal(
     attempt: ConversationAttempt,
     status: 'Completed' | 'Interrupted' | 'Stopped',
-    reason: string | null
+    reason: string | null,
+    admittedConversationId?: string
   ) {
     return Effect.gen({ self: this }, function* () {
       const terminal = yield* finishConversationAttempt(
         this.ledger,
-        yield* this.ledger.identity(),
+        admittedConversationId ?? (yield* this.ledger.identity()),
         attempt,
         status,
         reason,
@@ -416,10 +455,19 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
         if (id === null || id !== (yield* this.ledger.identity())) {
           return new Response(null, { status: 204 })
         }
-        yield* attemptPromise({
-          try: () => this.revalidateAuthority(),
-          narrow: () => new ConversationUnavailable({ reason: 'authority' })
-        })
+        yield* this.checkAuthority().pipe(
+          Effect.catchCauseIf(
+            (cause) => !Cause.hasInterruptsOnly(cause),
+            (cause) => {
+              return Effect.fail(
+                narrowedFrom(
+                  Cause.squash(cause),
+                  new ConversationUnavailable({ reason: 'authority' })
+                )
+              )
+            }
+          )
+        )
         return new Response(null, { status: 204 })
       }
       if (new URL(request.url).pathname === '/cleanup' && request.method === 'POST') {
@@ -574,7 +622,7 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
         ledger: this.ledger,
         executionBusy:
           (yield* this.ledger.pendingOutput()) !== null ||
-          (this.run !== undefined && !this.run.settled),
+          (this.run !== undefined && this.run.phase !== 'settled'),
         savedText: (id) => this.savedText(id),
         limits
       }).pipe(Effect.provide(selectConversationModelLayer(this.env, limits)))
@@ -588,9 +636,18 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
         // oxlint-disable-next-line effecttsgo/abort-controller-in-effect -- Effect.abortSignal would end with this fiber, before the run settles
         controller: new AbortController(),
         text: '',
-        settled: false
+        phase: 'starting'
       }
       this.run = run
+      // The SDK may resolve a stream error or reject before execution takes
+      // ownership. Use the authorized ID even if the identity read itself failed.
+      const finishStartup = () => {
+        if (run.phase === 'starting') {
+          return this.runtime.runPromise(
+            this.terminal(attempt, 'Interrupted', 'storage', row.id)
+          )
+        }
+      }
       // Abort inference in onChatMessage. Cancelling the SDK turn here would
       // discard its recovery task before interrupted output finishes saving.
       run.completion = this.saveMessages((messages) =>
@@ -605,19 +662,10 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
               }
             ]
       )
-        .then(() => undefined)
-        .catch(() =>
-          this.runtime.runPromise(
-            Effect.gen({ self: this }, function* () {
-              const current = yield* this.ledger.attempt(attempt.id)
-              if (current !== null) {
-                yield* this.terminal(current, 'Interrupted', 'provider')
-              }
-            })
-          )
-        )
+        .catch(() => undefined)
+        .then(finishStartup)
         .finally(() => {
-          run.settled = true
+          run.phase = 'settled'
         })
       this.ctx.waitUntil(run.completion)
       return acceptance
@@ -656,6 +704,7 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
               if (id === null) {
                 return yield* new ConversationNotFound()
               }
+              run.phase = 'executing'
               yield* executeConversationAnswer({
                 conversationId: id,
                 attempt,
@@ -678,7 +727,7 @@ export class WorkspaceAssistantConversation extends AIChatAgent<Env> {
                   narrow: conversationStorageFailure
                 }),
                 finish: (current, status, reason) =>
-                  this.terminal(current, status, reason)
+                  this.terminal(current, status, reason, id)
               })
               writer.write({ type: 'text-end', id: attempt.id })
               writer.write({ type: 'finish', finishReason: 'stop' })

@@ -92,13 +92,18 @@ function AlertDialogDescription({
   )
 }
 
-function AlertDialogAction({
+type DialogButtonProps = React.ComponentProps<typeof Button>
+
+function AlertDialogCloseButton({
+  dataSlot,
   className,
   ...props
-}: React.ComponentProps<typeof Button>) {
+}: DialogButtonProps & {
+  readonly dataSlot: 'alert-dialog-action' | 'alert-dialog-cancel'
+}) {
   return (
     <AlertDialogPrimitive.Close
-      data-slot="alert-dialog-action"
+      data-slot={dataSlot}
       render={
         <Button
           className={cn(
@@ -112,23 +117,16 @@ function AlertDialogAction({
   )
 }
 
-function AlertDialogCancel({
-  className,
-  ...props
-}: React.ComponentProps<typeof Button>) {
+function AlertDialogAction(props: DialogButtonProps) {
+  return <AlertDialogCloseButton dataSlot="alert-dialog-action" {...props} />
+}
+
+function AlertDialogCancel(props: DialogButtonProps) {
   return (
-    <AlertDialogPrimitive.Close
-      data-slot="alert-dialog-cancel"
-      render={
-        <Button
-          variant="outline"
-          className={cn(
-            'h-auto min-h-9 min-w-0 shrink whitespace-normal break-words py-2 max-md:h-auto max-md:min-h-11',
-            className
-          )}
-          {...props}
-        />
-      }
+    <AlertDialogCloseButton
+      dataSlot="alert-dialog-cancel"
+      variant="outline"
+      {...props}
     />
   )
 }

@@ -32,5 +32,7 @@ active: Better Auth withholds an expired session, so the client signs in again.
 Client metadata fetches reject unsafe hosts and redirects but cannot pin DNS
 resolution in Workers. Proof-of-possession tokens are refused because the resource
 server does not implement DPoP. Consent creation and its audit are not atomic
-across the plugin boundary; revocation uses one D1 batch. Local issuer and contract
+across the plugin boundary; revocation uses one D1 batch guarded by the consent version.
+If re-consent changes the grant before commit, revocation reads the new scopes
+before attempting the batch again. Local issuer and contract
 tests are separate from deployed identity-provider validation.

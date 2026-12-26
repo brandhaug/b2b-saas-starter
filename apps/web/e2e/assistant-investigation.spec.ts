@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { expect, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 
@@ -9,9 +10,7 @@ test('retains an approved investigation after an unavailable queue', async ({
   test.skip(!hasLocalD1State(), 'requires migrated and seeded local D1')
   const page = ownerPage
   await page.goto('/workspaces/starter-lab/assistant?deliveryId=whd_seed_dead_lettered')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page
     .getByLabel('Investigation request')
     .fill('Investigate the exhausted receiver failure')
@@ -22,9 +21,7 @@ test('retains an approved investigation after an unavailable queue', async ({
   await expect(page).toHaveURL(/taskId=task_/)
   const taskUrl = page.url()
   await page.reload()
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await expect(
     page.getByText('Investigate the exhausted receiver failure', { exact: true })
   ).toBeVisible()

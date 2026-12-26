@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   preferences: { locale: 'en', timeZone: 'America/New_York' }
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', () => ({
   readOptionalSession: () => {
     if (state.databaseUnavailable) {
@@ -17,6 +18,7 @@ vi.mock('./auth', () => ({
     return state.signedIn ? { user: { id: 'usr_demo' } } : null
   }
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('../capabilities', () => ({
   runCapabilities: () => state.preferences
 }))

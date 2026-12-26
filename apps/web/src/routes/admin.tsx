@@ -38,8 +38,6 @@ import { WorkspaceSuspensionPanel } from '@/components/workspace-suspension-pane
 import { requireAdmin } from '@/lib/server/admin-route-auth'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-// Column definitions are static — module scope keeps the cell renderers out of
-// the render body (they would remount every render) and drops a useMemo.
 function renderStatus(banned: boolean) {
   if (banned) {
     return <Badge variant="destructive">{m.user_banned()}</Badge>

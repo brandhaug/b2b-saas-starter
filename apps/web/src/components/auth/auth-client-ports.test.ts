@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { authClientDouble } from '@/test/fake-auth-client'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 
 /**
  * The gated sends and their Turnstile header. Every path in the auth route's
@@ -8,16 +9,12 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
  * screens working when the provider is on, and "no token, no header" is the
  * provider-light half.
  */
-vi.mock('@/lib/auth-client', async () => {
-  const { authClientDouble } = await import('@/test/fake-auth-client')
-  return { authClient: authClientDouble }
-})
 
-import { authClientDouble } from '@/test/fake-auth-client'
 import {
   requestPasswordResetCodeWithAuthClient,
   requestPasswordResetWithAuthClient,
   sendEmailCodeWithAuthClient,
+  sendMagicLinkWithAuthClient,
   sendVerificationEmailWithAuthClient,
   signUpWithAuthClient
 } from './auth-client-ports'
@@ -25,6 +22,7 @@ import {
 const answer = { error: null }
 
 beforeEach(() => {
+  authClientDouble.signIn.magicLink.mockReset().mockResolvedValue(answer)
   authClientDouble.signUp.email.mockReset().mockResolvedValue(answer)
   authClientDouble.requestPasswordReset.mockReset().mockResolvedValue(answer)
   authClientDouble.sendVerificationEmail.mockReset().mockResolvedValue(answer)
@@ -33,6 +31,12 @@ beforeEach(() => {
 })
 
 const gatedSends = [
+  {
+    name: 'the magic link',
+    send: (turnstileToken?: string) =>
+      sendMagicLinkWithAuthClient({ email: 'ada@example.com', turnstileToken }),
+    endpoint: () => authClientDouble.signIn.magicLink
+  },
   {
     name: 'sign-up',
     send: (turnstileToken?: string) =>

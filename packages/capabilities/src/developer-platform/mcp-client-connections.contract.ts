@@ -142,12 +142,12 @@ export function mcpClientConnectionsContractCases(
 
         const page = yield* log.list({ eventType: 'mcp_client.consent_granted' })
         expect(
-          page.items.some(
+          page.items.find(
             (event) =>
               event.targetId === 'https://contract.example/client.json' &&
               event.targetType === 'mcp_client'
-          )
-        ).toBe(true)
+          )?.actor
+        ).toBe('Owner One')
       })
     }
   ]

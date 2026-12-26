@@ -9,6 +9,8 @@ import { Context, Effect, Layer } from 'effect'
 import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from 'jose'
 import {
   hasOAuthResourceAudience,
+  ACCEPTED_ALGORITHMS,
+  JWKS_OPTIONS,
   type OAuthResourceConfig
 } from './oauth-access-token.ts'
 import { type ApiEnv } from './env.ts'
@@ -54,7 +56,7 @@ export function makeAssistantOAuthTokenVerifier(
             issuer: config.issuer,
             audience: config.audience,
             requiredClaims: ['exp', 'sub', 'aud'],
-            algorithms: ['EdDSA', 'ES256', 'ES512', 'PS256', 'RS256']
+            algorithms: [...ACCEPTED_ALGORITHMS]
           }),
         catch: () => new Unauthorized({ message: 'invalid_assistant_access_token' })
       })
@@ -90,10 +92,7 @@ export function makeAssistantOAuthTokenVerifierLayer(
   return Layer.succeed(AssistantOAuthTokenVerifier)(
     makeAssistantOAuthTokenVerifier(
       config,
-      createRemoteJWKSet(new URL(config.jwksUrl), {
-        cooldownDuration: 30_000,
-        cacheMaxAge: 600_000
-      })
+      createRemoteJWKSet(new URL(config.jwksUrl), JWKS_OPTIONS)
     )
   )
 }

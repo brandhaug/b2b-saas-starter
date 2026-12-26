@@ -10,6 +10,7 @@ import {
   XIcon
 } from 'lucide-react'
 
+import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -36,6 +37,7 @@ type Props = {
   readonly fields: ReadonlyArray<TableViewField>
   readonly view: TableView
   readonly onChange: (view: TableView) => void
+  readonly onClearAll?: () => void
 }
 
 const operatorLabels = {
@@ -52,7 +54,7 @@ const operatorLabels = {
 } satisfies Record<TableFilterOperator, () => string>
 const filterMatches = ['all', 'any'] satisfies ReadonlyArray<'all' | 'any'>
 
-export function TableViewControls({ fields, view, onChange }: Props) {
+export function TableViewControls({ fields, view, onChange, onClearAll }: Props) {
   const [open, setOpen] = useState<string | null>(null)
   const activeCount = view.filters.length + view.sorts.length
 
@@ -89,7 +91,11 @@ export function TableViewControls({ fields, view, onChange }: Props) {
           variant="ghost"
           size="xs"
           onClick={() => {
-            onChange({ ...view, match: 'all', filters: [], sorts: [] })
+            if (onClearAll) {
+              onClearAll()
+            } else {
+              onChange({ ...view, match: 'all', filters: [], sorts: [] })
+            }
             setOpen(null)
           }}
         >
@@ -104,6 +110,44 @@ type FilterControlProps = Omit<Props, 'fields'> & {
   readonly field: TableViewField
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
+}
+
+function FilterTrigger({
+  field,
+  open,
+  activeLabel
+}: {
+  readonly field: TableViewField
+  readonly open: boolean
+  readonly activeLabel: string | undefined
+}) {
+  return (
+    <PopoverTrigger
+      render={
+        <Button
+          variant="dashed"
+          size="xs"
+          aria-expanded={open}
+          aria-label={
+            activeLabel === undefined ? field.label : `${field.label}: ${activeLabel}`
+          }
+        />
+      }
+    >
+      <PlusCircleIcon data-icon="inline-start" />
+      {field.label}
+      {activeLabel && (
+        <span
+          className={cn(
+            'ml-0.5 truncate border-l border-border pl-1.5',
+            field.kind === 'select' ? 'max-w-32' : 'max-w-40'
+          )}
+        >
+          {activeLabel}
+        </span>
+      )}
+    </PopoverTrigger>
+  )
 }
 
 function FacetFilter({
@@ -136,36 +180,16 @@ function FacetFilter({
     })
   }
 
+  function changeOpen(next: boolean) {
+    if (!next) {
+      setQuery('')
+    }
+    onOpenChange(next)
+  }
+
   return (
-    <Popover
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) {
-          setQuery('')
-        }
-        onOpenChange(next)
-      }}
-    >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="dashed"
-            size="xs"
-            aria-expanded={open}
-            aria-label={
-              activeLabel === undefined ? field.label : `${field.label}: ${activeLabel}`
-            }
-          />
-        }
-      >
-        <PlusCircleIcon data-icon="inline-start" />
-        {field.label}
-        {activeLabel && (
-          <span className="ml-0.5 max-w-32 truncate border-l border-border pl-1.5">
-            {activeLabel}
-          </span>
-        )}
-      </PopoverTrigger>
+    <Popover open={open} onOpenChange={changeOpen}>
+      <FilterTrigger field={field} open={open} activeLabel={activeLabel} />
       <PopoverContent className="w-56" padding="none" aria-label={field.label}>
         <div className="border-b border-border p-2">
           <Input
@@ -181,7 +205,7 @@ function FacetFilter({
           value={selected ?? ''}
           onValueChange={(value) => {
             setSelected(value)
-            onOpenChange(false)
+            changeOpen(false)
           }}
           className="max-h-75 gap-0 overflow-y-auto p-1"
         >
@@ -258,26 +282,7 @@ function FieldFilter({
         onOpenChange(next)
       }}
     >
-      <PopoverTrigger
-        render={
-          <Button
-            variant="dashed"
-            size="xs"
-            aria-expanded={open}
-            aria-label={
-              activeLabel === undefined ? field.label : `${field.label}: ${activeLabel}`
-            }
-          />
-        }
-      >
-        <PlusCircleIcon data-icon="inline-start" />
-        {field.label}
-        {activeLabel && (
-          <span className="ml-0.5 max-w-40 truncate border-l border-border pl-1.5">
-            {activeLabel}
-          </span>
-        )}
-      </PopoverTrigger>
+      <FilterTrigger field={field} open={open} activeLabel={activeLabel} />
       <PopoverContent className="w-80" aria-label={field.label}>
         <div className="flex items-center gap-2">
           <Select

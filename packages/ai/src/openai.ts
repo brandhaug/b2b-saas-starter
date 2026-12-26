@@ -35,14 +35,18 @@ type ChatRequest = {
 const OpenAIFinishReason = Schema.Literals(['stop', 'length', 'content_filter'])
 
 const OpenAIChatResponse = Schema.Struct({
-  choices: Schema.Array(
+  choices: Schema.NonEmptyArray(
     Schema.Struct({
       message: Schema.Struct({
-        content: Schema.String.check(Schema.isMinLength(1))
+        content: Schema.NonEmptyString,
+        tool_calls: Schema.optionalKey(Schema.Null),
+        function_call: Schema.optionalKey(Schema.Null),
+        refusal: Schema.optionalKey(Schema.Null),
+        audio: Schema.optionalKey(Schema.Null)
       }),
       finish_reason: Schema.optional(OpenAIFinishReason)
     })
-  ).check(Schema.isMinLength(1))
+  )
 })
 
 const decodeOpenAIChatResponse = Schema.decodeUnknownOption(OpenAIChatResponse)
@@ -149,13 +153,6 @@ function openAIOperations({
       )
     }
     const first = body.value.choices[0]
-    if (first === undefined) {
-      return yield* openAiError(
-        new AiError.InvalidOutputError({
-          description: 'response body carries no choice'
-        })
-      )
-    }
     const parts: Array<Response.PartEncoded> = [
       { type: 'text', text: first.message.content },
       {

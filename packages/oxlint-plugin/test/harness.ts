@@ -22,7 +22,7 @@ const PLUGIN_ENTRY = fileURLToPath(new URL('../src/index.ts', import.meta.url))
  */
 type OxlintReport = {
   diagnostics: Array<{
-    code: string
+    code?: string
     message: string
     filename: string
   }>
@@ -93,7 +93,7 @@ export function createRuleHarness(
   }
 }
 
-function messagesByCase(
+export function messagesByCase(
   ruleId: string,
   cases: ReadonlyArray<Case>,
   overrides?: ReadonlyArray<Override>,
@@ -157,6 +157,9 @@ function messagesByCase(
     const expectedCode = `${pluginName}(${ruleName})`
     const collected = new Map<string, Array<string>>()
     for (const diagnostic of decodeReport(result.stdout).diagnostics) {
+      if (!diagnostic.code) {
+        throw new Error(`${diagnostic.filename}: ${diagnostic.message}`)
+      }
       if (diagnostic.code !== expectedCode) {
         continue
       }

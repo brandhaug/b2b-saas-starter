@@ -2,7 +2,7 @@
 
 What an authenticated account export contains and omits.
 
-Canonical: /en/docs/governance/personal-data-export
+Canonical: /docs/governance/personal-data-export
 Source: apps/web/content/docs/governance/personal-data-export.mdx
 Language: en
 

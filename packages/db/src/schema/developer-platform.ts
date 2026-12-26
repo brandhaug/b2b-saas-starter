@@ -183,7 +183,6 @@ export const webhookInvestigationTasks = sqliteTable(
       Schema.Record(Schema.String, Schema.Json)
     ).notNull(),
     replayDeliveryId: text('replay_delivery_id').$type<WebhookDeliveryId>(),
-    transitionId: text('transition_id'),
     createdAt: isoCreatedAt(),
     updatedAt: text('updated_at').notNull()
   },

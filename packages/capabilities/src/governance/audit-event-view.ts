@@ -45,23 +45,12 @@ export const defaultAuditView: AuditView = {
   filters: [],
   sorts: [{ field: 'createdAt', direction: 'desc' }]
 }
-export type AuditViewRow = {
-  readonly id: string
-  readonly eventType: string
-  readonly actorUserId?: UserId | null
-  readonly actorType: string
-  readonly createdAt: string
-}
-export type AuditCursor = {
-  readonly view: string
-  readonly values: ReadonlyArray<string>
-  readonly id: string
-}
 const AuditCursorSchema = Schema.Struct({
   view: Schema.String,
   values: Schema.Array(Schema.String),
   id: Schema.String
 })
+export type AuditCursor = typeof AuditCursorSchema.Type
 const QueryContext = Schema.Struct({
   view: AuditView,
   workspaceId: Schema.optional(WorkspaceId),

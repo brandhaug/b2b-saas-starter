@@ -120,11 +120,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
       Repos.update({ ...target, ...props.repositoryPolicy })
     )
   }
-  if (
-    current.actions.enabled !== props.actions.enabled ||
-    current.actions.allowed_actions !== props.actions.allowed_actions ||
-    current.actions.sha_pinning_required !== props.actions.sha_pinning_required
-  ) {
+  if (!isDeepStrictEqual(current.actions, props.actions)) {
     yield* op(
       'write Actions permissions',
       Actions.setGithubActionsPermissionsRepository({
@@ -133,12 +129,7 @@ export const reconcileGitHubControls = Effect.fn('GitHubControls.reconcile')(fun
       })
     )
   }
-  if (
-    current.workflow.default_workflow_permissions !==
-      props.workflow.default_workflow_permissions ||
-    current.workflow.can_approve_pull_request_reviews !==
-      props.workflow.can_approve_pull_request_reviews
-  ) {
+  if (!isDeepStrictEqual(current.workflow, props.workflow)) {
     yield* op(
       'write workflow permissions',
       Actions.setGithubActionsDefaultWorkflowPermissionsRepository({

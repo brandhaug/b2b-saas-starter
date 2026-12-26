@@ -255,7 +255,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT, excludeTestServices: true })(
             strongAuthMethod: 'passkey',
             strongAuthCredentialId: factorId
           })
-          yield* db.insert(passkey).values({
+          const factor = {
             id: factorId,
             userId: UserId.make('usr_owner'),
             publicKey: 'public-key',
@@ -264,7 +264,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT, excludeTestServices: true })(
             deviceType: 'singleDevice',
             backedUp: false,
             createdAt: proofAt
-          })
+          }
+          yield* db.insert(passkey).values(factor)
           const storage = exportStorage()
           const link = yield* inWorkspace(
             'live-lab',
@@ -354,9 +355,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT, excludeTestServices: true })(
             )
           yield* db.delete(passkey).where(eq(passkey.id, factorId))
           expect((yield* download()).status).toBe(404)
+          expect(storage.reads).toHaveLength(reads)
+          yield* db.insert(passkey).values(factor)
+          expect((yield* download()).status).toBe(200)
+          expect(storage.reads).toHaveLength(reads + 1)
           yield* db.delete(session).where(eq(session.id, sessionId))
           expect((yield* download()).status).toBe(404)
-          expect(storage.reads).toHaveLength(reads)
+          expect(storage.reads).toHaveLength(reads + 1)
         }),
       30_000
     )

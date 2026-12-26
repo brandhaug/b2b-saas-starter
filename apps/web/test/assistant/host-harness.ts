@@ -11,7 +11,7 @@ import {
   convertV4MiniflareOptions,
   Response as MiniflareResponse
 } from 'miniflare'
-import { Effect, Option, Schema, Schedule } from 'effect'
+import { Deferred, Effect, Option, Schema, Schedule } from 'effect'
 import { PreparedConversationPrompt } from '@b2b-saas-starter/ai/conversation-context'
 import { ConversationPage } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation'
 import { AssistantReservation } from '@b2b-saas-starter/capabilities/assistant/admission'
@@ -29,13 +29,12 @@ const decodeProbe = Schema.decodeUnknownEffect(
   })
 )
 const decodeHistory = Schema.decodeUnknownEffect(ConversationPage)
+const RequestEvent = Schema.Struct({
+  message: Schema.Literal('assistant.request'),
+  annotations: Schema.Record(Schema.String, Schema.Unknown)
+})
 const decodeRequestEvent = Schema.decodeUnknownOption(
-  Schema.fromJsonString(
-    Schema.Struct({
-      message: Schema.Literal('assistant.request'),
-      annotations: Schema.Record(Schema.String, Schema.Unknown)
-    })
-  )
+  Schema.fromJsonString(RequestEvent)
 )
 const decodeReservations = Schema.decodeUnknownEffect(
   Schema.Array(AssistantReservation)
@@ -71,12 +70,33 @@ const bundle = Effect.fn('ConversationHostTest.bundle')(function* () {
   return output.text
 })
 
+// Miniflare calls these recorders outside the test fiber. Wake every
+// current waiter without consuming earlier observations.
+function recorder<A>() {
+  const entries: Array<A> = []
+  let changed = Deferred.makeUnsafe<undefined>()
+  function add(entry: A) {
+    entries.push(entry)
+    const ready = changed
+    changed = Deferred.makeUnsafe<undefined>()
+    Deferred.doneUnsafe(ready, Effect.undefined)
+  }
+  const waitFor = Effect.fn('ConversationHostTest.waitFor')(function* (count: number) {
+    while (entries.length < count) {
+      yield* Deferred.await(changed)
+    }
+    return [...entries]
+  }, Effect.timeout('5 seconds'))
+  return { entries, add, waitFor }
+}
+
 /** Real migrated D1 plus the actual SQLite AIChatAgent class. */
 export const provisionConversationHost = Effect.fn('ConversationHostTest.provision')(
   function* (configured: boolean, maxInputTokens = 64_000) {
     const script = yield* bundle()
-    const requests: Array<string> = []
-    const logs: Array<string> = []
+    const outbound = recorder<string>()
+    const requests = outbound.entries
+    const failures = recorder<typeof RequestEvent.Type.annotations>()
     const outputs: Array<ReadableStreamDefaultController<Uint8Array>> = []
     const directory = yield* Effect.acquireRelease(
       Effect.promise(() => mkdtemp(join(tmpdir(), 'assistant-host-'))),
@@ -108,14 +128,17 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
       bindings,
       // The host's canonical wide events, as the Workers console receives them.
       handleStructuredLogs: (log) => {
-        logs.push(log.message)
+        const event = decodeRequestEvent(log.message)
+        if (Option.isSome(event) && event.value.annotations['statusCode'] === 503) {
+          failures.add(event.value.annotations)
+        }
       },
       outboundService: (request) => {
-        requests.push(request.url)
         return new MiniflareResponse(
           new ReadableStream<Uint8Array>({
             start(controller) {
               outputs.push(controller)
+              outbound.add(request.url)
             }
           }),
           { headers: { 'content-type': 'text/event-stream' } }
@@ -214,16 +237,6 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
           .all()
       ).pipe(Effect.flatMap((result) => decodeReservations(result.results)))
     )
-    const waitForRequests = Effect.fn('ConversationHostTest.waitForRequests')(
-      (count: number) =>
-        Effect.sync(() => requests.length).pipe(
-          Effect.repeat({
-            while: (length) => length < count,
-            schedule: Schedule.spaced('10 millis')
-          }),
-          Effect.timeout('5 seconds')
-        )
-    )
     const emit = Effect.fn('ConversationHostTest.emit')((index: number, text: string) =>
       Effect.sync(() => {
         const output = outputs[index]
@@ -292,24 +305,6 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
         return rows.length
       }
     )
-    const failedRequestEvents = Effect.fn('ConversationHostTest.failedRequestEvents')(
-      (count: number) =>
-        Effect.sync(() =>
-          logs.flatMap((line) => {
-            const event = decodeRequestEvent(line)
-            if (Option.isNone(event) || event.value.annotations['statusCode'] !== 503) {
-              return []
-            }
-            return [event.value.annotations]
-          })
-        ).pipe(
-          Effect.repeat({
-            while: (events) => events.length < count,
-            schedule: Schedule.spaced('20 millis')
-          }),
-          Effect.timeout('5 seconds')
-        )
-    )
     const waitForPersistedText = Effect.fn('ConversationHostTest.waitForPersistedText')(
       function* (id: string, text: string) {
         const handle = yield* storage(id)
@@ -349,6 +344,26 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
       }),
       Effect.timeout('5 seconds')
     )
+    const waitForOutcome = execute(
+      "SELECT target_id, json_extract(metadata, '$.status') AS status, json_extract(metadata, '$.reason') AS reason FROM audit_events WHERE event_type='assistant_attempt.finished'"
+    ).pipe(
+      Effect.repeat({
+        while: (result) => result.results.length === 0,
+        schedule: Schedule.spaced('20 millis')
+      }),
+      Effect.timeout('5 seconds'),
+      Effect.map((result) => result.results)
+    )
+    const waitForPersistence = Effect.fn('ConversationHostTest.waitForPersistence')(
+      (id: string) =>
+        request(id, 'persistence-waiting').pipe(
+          Effect.repeat({
+            while: (response) => response.status !== 204,
+            schedule: Schedule.spaced('10 millis')
+          }),
+          Effect.timeout('5 seconds')
+        )
+    )
     const transcriptProbe = Effect.fn('ConversationHostTest.transcriptProbe')(
       function* (id: string) {
         const response = yield* request(id, 'transcript-read-probe')
@@ -359,15 +374,17 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
       transcriptProbe,
       executeInConversation,
       storedQuestions,
-      failedRequestEvents,
+      failedRequestEvents: failures.waitFor,
       waitForRelease,
+      waitForOutcome,
+      waitForPersistence,
       waitForPersistedText,
       create,
       request,
       history,
       reservations,
       requests,
-      waitForRequests,
+      waitForRequests: outbound.waitFor,
       emit,
       finish,
       terminal,

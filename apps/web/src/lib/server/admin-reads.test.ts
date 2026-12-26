@@ -6,6 +6,7 @@ import type * as AuthModule from './auth'
 
 const actor = vi.hoisted(() => ({ role: 'admin', signedIn: true }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) => {
   const original = await importOriginal<typeof AuthModule>()
   return {

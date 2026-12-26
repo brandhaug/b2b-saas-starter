@@ -244,8 +244,6 @@ describe('billing access projection', () => {
   })
 })
 
-// Failure cases: unknown annual price, monthly substitution, invented period,
-// cancellation extended past the provider boundary, and grace extended by retries.
 it('reconciles annual periods and keeps cancellation and renewal grace deadlines', () => {
   const end = '2027-09-01T00:00:00.000Z'
   const subscription: StripeSubscriptionResponse = {

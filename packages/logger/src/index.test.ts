@@ -245,33 +245,29 @@ describe('trace propagation', () => {
 })
 
 describe('withHttpRequestScope', () => {
-  it.effect(
-    'reads method, pathname, correlation id, and parent from the request',
-    () => {
-      const { layer, records } = collector()
-      const request = new Request('https://api.example.com/v1/workspaces/acme', {
+  it.effect('reads method, correlation id, and parent from the request', () => {
+    const { layer, records } = collector()
+    const request = new Request('https://api.example.com/v1/workspaces/acme', {
+      method: 'POST',
+      headers: {
+        'x-trace-id': 'corr-1',
+        traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
+      }
+    })
+    return Effect.gen(function* () {
+      yield* withHttpRequestScope(
+        { service: 'web', event: 'web.request', request, env: { ENVIRONMENT: 'ci' } },
+        Effect.void
+      )
+      expect(only(records).annotations).toMatchObject({
+        service: 'web',
         method: 'POST',
-        headers: {
-          'x-trace-id': 'corr-1',
-          traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01'
-        }
+        traceId: 'corr-1',
+        otelTraceId: '0af7651916cd43dd8448eb211c80319c',
+        environment: 'ci'
       })
-      return Effect.gen(function* () {
-        yield* withHttpRequestScope(
-          { service: 'web', event: 'web.request', request, env: { ENVIRONMENT: 'ci' } },
-          Effect.void
-        )
-        expect(only(records).annotations).toMatchObject({
-          service: 'web',
-          method: 'POST',
-          pathname: '/v1/workspaces/acme',
-          traceId: 'corr-1',
-          otelTraceId: '0af7651916cd43dd8448eb211c80319c',
-          environment: 'ci'
-        })
-      }).pipe(Effect.provide(layer))
-    }
-  )
+    }).pipe(Effect.provide(layer))
+  })
 })
 
 describe('withHttpInvocation', () => {
@@ -298,7 +294,6 @@ describe('withHttpInvocation', () => {
       expect(only(records).annotations).toMatchObject({
         service: 'api',
         status: 'ok',
-        pathname: '/health',
         region: 'ARN',
         environment: 'ci',
         workspaceId: 'ws_1'
@@ -459,6 +454,26 @@ describe('narrowed failure identity', () => {
       const { annotations } = only(records)
       expect(annotations).toMatchObject({ status: 'ok' })
       expect(annotations).not.toHaveProperty('causeTag')
+    }).pipe(Effect.provide(layer))
+  })
+
+  it.effect('replaces a translated failure when the scope subsequently fails', () => {
+    const { layer, records } = collector()
+    return Effect.gen(function* () {
+      yield* Effect.exit(
+        withRequestScope(
+          { service: 'assistant', event: 'assistant.request' },
+          Effect.fail({ _tag: 'SqlError' }).pipe(
+            narrowFailure(() => new StorageUnavailable()),
+            Effect.tapCause(annotateWideEventCause),
+            Effect.mapError(() => ({ _tag: 'LaterError' }))
+          )
+        )
+      )
+      const { annotations } = only(records)
+      expect(annotations).toMatchObject({ errorTag: 'LaterError', status: 'error' })
+      expect(annotations).not.toHaveProperty('causeTag')
+      expect(annotations).not.toHaveProperty('error')
     }).pipe(Effect.provide(layer))
   })
 

@@ -200,6 +200,12 @@ export const executeConversationAnswer = Effect.fn('AssistantConversation.execut
                   failure.reason === 'authority')
               ) {
                 reason = 'authority'
+              } else if (
+                failure._tag === 'CapabilityUnavailable' ||
+                (failure._tag === 'ConversationUnavailable' &&
+                  failure.reason === 'storage')
+              ) {
+                reason = 'storage'
               } else if (failure._tag === 'TimeoutError') {
                 reason = 'deadline_or_stop'
               }
@@ -207,7 +213,10 @@ export const executeConversationAnswer = Effect.fn('AssistantConversation.execut
               reason = 'deadline_or_stop'
             }
           }
-          yield* input.persistOutput
+          // The host keeps pending output fenced and retries the same saved answer.
+          yield* input.persistOutput.pipe(
+            Effect.tapError(() => input.finish(current, 'Interrupted', 'storage'))
+          )
           yield* input.finish(current, status, reason)
         })
       )

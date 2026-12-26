@@ -32,12 +32,6 @@ import {
 } from '@/lib/server/admin'
 import { useServerAction } from '@/hooks/use-server-action'
 
-/**
- * The two server calls this editor makes, as ports. Injected rather than
- * imported at the call site so a test drives the editor with real functions of
- * these shapes instead of replacing the module they live in. The defaults are
- * the production server functions, so every caller but a test passes nothing.
- */
 export type ListUserWorkspaces = (input: {
   readonly data: SystemUserRequest
 }) => Promise<ReadonlyArray<WorkspaceWithMembership>>

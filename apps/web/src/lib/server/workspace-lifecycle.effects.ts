@@ -76,9 +76,6 @@ export async function createWorkspaceHandler(
   )
 }
 
-// Rename and delete ARE workspace-scoped: the settings route resolves the
-// workspace and the permission gates prove the actor may touch it.
-
 export async function renameWorkspaceHandler(
   input: RenameWorkspaceInput
 ): Promise<Workspace> {

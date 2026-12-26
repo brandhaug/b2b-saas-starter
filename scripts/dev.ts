@@ -20,7 +20,7 @@ if (!existsSync(seed)) {
   mkdirSync(resolve(root, '.alchemy'), { recursive: true })
   writeFileSync(
     seed,
-    execFileSync(process.execPath, ['scripts/seed.ts', '--print'], {
+    execFileSync(process.execPath, ['scripts/seed-main.ts', '--print'], {
       cwd: root,
       maxBuffer: 16 * 1024 * 1024
     })

@@ -1,5 +1,9 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
+import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
+import { AccountPreferencesService } from '@b2b-saas-starter/capabilities/governance/account-preferences'
+import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
+import { withWideEventFacts } from '@b2b-saas-starter/logger'
 import {
   executeSql,
   insertUser,
@@ -44,30 +48,84 @@ function makeRuntime() {
 }
 
 let runtime: ReturnType<typeof makeRuntime>
-let started: Deferred.Deferred<boolean>
+let bothRead: Deferred.Deferred<boolean>
+const observedIds: Array<string> = []
+let lookupFailure: 'preferences' | 'recipient' | undefined
+let facts = {}
 let release: Deferred.Deferred<boolean>
 let sendCount = 0
 let failSend = false
-let holdSend = false
+let holdRead = false
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('../capabilities', async (importOriginal) => ({
   ...(await importOriginal<typeof CapabilitiesModule>()),
   runWorkspaceCapabilities: (
     _slug: string,
     effect: Parameters<typeof runtime.runPromise>[0]
-  ) => runtime.runPromise(Effect.scoped(effect))
+  ) =>
+    runtime.runPromise(
+      Effect.scoped(
+        withWideEventFacts(
+          effect.pipe(
+            Effect.updateService(AccountPreferencesService, (preferences) => ({
+              ...preferences,
+              getByEmail: (email) =>
+                lookupFailure === 'preferences'
+                  ? Effect.fail(
+                      new CapabilityUnavailable({
+                        capability: 'account-preferences',
+                        reason: 'query_failed'
+                      })
+                    )
+                  : preferences.getByEmail(email)
+            })),
+            Effect.updateService(EmailDelivery, (delivery) => ({
+              ...delivery,
+              resolveUserId: (email) =>
+                lookupFailure === 'recipient'
+                  ? Effect.fail(
+                      new CapabilityUnavailable({
+                        capability: 'email-delivery',
+                        reason: 'query_failed'
+                      })
+                    )
+                  : delivery.resolveUserId(email),
+              latestInvitation: (workspaceId, referenceId) =>
+                delivery.latestInvitation(workspaceId, referenceId).pipe(
+                  Effect.tap((record) =>
+                    Effect.gen(function* () {
+                      if (!holdRead) {
+                        return
+                      }
+                      observedIds.push(record?.id ?? 'missing')
+                      if (observedIds.length === 2) {
+                        yield* Deferred.succeed(bothRead, true)
+                      }
+                      yield* Deferred.await(release)
+                    })
+                  )
+                )
+            }))
+          ),
+          (recorded) =>
+            Effect.sync(() => {
+              facts = { ...recorded }
+            })
+        )
+      )
+    )
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', () => fixtureAuthModule({}, { userId: 'usr_demo' }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply request state outside the TanStack server runtime.
 vi.mock('./request-origin', () => ({ requestOrigin: () => 'https://app.test' }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Intercept mail delivery at the imported adapter without sending email.
 vi.mock('./auth-emails', () => ({
   emailDispatcherLayer: () =>
     Layer.succeed(EmailDispatcher)({
       send: Effect.fn('test.sendInvitation')(function* (message) {
         sendCount++
-        yield* Deferred.succeed(started, true)
-        if (holdSend) {
-          yield* Deferred.await(release)
-        }
         if (failSend) {
           return yield* new EmailSendError({
             message: 'transport_unavailable',
@@ -94,15 +152,45 @@ describe('durable invitation resend', () => {
     await executeSql('DELETE FROM workspace_invitations')
     await executeSql('DELETE FROM email_deliveries')
     runtime = makeRuntime()
-    started = await runtime.runPromise(Deferred.make<boolean>())
+    lookupFailure = undefined
+    observedIds.length = 0
+    facts = {}
+    bothRead = await runtime.runPromise(Deferred.make<boolean>())
     release = await runtime.runPromise(Deferred.make<boolean>())
     sendCount = 0
     failSend = false
-    holdSend = false
+    holdRead = false
   })
   afterEach(async () => {
     await runtime.dispose()
   })
+
+  it.each(['preferences', 'recipient'] as const)(
+    'returns the committed invitation and logs a failed %s lookup',
+    async (failure) => {
+      lookupFailure = failure
+      const sent = await sendInvitationHandler({
+        workspaceSlug: 'starter-lab',
+        email: 'invitee@example.com',
+        role: 'member'
+      })
+      expect(sent.status).toBe('failed')
+      expect(sent.inviteUrl).toBe(
+        `https://app.test/invitations/accept?invitation=${sent.invitation.id}`
+      )
+      expect(
+        await seededD1
+          .prepare('SELECT status FROM workspace_invitations WHERE id=?')
+          .bind(sent.invitation.id)
+          .first('status')
+      ).toBe('pending')
+      expect(sendCount).toBe(0)
+      expect(facts).toMatchObject({
+        operation: 'Invitation.dispatch',
+        reason: 'query_failed'
+      })
+    }
+  )
 
   it('refuses an accepted invitation even after its delivery becomes unconfirmed', async () => {
     const sent = await sendInvitationHandler({
@@ -133,19 +221,24 @@ describe('durable invitation resend', () => {
     })
     expect(sent.status).toBe('failed')
     failSend = false
-    holdSend = true
-    started = await runtime.runPromise(Deferred.make<boolean>())
+    holdRead = true
     const input = { workspaceSlug: 'starter-lab', invitationId: sent.invitation.id }
-    const first = resendInvitationHandler(input)
-    const second = resendInvitationHandler(input)
-    await runtime.runPromise(Deferred.await(started))
-    await runtime.runPromise(Deferred.succeed(release, true))
-    const results = await Promise.allSettled([first, second])
-    expect(
-      results.some(
-        (result) => result.status === 'fulfilled' && result.value.status === 'accepted'
-      )
-    ).toBe(true)
+    const retries = Promise.all([
+      resendInvitationHandler(input),
+      resendInvitationHandler(input)
+    ])
+    try {
+      await runtime.runPromise(Deferred.await(bothRead))
+      const failedId = `invitation:${sent.invitation.id}:0`
+      expect(observedIds).toEqual([failedId, failedId])
+    } finally {
+      await runtime.runPromise(Deferred.succeed(release, true))
+    }
+    const results = await retries
+    expect(results.map((result) => result.status).toSorted()).toEqual([
+      'accepted',
+      'skipped'
+    ])
     expect(sendCount).toBe(2)
     const records = await runtime.runPromise(listInvitationEmailHistory())
     expect(records).toHaveLength(2)

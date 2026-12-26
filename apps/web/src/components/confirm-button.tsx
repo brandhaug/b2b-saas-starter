@@ -7,7 +7,7 @@ import { Spinner } from '@/components/ui/spinner'
 /**
  * An irreversible action's two states: the idle button that arms it, then an
  * armed pair (confirm plus cancel). The armed state can be owned here or
- * lifted — panels that arm one row at a time pass `armed`/`onArm`/`onCancel`
+ * lifted — panels that arm one row at a time pass `armed` and `onCancel`
  * keyed to the row. Pass `target` to distinguish rows by accessible name.
  */
 export function ConfirmButton({
@@ -15,20 +15,16 @@ export function ConfirmButton({
   confirmLabel,
   onConfirm,
   busy = false,
-  variant = 'ghost',
   target,
   armed,
-  onArm,
   onCancel
 }: {
   readonly label: string
   readonly confirmLabel: string
   readonly onConfirm: () => void
   readonly busy?: boolean
-  readonly variant?: React.ComponentProps<typeof Button>['variant']
   readonly target?: string
   readonly armed?: boolean
-  readonly onArm?: () => void
   readonly onCancel?: () => void
 }) {
   const [armedHere, setArmedHere] = useState(false)
@@ -71,12 +67,9 @@ export function ConfirmButton({
     return (
       <Button
         ref={idleRef}
-        variant={variant}
+        variant="ghost"
         aria-label={target ? m.shell_action_target({ action: label, target }) : label}
-        onClick={() => {
-          setArmedHere(true)
-          onArm?.()
-        }}
+        onClick={() => setArmedHere(true)}
       >
         {label}
       </Button>

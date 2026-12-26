@@ -1,8 +1,13 @@
-import { Effect } from 'effect'
+import { Effect, Schema } from 'effect'
 import { it } from '@effect/vitest'
 import { describe, expect } from 'vite-plus/test'
 
-import { emptyCounts, type RetentionPolicy, type RetentionResult } from './retention.ts'
+import {
+  RetentionCounts,
+  emptyCounts,
+  type RetentionPolicy,
+  type RetentionResult
+} from './retention.ts'
 import {
   approveRetentionPolicy,
   RETENTION_DEFAULTS,
@@ -12,6 +17,7 @@ import {
   validateRetentionPolicyTarget
 } from './retention-policy.ts'
 
+const isRetentionCounts = Schema.is(RetentionCounts)
 const policy: RetentionPolicy = {
   ...RETENTION_DEFAULTS,
   target: 'remote:prod:database-1',
@@ -41,6 +47,32 @@ function preview(overrides: Partial<RetentionResult> = {}): RetentionResult {
 }
 
 describe('retention policy', () => {
+  it('requires a count for every class', () => {
+    const counts = emptyCounts()
+    expect(isRetentionCounts(counts)).toBe(true)
+    expect(isRetentionCounts({ ...counts, audit: undefined })).toBe(false)
+  })
+  it.effect('rejects unrepresentable day windows before formatting', () =>
+    Effect.gen(function* () {
+      expect(
+        (yield* Effect.flip(
+          retentionPolicyFromEnv({ RETENTION_AUDIT_DAYS: '1000000000' })
+        ))._tag
+      ).toBe('RetentionPolicyError')
+      for (const field of [
+        'notificationDays',
+        'billingDays',
+        'invitationDays',
+        'exportDays',
+        'tokenDays'
+      ]) {
+        expect((yield* failure({ ...policy, [field]: 1_000_000_000 })).reason).toBe(
+          'retention_cutoff_invalid'
+        )
+      }
+    })
+  )
+
   it.effect(
     'keeps the safe default windows and normalizes absent environment values',
     () =>

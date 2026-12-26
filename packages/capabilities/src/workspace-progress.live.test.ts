@@ -51,7 +51,16 @@ const billingBindings: CapabilityBindings = {
   }
 }
 
-const progress = workspaceProgress({ developerPlatform: true })
+const progress = Effect.gen(function* () {
+  const tokens = yield* ApiTokenRegistry
+  const endpoints = yield* WebhookEndpoints
+  return yield* workspaceProgress({
+    developerPlatform: {
+      tokenCount: (yield* tokens.list).length,
+      webhookCount: (yield* endpoints.list).length
+    }
+  })
+})
 
 function completedIds(steps: ReadonlyArray<{ id: string; complete: boolean }>) {
   const ids: Array<string> = []
@@ -171,7 +180,7 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
         Effect.gen(function* () {
           const result = yield* inWorkspace(
             seedWorkspaceRecord.slug,
-            workspaceProgress({ developerPlatform: false }),
+            workspaceProgress({ developerPlatform: null }),
             { userId: demoUserIdentity.id }
           )
           expect(result.steps.map((step) => step.id)).toEqual([

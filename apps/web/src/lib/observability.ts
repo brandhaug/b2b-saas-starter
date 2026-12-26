@@ -58,34 +58,9 @@ type RequestTelemetry = {
 // can interleave concurrent requests, so a module-level "current" would race.
 const registry = new WeakMap<Request, RequestTelemetry>()
 
-/**
- * **The web worker's one server runtime.** Every `Effect` this app runs on the
- * server starts here — the request middleware, `runWorkspaceCapabilities` /
- * `runCapabilities`, the env gate, the email dispatch — so there is one answer
- * to "which services is a run standing on" instead of a bare
- * `Effect.runPromise*` per call site meaning "the defaults, whatever they are".
- *
- * It holds exactly the isolate-level half of observability: the console JSON
- * logger and the tracer logger. Neither does I/O, so one set per isolate is
- * correct (logger invariant 4) — and the request scope needs them in context
- * before the exporters build. The OTLP exporters are NOT here: they are
- * per-invocation, built inside `withHttpInvocation` (or
- * `withInvocationExporters` on the standalone path below).
- *
- * the auth runtime (`./auth-runtime.ts`) is the one deliberate exception, and
- * cannot fold into this one:
- *
- * - It exists to memoize a single Better Auth instance per isolate, and it
- *   holds only `Auth` by design — loggers and exporters belong to a request,
- *   which is why the auth gates join the request's scope instead of reading
- *   telemetry off that runtime.
- * - Merging the Auth layer into this runtime would drag the whole Better Auth
- *   server into the browser bundle: `capabilities.ts` runs loaders on this
- *   runtime and is bundled for the client, exactly the reason the plugin
- *   bindings are passed per call rather than parked on `starterEnv`.
- *
- * That exception is what keeps `standalone` below self-contained — see there.
- */
+// Share the console and tracer loggers across the isolate. Exporters belong
+// to each invocation. The auth runtime isolates the Better Auth instance
+// from client-reachable imports. Each conversation object owns its runtime.
 export const webRuntime = ManagedRuntime.make(WideEventLoggerLive)
 
 /**

@@ -17,6 +17,8 @@
   "email_delivery_reason_rejected": "E-postleverandøren avviste sendingen permanent. Kontroller avsender- og mottakeroppsettet.",
   "email_delivery_reason_temporary": "Mottakerserveren avviste leveringen midlertidig. Leverandøren håndterer nye leveringsforsøk.",
   "email_delivery_reason_unavailable": "E-postleverandøren var midlertidig utilgjengelig.",
+  "email_delivery_reason_render_failed": "E-posten kunne ikke klargjøres. Den ble aldri sendt.",
+  "email_delivery_reason_acceptance_unknown": "E-postleverandøren bekreftet ikke om meldingen ble godtatt.",
   "email_delivery_reason_timeout": "Sendingen fikk tidsavbrudd. Det er ukjent om leverandøren godtok meldingen.",
   "email_delivery_reason_expired": "Fristen for nye forsøk gikk ut uten en bekreftet sending.",
   "email_delivery_reason_irrelevant": "Sendingen ble stoppet fordi varselet ikke lenger er aktuelt eller tillatt.",

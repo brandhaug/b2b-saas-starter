@@ -1,6 +1,5 @@
 import { useEffect, useRef } from 'react'
 import { useForm } from '@tanstack/react-form'
-import { type ResourceEntitlement } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { useServerAction } from '@/hooks/use-server-action'
 import { Panel } from '@/components/page/panel'
@@ -10,7 +9,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Identifier } from '@/components/page/identifier'
-import { type SelectBillingResources } from './workspace-billing'
+import { type BillingResources, type SelectBillingResources } from './workspace-billing'
 
 const EMPTY_RESOURCE_IDS: ReadonlyArray<string> = []
 const RESOURCE_ID_SEPARATOR = ','
@@ -22,35 +21,28 @@ export function DowngradeResourceSelector({
   webhookEndpoints,
   selectBillingResources,
   resourceEntitlements
-}: {
+}: BillingResources & {
   readonly workspaceSlug: string
-  readonly resourceSelection: {
-    readonly apiTokenIds: ReadonlyArray<string>
-    readonly webhookEndpointIds: ReadonlyArray<string>
-  } | null
-  readonly apiTokens: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly webhookEndpoints: ReadonlyArray<{
-    readonly id: string
-    readonly url: string
-  }>
   readonly selectBillingResources: SelectBillingResources
-  readonly resourceEntitlements: {
-    readonly apiTokens: ResourceEntitlement
-    readonly webhookEndpoints: ResourceEntitlement
-  }
 }) {
+  const tokenLimit = resourceEntitlements.apiTokens.limit
+  const webhookLimit = resourceEntitlements.webhookEndpoints.limit
   // Compare server selections by content: polling creates new array identities
   // even when the saved selection is unchanged and must preserve a dirty draft.
-  const serverTokenKey = selectionKey(resourceSelection?.apiTokenIds, apiTokens, 2)
+  const serverTokenKey = selectionKey(
+    resourceSelection?.apiTokenIds,
+    apiTokens,
+    tokenLimit
+  )
   const serverWebhookKey = selectionKey(
     resourceSelection?.webhookEndpointIds,
     webhookEndpoints,
-    1
+    webhookLimit
   )
-  const selection = useServerAction(
-    (input: Parameters<SelectBillingResources>[0]) => selectBillingResources(input),
-    { failureMessage: m.billing_save_selection_failed(), invalidate: true }
-  )
+  const selection = useServerAction(selectBillingResources, {
+    failureMessage: m.billing_save_selection_failed(),
+    invalidate: true
+  })
   const tokenInventory = apiTokens.map(({ id }) => id).join(RESOURCE_ID_SEPARATOR)
   const webhookInventory = webhookEndpoints
     .map(({ id }) => id)
@@ -69,12 +61,12 @@ export function DowngradeResourceSelector({
           apiTokenIds: reconcileSelection(
             value.tokenIds,
             selectionFromKey(tokenInventory),
-            2
+            tokenLimit
           ),
           webhookEndpointIds: reconcileSelection(
             value.webhookIds,
             selectionFromKey(webhookInventory),
-            1
+            webhookLimit
           )
         }
       })
@@ -91,10 +83,10 @@ export function DowngradeResourceSelector({
     }
     // Inventory refreshes prune missing IDs without overwriting valid dirty values.
     form.setFieldValue('tokenIds', (ids) =>
-      reconcileSelection(ids, selectionFromKey(tokenInventory), 2)
+      reconcileSelection(ids, selectionFromKey(tokenInventory), tokenLimit)
     )
     form.setFieldValue('webhookIds', (ids) =>
-      reconcileSelection(ids, selectionFromKey(webhookInventory), 1)
+      reconcileSelection(ids, selectionFromKey(webhookInventory), webhookLimit)
     )
   }, [
     form,
@@ -102,6 +94,8 @@ export function DowngradeResourceSelector({
     serverTokenKey,
     serverWebhookKey,
     tokenInventory,
+    tokenLimit,
+    webhookLimit,
     webhookInventory
   ])
   const overLimit = [
@@ -134,7 +128,9 @@ export function DowngradeResourceSelector({
                       items={apiTokens}
                       selected={field.state.value}
                       disabled={pending}
-                      onToggle={(id) => toggleResource(id, 2, field.handleChange)}
+                      onToggle={(id) =>
+                        toggleResource(id, tokenLimit, field.handleChange)
+                      }
                     />
                   )}
                 </form.Field>
@@ -145,7 +141,9 @@ export function DowngradeResourceSelector({
                       items={webhookEndpoints}
                       selected={field.state.value}
                       disabled={pending}
-                      onToggle={(id) => toggleResource(id, 1, field.handleChange)}
+                      onToggle={(id) =>
+                        toggleResource(id, webhookLimit, field.handleChange)
+                      }
                     />
                   )}
                 </form.Field>
@@ -165,31 +163,31 @@ export function DowngradeResourceSelector({
 
 function toggleResource(
   id: string,
-  limit: number,
+  limit: number | null,
   set: (update: (selected: ReadonlyArray<string>) => ReadonlyArray<string>) => void
 ): void {
   set((selected) => {
     if (selected.includes(id)) {
       return selected.filter((item) => item !== id)
     }
-    return selected.length < limit ? [...selected, id] : selected
+    return limit === null || selected.length < limit ? [...selected, id] : selected
   })
 }
 
 function reconcileSelection(
   selected: ReadonlyArray<string>,
   available: ReadonlyArray<string>,
-  limit: number
+  limit: number | null
 ): ReadonlyArray<string> {
   const availableIds = new Set(available)
-  return selected.filter((id) => availableIds.has(id)).slice(0, limit)
+  return selected.filter((id) => availableIds.has(id)).slice(0, limit ?? undefined)
 }
 
 /** Resource IDs contain no comma, so their normalized selection round-trips. */
 function selectionKey(
   selected: ReadonlyArray<string> | undefined,
   available: ReadonlyArray<{ readonly id: string }>,
-  limit: number
+  limit: number | null
 ): string {
   return reconcileSelection(
     selected ?? EMPTY_RESOURCE_IDS,

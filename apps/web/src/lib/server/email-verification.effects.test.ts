@@ -11,6 +11,7 @@ type SessionState = { value: SessionForVerification | null }
 
 const sessionState = vi.hoisted((): SessionState => ({ value: null }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', () => ({
   readOptionalSession: () => Promise.resolve(sessionState.value)
 }))
@@ -30,5 +31,12 @@ describe('readEmailVerificationStatusHandler', () => {
       }
     }
     expect(await readEmailVerificationStatusHandler()).toBe(false)
+  })
+
+  it('returns only true for a verified session', async () => {
+    sessionState.value = {
+      user: { emailVerified: true, id: 'usr_private', email: 'private@example.test' }
+    }
+    expect(await readEmailVerificationStatusHandler()).toBe(true)
   })
 })

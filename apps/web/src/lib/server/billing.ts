@@ -1,3 +1,4 @@
+import { type BillingResourceUsage } from '../billing-resource-usage'
 import { billingIntervals } from '@b2b-saas-starter/db/enums'
 import {
   type BillingLifecycle,
@@ -6,8 +7,7 @@ import {
   type DisplayedPlan
 } from '@b2b-saas-starter/capabilities/billing/billing'
 import {
-  type ResourceSelection,
-  type ResourceEntitlement,
+  ResourceSelection,
   type SeatUsage
 } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { createServerFn } from '@tanstack/react-start'
@@ -35,8 +35,8 @@ export type WorkspaceBillingPayload = WorkspacePagePayload<{
   readonly lifecycle: BillingLifecycle
   readonly resourceSelection: ResourceSelection | null
   readonly resourceEntitlements: {
-    readonly apiTokens: ResourceEntitlement
-    readonly webhookEndpoints: ResourceEntitlement
+    readonly apiTokens: BillingResourceUsage
+    readonly webhookEndpoints: BillingResourceUsage
   }
   readonly apiTokens: ReadonlyArray<{ readonly id: string; readonly name: string }>
   readonly webhookEndpoints: ReadonlyArray<{
@@ -61,18 +61,13 @@ const StartCheckoutInput = Schema.Struct({
   planId: Schema.NonEmptyString
 })
 
-const PortalInput = Schema.Struct({
-  workspaceSlug: Schema.NonEmptyString
-})
 const SelectResourcesInput = Schema.Struct({
-  workspaceSlug: Schema.NonEmptyString,
-  apiTokenIds: Schema.Array(ApiTokenId),
-  webhookEndpointIds: Schema.Array(WebhookEndpointId)
+  ...WorkspaceBillingInput.fields,
+  ...ResourceSelection.fields
 })
 
 export type WorkspaceBillingInput = typeof WorkspaceBillingInput.Type
 export type StartCheckoutInput = typeof StartCheckoutInput.Type
-export type PortalInput = typeof PortalInput.Type
 export type SelectResourcesInput = typeof SelectResourcesInput.Type
 export type ReconcileCheckout = (input: {
   readonly data: WorkspaceBillingInput
@@ -101,7 +96,7 @@ export const startCheckoutServerFn = createServerFn({ method: 'POST' })
   })
 
 export const startPortalSessionServerFn = createServerFn({ method: 'POST' })
-  .validator(Schema.decodeUnknownSync(PortalInput))
+  .validator(Schema.decodeUnknownSync(WorkspaceBillingInput))
   .handler(async ({ data }): Promise<{ url: string }> => {
     const { startPortalSessionHandler } = await import('./billing.effects')
     return startPortalSessionHandler(data)
@@ -120,5 +115,4 @@ export const selectBillingResourcesServerFn = createServerFn({ method: 'POST' })
     const { selectBillingResourcesHandler } = await import('./billing.effects')
     return selectBillingResourcesHandler(data)
   })
-import { ApiTokenId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import { type WorkspacePagePayload } from '@/lib/workspace-frame'

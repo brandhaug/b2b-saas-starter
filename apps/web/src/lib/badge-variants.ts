@@ -17,12 +17,7 @@ export function roleVariant(role: WorkspaceRole): BadgeVariant {
   return 'neutral'
 }
 
-/**
- * Status → badge variant, in one place. `pending` is the only state a
- * workspace can still act on, so it gets the attention hue (warn); settled
- * states go neutral; refusal stays destructive. One hue per state everywhere
- * — mauve (`default`) means current/selected, never a status.
- */
+// Only a pending invitation still needs attention from the workspace.
 export function invitationStatusVariant(status: Invitation['status']): BadgeVariant {
   if (status === 'pending') {
     return 'warn'
@@ -52,7 +47,6 @@ export function webhookDeliveryStatusVariant(status: string): BadgeVariant {
   return 'outline'
 }
 
-/** Export job status → badge variant: pending needs attention, ready is done, failed is destructive. */
 export function workspaceExportStatusVariant(
   status: WorkspaceExport['status']
 ): BadgeVariant {
@@ -80,12 +74,6 @@ export function auditActorTypeVariant(actorType: string): BadgeVariant {
   return 'outline'
 }
 
-/**
- * Enabled/disabled → badge variant, for every switchable integration (SSO
- * connections, webhook endpoints). Enabled is the healthy operational state,
- * so it takes `ok`; disabled is settled and unremarkable, so it goes neutral
- * — the same one-hue-per-state rule the status mappings above follow.
- */
 export function enabledVariant(enabled: boolean): BadgeVariant {
   return enabled ? 'ok' : 'neutral'
 }

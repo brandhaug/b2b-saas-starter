@@ -16,11 +16,12 @@ export function errorMessage(thrown: unknown): string | undefined {
   return undefined
 }
 
-/**
- * An unknown thrown value as a message, always. Use it where the string is
- * going into a log line or a typed error's `reason`, and there is no better
- * sentence to fall back to.
- */
+/** For local diagnostics only. Use code-owned reasons in typed failures. */
 export function failureMessage(thrown: unknown): string {
-  return errorMessage(thrown) ?? String(thrown)
+  // oxlint-disable-next-line effect/noTryCatch -- this synchronous entry point stays independent of Effect
+  try {
+    return String(errorMessage(thrown) ?? thrown)
+  } catch {
+    return 'Unknown failure'
+  }
 }

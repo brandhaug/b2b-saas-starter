@@ -17,6 +17,7 @@
     "./email-delivery/email-delivery.live": "./src/email-delivery/email-delivery.live.ts",
     "./developer-platform/*": "./src/developer-platform/*.ts",
     "./governance/*": "./src/governance/*.ts",
+    "./internal/best-effort": "./src/internal/best-effort.ts",
     "./internal/keyset-cursor": "./src/internal/keyset-cursor.ts",
     "./internal/keyset-query": "./src/internal/keyset-query.ts",
     "./internal/table-filter": "./src/internal/table-filter.ts",

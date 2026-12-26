@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { beforeAll, describe, expect, it } from '@effect/vitest'
 import { Effect, Exit } from 'effect'
 import { eq, sql } from 'drizzle-orm'
 import { drizzle } from 'drizzle-orm/d1'
@@ -15,16 +15,12 @@ let test: TestD1
 // oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the isolated workerd process
 beforeAll(
   () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- owns workerd setup outside a test effect
-    Effect.runPromise(
-      Effect.gen(function* () {
-        test = yield* Effect.promise(() => provisionTestD1())
-      })
-    ),
+    provisionTestD1().then((instance) => {
+      test = instance
+      return instance.dispose
+    }),
   60_000
 )
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the isolated workerd process
-afterAll(() => test.dispose())
 
 describe('validated stored JSON', () => {
   it.live(

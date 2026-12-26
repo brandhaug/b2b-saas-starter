@@ -13,10 +13,8 @@ import {
 
 const webRoot = dirname(import.meta.dirname)
 const persistRoot = join(webRoot, '../../packages/db/.wrangler/state/v3')
-let active
-let pending
 
-async function start() {
+async function bundleWorker() {
   if (!existsSync(join(persistRoot, 'd1'))) {
     return
   }
@@ -39,6 +37,10 @@ async function start() {
   if (!output) {
     throw new Error('Local conversation Worker bundling produced no output.')
   }
+  return output.text
+}
+
+function createWorker(script) {
   const bindings = Object.fromEntries(
     Object.entries(process.env).filter(
       ([key, value]) =>
@@ -46,11 +48,11 @@ async function start() {
         /^(ASSISTANT_|OPENAI_|WORKERS_AI_|MCP_|BETTER_AUTH_|ENVIRONMENT$)/.test(key)
     )
   )
-  active = new Miniflare(
+  return new Miniflare(
     convertV4MiniflareOptions({
       name: 'starter-local-assistant',
       modules: true,
-      script: output.text,
+      script,
       compatibilityDate: workerCompatibility.date,
       compatibilityFlags: [...workerCompatibility.flags],
       cf: false,
@@ -66,9 +68,6 @@ async function start() {
       bindings
     })
   )
-  const DB = await active.getD1Database('DB')
-  const namespace = await active.getDurableObjectNamespace('ASSISTANT_CONVERSATIONS')
-  return { DB, ASSISTANT_CONVERSATIONS: localConversationNamespace(namespace) }
 }
 
 export function localConversationNamespace(namespace) {
@@ -95,34 +94,70 @@ export function localConversationNamespace(namespace) {
   }
 }
 
-async function startWithDeadline() {
-  let timer
-  try {
-    return await Promise.race([
-      start(),
-      new Promise((_resolve, reject) => {
-        timer = setTimeout(
-          () => reject(new Error('Local Worker did not attach within 30 seconds.')),
-          30_000
-        )
-        timer.unref()
-      })
-    ])
-  } catch (error) {
-    void active?.dispose()
-    throw error
-  } finally {
-    clearTimeout(timer)
+export function createLocalWorkerRuntime(bundle, create) {
+  let current
+
+  async function start(attempt) {
+    const script = await bundle()
+    if (current !== attempt || script === undefined) {
+      return
+    }
+    const worker = create(script)
+    attempt.worker = worker
+    const DB = await worker.getD1Database('DB')
+    if (current !== attempt) {
+      return
+    }
+    const namespace = await worker.getDurableObjectNamespace('ASSISTANT_CONVERSATIONS')
+    if (current !== attempt) {
+      return
+    }
+    return { DB, ASSISTANT_CONVERSATIONS: localConversationNamespace(namespace) }
   }
+
+  async function startWithDeadline(attempt) {
+    let timer
+    try {
+      return await Promise.race([
+        start(attempt),
+        new Promise((resolve, reject) => {
+          attempt.stop = resolve
+          timer = setTimeout(
+            () => reject(new Error('Local Worker did not attach within 30 seconds.')),
+            30_000
+          )
+          timer.unref()
+        })
+      ])
+    } catch (error) {
+      if (current === attempt) {
+        await disposeLocalWorker()
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  function localWorkerBindings() {
+    if (!current) {
+      current = {}
+      current.pending = startWithDeadline(current)
+    }
+    return current.pending
+  }
+
+  async function disposeLocalWorker() {
+    const attempt = current
+    current = undefined
+    attempt?.stop()
+    await attempt?.worker?.dispose()
+  }
+
+  return { localWorkerBindings, disposeLocalWorker }
 }
 
-export function localWorkerBindings() {
-  pending ??= startWithDeadline()
-  return pending
-}
-
-export async function disposeLocalWorker() {
-  await active?.dispose()
-  active = undefined
-  pending = undefined
-}
+export const { localWorkerBindings, disposeLocalWorker } = createLocalWorkerRuntime(
+  bundleWorker,
+  createWorker
+)

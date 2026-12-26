@@ -19,7 +19,6 @@
 
 /** Hostnames a client metadata URL may never point at. */
 const FORBIDDEN_HOST_SUFFIXES = [
-  'localhost',
   '.localhost',
   '.local',
   '.internal',
@@ -39,7 +38,7 @@ export type ClientMetadataUrlRejection =
 
 /**
  * The pure gate: why a URL may not be fetched as a metadata document, or
- * `null` when it may. Exported for the test and for `isMetadataDocumentUrlAllowed`.
+ * `null` when it may.
  */
 export function rejectClientMetadataUrl(
   input: string
@@ -60,9 +59,7 @@ export function rejectClientMetadataUrl(
   }
   if (
     !host.includes('.') ||
-    FORBIDDEN_HOST_SUFFIXES.some((suffix) =>
-      suffix.startsWith('.') ? host.endsWith(suffix) : host === suffix
-    )
+    FORBIDDEN_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix))
   ) {
     return 'non_public_host'
   }

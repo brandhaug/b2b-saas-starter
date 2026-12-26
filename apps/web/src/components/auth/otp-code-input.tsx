@@ -34,12 +34,15 @@ export function OtpCodeInput({
   }
 
   function handleChange(index: number, raw: string) {
-    const digits = raw.replaceAll(/\D/g, '')
-    if (digits === '') {
+    if (raw === '') {
       // The cell was cleared (select + delete): remove its digit and compact
       // the suffix into the now-empty cell.
       onChange(value.slice(0, index) + value.slice(index + 1))
       focusCell(Math.min(index, value.length - 1))
+      return
+    }
+    const digits = raw.replaceAll(/\D/g, '')
+    if (digits === '') {
       return
     }
     // A one-time-code autofill arrives as a multi-character change on the

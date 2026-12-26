@@ -14,10 +14,6 @@ import { type NotificationPreferencesInterface } from './notification-preference
 
 function capturingQueue(enqueued: Array<NotificationEmailQueueMessage>) {
   const queue: NotificationEmailQueueBinding = {
-    send: (message) => {
-      enqueued.push(message)
-      return Promise.resolve()
-    },
     sendBatch: (messages) => {
       for (const message of messages) {
         enqueued.push(message.body)
@@ -83,7 +79,6 @@ describe('enqueueInstantEmails', () => {
       ])
 
       const rejecting: NotificationEmailQueueBinding = {
-        send: () => Promise.reject(new Error('queue down')),
         sendBatch: () => Promise.reject(new Error('queue down'))
       }
       // Best-effort: the producer never sees the failure.
@@ -117,7 +112,6 @@ describe('enqueueInstantEmails', () => {
           }
         }
         const queue: NotificationEmailQueueBinding = {
-          send: () => Promise.reject(new Error('unused')),
           sendBatch: (messages) => {
             const bodies = Array.from(messages, (message) => message.body)
             if (bodies.length > 100) {
@@ -168,7 +162,6 @@ describe('enqueueInstantEmails', () => {
           }
         }
         const queue: NotificationEmailQueueBinding = {
-          send: () => Promise.reject(new Error('unused')),
           sendBatch: (messages) => {
             const bodies = Array.from(messages, (message) => message.body)
             if (bodies.some((body) => body.recipientUserId === 'usr_000')) {

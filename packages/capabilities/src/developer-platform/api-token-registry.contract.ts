@@ -18,6 +18,15 @@ const MINUTE = '2027-01-15T08:01:00.000Z'
 const HOUR = '2027-01-15T09:00:00.000Z'
 
 export function apiTokenRegistryContractCases() {
+  const expectDenied = Effect.fn('ApiTokenRegistryTest.expectDenied')(function* (
+    registry: ApiTokenRegistry['Service'],
+    token: Redacted.Redacted<string>
+  ) {
+    expect(
+      yield* registry.verifyBearerToken(Redacted.value(token)).pipe(Effect.flip)
+    ).toMatchObject({ _tag: 'AuthorizationDenied', reason: 'invalid_token' })
+  })
+
   return [
     {
       name: 'create and replace hand the plaintext credential back redacted',
@@ -62,13 +71,7 @@ export function apiTokenRegistryContractCases() {
           scopes: ['read']
         })
         yield* TestClock.adjust(1)
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(created.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, created.token)
         expect(
           (yield* registry.list).find((token) => token.id === created.id)?.expiresAt
         ).toBe(MINUTE)
@@ -107,13 +110,7 @@ export function apiTokenRegistryContractCases() {
           workspaceId: ctx.workspace.id,
           scopes: ['read']
         })
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(original.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, original.token)
         const listed = yield* registry.list
         expect(listed.find((token) => token.id === original.id)).toMatchObject({
           replacedByTokenId: replacement.id,
@@ -148,13 +145,7 @@ export function apiTokenRegistryContractCases() {
         yield* registry.verifyBearerToken(Redacted.value(original.token))
         yield* registry.verifyBearerToken(Redacted.value(replacement.token))
         yield* TestClock.adjust(1)
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(original.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, original.token)
         yield* registry.verifyBearerToken(Redacted.value(replacement.token))
       })
     },
@@ -190,20 +181,10 @@ export function apiTokenRegistryContractCases() {
         yield* registry.verifyBearerToken(Redacted.value(first.token))
         yield* registry.verifyBearerToken(Redacted.value(second.token))
         yield* TestClock.adjust(30_000)
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(original.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, original.token)
         yield* registry.verifyBearerToken(Redacted.value(first.token))
         yield* registry.revoke({ tokenId: first.id })
-        expect(
-          failureTag(
-            yield* Effect.exit(registry.verifyBearerToken(Redacted.value(first.token)))
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, first.token)
         yield* registry.verifyBearerToken(Redacted.value(second.token))
       })
     },
@@ -225,20 +206,8 @@ export function apiTokenRegistryContractCases() {
         expect(replacement.previousTokenExpiresAt).toBe(MINUTE)
         expect(replacement.expiresAt).toBe(MINUTE)
         yield* TestClock.adjust(60_000)
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(original.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
-        expect(
-          failureTag(
-            yield* Effect.exit(
-              registry.verifyBearerToken(Redacted.value(replacement.token))
-            )
-          )
-        ).toBe('AuthorizationDenied')
+        yield* expectDenied(registry, original.token)
+        yield* expectDenied(registry, replacement.token)
         yield* TestClock.setTime(START)
         const second = yield* registry.create({
           name: 'shorter replacement',

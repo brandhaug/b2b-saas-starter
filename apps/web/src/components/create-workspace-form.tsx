@@ -4,18 +4,17 @@ import { useRef, useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { FormTextField } from '@/components/form-text-field'
 import { FormSubmitButton } from '@/components/form-submit-button'
-import { createWorkspaceServerFn } from '@/lib/server/workspace-lifecycle'
+import { Schema } from 'effect'
+import {
+  CreateWorkspaceInput,
+  createWorkspaceServerFn
+} from '@/lib/server/workspace-lifecycle'
 import { callServerFn } from '@/lib/server-call'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { validateWorkspaceName } from '@/lib/workspace-name'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-type WorkspaceValues = {
-  name: string
-  slug: string
-}
-
-const DEFAULT_VALUES: WorkspaceValues = { name: '', slug: '' }
+const DEFAULT_VALUES: CreateWorkspaceInput = { name: '', slug: '' }
 
 /** Turns a workspace name into a slug suggestion: "Acme Corp" → "acme-corp". */
 function suggestSlug(name: string): string {
@@ -27,22 +26,10 @@ function suggestSlug(name: string): string {
     .replaceAll(/-+$/g, '')
 }
 
-function validateSlug(value: string): string | undefined {
-  if (!/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/.test(value)) {
-    return m.workspace_slug_hint()
-  }
-  return
-}
+const isWorkspaceSlug = Schema.is(CreateWorkspaceInput.fields.slug)
 
-/**
- * The one server call this form makes, as a port — injected so a test drives
- * the form without a server function. The default is the production server fn.
- */
 export type CreateWorkspace = (input: {
-  readonly data: {
-    readonly name: string
-    readonly slug: string
-  }
+  readonly data: CreateWorkspaceInput
 }) => Promise<CreatedWorkspace>
 
 export function CreateWorkspaceForm({
@@ -110,7 +97,10 @@ export function CreateWorkspaceForm({
         </form.Field>
         <form.Field
           name="slug"
-          validators={{ onChange: ({ value }) => validateSlug(value) }}
+          validators={{
+            onChange: ({ value }) =>
+              isWorkspaceSlug(value) ? undefined : m.workspace_slug_hint()
+          }}
         >
           {(field) => (
             <FormTextField

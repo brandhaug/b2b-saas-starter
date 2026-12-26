@@ -1,16 +1,6 @@
 import { type McpClientConnection } from '@b2b-saas-starter/capabilities/developer-platform/mcp-client-connections'
 import { useServerAction } from '@/hooks/use-server-action'
-import { Button } from '@/components/ui/button'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogTrigger
-} from '@/components/ui/alert-dialog'
+import { AccountRowConfirmation } from '@/components/account-row-confirmation'
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from '@/components/ui/empty'
 import {
   Item,
@@ -64,7 +54,6 @@ export function McpClientsPanel({
         <ItemGroup>
           {connections.map((connection) => {
             const label = connection.client.name ?? connection.client.clientId
-            const busy = act.pending && act.pendingInput === connection.id
             return (
               <Item key={connection.id} variant="outline" size="sm">
                 <ItemContent>
@@ -88,40 +77,23 @@ export function McpClientsPanel({
                         {connection.resources.join(', ')}
                       </span>
                     ) : null}
-                    {connection.scopes.join(' ')} · since{' '}
-                    {formatCalendarDate(connection.grantedAt)}
+                    {connection.scopes.join(' ')} ·{' '}
+                    {m.mcp_granted_since({
+                      date: formatCalendarDate(connection.grantedAt)
+                    })}
                   </ItemDescription>
                 </ItemContent>
                 <ItemActions>
-                  <AlertDialog>
-                    <AlertDialogTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          disabled={busy}
-                          aria-label={`Revoke ${label}`}
-                        />
-                      }
-                    >
-                      {m.action_revoke()}
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogTitle>
-                        {m.revoke_named({ name: label })}?
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {m.mcp_revoke_description({
-                          workspace: connection.workspace?.name ?? m.the_workspace()
-                        })}
-                      </AlertDialogDescription>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
-                        <AlertDialogAction onClick={() => act.run(connection.id)}>
-                          {m.revoke_access()}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  <AccountRowConfirmation
+                    name={m.revoke_named({ name: label })}
+                    trigger={m.action_revoke()}
+                    description={m.mcp_revoke_description({
+                      workspace: connection.workspace?.name ?? m.the_workspace()
+                    })}
+                    confirm={m.revoke_access()}
+                    pending={act.pending}
+                    onConfirm={() => act.run(connection.id)}
+                  />
                 </ItemActions>
               </Item>
             )

@@ -1,4 +1,5 @@
 import { type SsoConnection } from '@b2b-saas-starter/capabilities/governance/workspace-sso-connections'
+import { Schema } from 'effect'
 import { type ComponentProps } from 'react'
 import { useForm } from '@tanstack/react-form'
 
@@ -15,6 +16,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { useServerAction } from '@/hooks/use-server-action'
 import { viewerCan, type Viewer } from '@/lib/permissions'
 import {
+  SsoDomain,
+  SsoHttpsUrl,
   createSsoConnectionServerFn,
   removeSsoConnectionServerFn,
   testSsoConnectionServerFn,
@@ -60,11 +63,14 @@ const DEFAULT_VALUES: SsoFormValues = {
   defaultWorkspaceRole: 'member'
 }
 
+const isDomain = Schema.is(SsoDomain)
+const isHttpsUrl = Schema.is(SsoHttpsUrl)
+
 function validateDomain(value: string): string | undefined {
   if (value.trim().length === 0) {
     return m.sso_domain_required()
   }
-  if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(value.trim())) {
+  if (!isDomain(value.trim())) {
     return m.sso_domain_hint()
   }
   return
@@ -74,7 +80,7 @@ function validateIssuer(value: string): string | undefined {
   if (value.trim().length === 0) {
     return m.sso_issuer_required()
   }
-  if (!value.startsWith('https://')) {
+  if (!isHttpsUrl(value.trim())) {
     return m.sso_issuer_https()
   }
   return
@@ -85,7 +91,7 @@ function validateMetadataUrl(value: string): string | undefined {
   if (value.trim().length === 0) {
     return
   }
-  if (!value.startsWith('https://')) {
+  if (!isHttpsUrl(value.trim())) {
     return m.sso_metadata_https()
   }
   return
@@ -168,33 +174,24 @@ function toCreatePayload(
   workspaceSlug: string,
   value: SsoFormValues
 ): CreateSsoConnectionInput {
-  if (value.protocol === 'oidc') {
-    return {
-      workspaceSlug,
-      protocol: 'oidc',
-      domain: value.domain.trim(),
-      issuer: value.issuer.trim(),
-      clientId: value.clientId,
-      clientSecret: value.clientSecret,
-      defaultWorkspaceRole: value.defaultWorkspaceRole
-    }
-  }
-  if (value.metadataUrl.trim().length > 0) {
-    return {
-      workspaceSlug,
-      protocol: 'saml',
-      domain: value.domain.trim(),
-      metadataUrl: value.metadataUrl.trim(),
-      defaultWorkspaceRole: value.defaultWorkspaceRole
-    }
-  }
-  return {
+  const common = {
     workspaceSlug,
-    protocol: 'saml',
     domain: value.domain.trim(),
-    metadataXml: value.metadataXml.trim(),
     defaultWorkspaceRole: value.defaultWorkspaceRole
   }
+  if (value.protocol === 'oidc') {
+    return {
+      ...common,
+      protocol: 'oidc',
+      issuer: value.issuer.trim(),
+      clientId: value.clientId,
+      clientSecret: value.clientSecret
+    }
+  }
+  const metadataUrl = value.metadataUrl.trim()
+  return metadataUrl
+    ? { ...common, protocol: 'saml', metadataUrl }
+    : { ...common, protocol: 'saml', metadataXml: value.metadataXml.trim() }
 }
 
 export function SsoPanel(props: ComponentProps<typeof WorkspaceSsoPanel>) {

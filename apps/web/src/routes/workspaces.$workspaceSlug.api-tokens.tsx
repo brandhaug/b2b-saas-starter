@@ -18,8 +18,6 @@ const ApiTokensRouteError = workspaceRouteError({
   failedDescription: m.api_tokens_load_failed
 })
 
-// The auth gate lives on the /workspaces layout route (workspaces.tsx);
-// `context.session` arrives from there. The page's own read permission
 // (`apiToken:list`) is a hard gate inside the loader.
 function apiTokensQuery(actorId: string, workspaceSlug: string) {
   return pageQueryOptions(['workspace-api-tokens', actorId, workspaceSlug], () =>
@@ -40,14 +38,6 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/api-tokens')({
   })
 })
 
-/**
- * The route's thin wrapper: reads the params and loader data the router
- * resolved, and hands them to the page. Keeping the two apart is what lets the
- * page be rendered from a test with plain props — no route tree, no loader.
- * The page itself lives in `components/workspace-api-tokens-page.tsx` — a
- * page exported from the route file would pin its import graph into the route
- * tree every page preloads.
- */
 function WorkspaceApiTokensRoute() {
   const { workspaceSlug } = Route.useParams()
   const { data } = useSuspenseQuery(

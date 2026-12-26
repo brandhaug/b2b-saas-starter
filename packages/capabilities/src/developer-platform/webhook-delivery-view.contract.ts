@@ -18,7 +18,7 @@ export const deliveryViewEndpoints = [
   {
     id: WebhookEndpointId.make('wh_admin_a'),
     workspaceId: WorkspaceId.make('wrk_live'),
-    url: 'https://example.com/a',
+    url: `https://example.com/a${'界'.repeat(2000)}`,
     enabled: true,
     events: ['demo.event']
   },
@@ -107,6 +107,42 @@ function* deliveryViewFilterAssertions() {
   ).toEqual([
     WebhookDeliveryId.make('whd_admin_null_z'),
     WebhookDeliveryId.make('whd_admin_null_a')
+  ])
+
+  const large: DeliveryView = {
+    match: 'all',
+    sorts: [],
+    filters: Array.from({ length: deliveryViewLimits.filters }, () => ({
+      field: 'endpointUrl',
+      operator: 'notContains',
+      value: 'à'.repeat(512)
+    }))
+  }
+  const largeWalk = yield* walkKeysetPages(
+    (input) => deliveryAdmin.listGlobalDeliveries({ ...input, view: large }),
+    { limit: 1 }
+  )
+  expect(largeWalk.exhausted).toBe(true)
+  expect(largeWalk.items.map((row) => row.id)).toEqual(every)
+
+  // A duplicate sort never breaks a tie and must not repeat the URL in a cursor.
+  const byUrl = { field: 'endpointUrl', direction: 'asc' } as const
+  const repeated: DeliveryView = {
+    match: 'all',
+    filters: [],
+    sorts: Array.from({ length: deliveryViewLimits.sorts }, () => byUrl)
+  }
+  const first = yield* deliveryAdmin.listGlobalDeliveries({ view: repeated, limit: 1 })
+  expect(first.nextCursor?.length).toBeLessThanOrEqual(32_768)
+  const rest = yield* deliveryAdmin.listGlobalDeliveries({
+    view: { ...repeated, sorts: [byUrl] },
+    cursor: first.nextCursor ?? undefined
+  })
+  expect([...first.items, ...rest.items].map((row) => row.id)).toEqual([
+    'whd_admin_z',
+    'whd_admin_null_a',
+    'whd_admin_y',
+    'whd_admin_null_z'
   ])
 
   // The parameter worst case: every filter a two-parameter range and every

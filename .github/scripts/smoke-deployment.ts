@@ -175,6 +175,8 @@ function stylesheetUrl(html: string, origin: string): string | null {
     const url = URL.parse(href, origin)
     if (
       url?.origin === origin &&
+      !url.username &&
+      !url.password &&
       url.pathname.startsWith('/assets/') &&
       url.pathname.endsWith('.css') &&
       !url.search &&
@@ -245,8 +247,14 @@ export async function main(
           observedAt: new Date().toISOString(),
           observed: { commit: null, version: null },
           status: null,
-          outcome: webResult.observation.outcome === 'passed' ? 'failed' : 'unknown',
-          reason: 'required stylesheet unavailable'
+          outcome:
+            asset === null && webResult.observation.outcome === 'passed'
+              ? 'failed'
+              : 'unknown',
+          reason:
+            asset === null
+              ? 'required stylesheet unavailable'
+              : 'stylesheet probe deadline exhausted'
         })
       }
       evidence.attempts.push({ observedAt: new Date().toISOString(), observations })

@@ -1,6 +1,8 @@
+import { type SeatSyncQueueMessage } from '@b2b-saas-starter/capabilities/billing/seat-sync'
+import { WorkspaceIdInput, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { parseArgs } from 'node:util'
 
-import { Effect, Option, Schema } from 'effect'
+import { Data, Effect, Option, Schema } from 'effect'
 import { queryDatabase } from '@distilled.cloud/cloudflare/d1'
 import { pushMessage } from '@distilled.cloud/cloudflare/queues'
 
@@ -10,15 +12,22 @@ import { withCloudflareToken } from './lib/cloudflare.ts'
 type FetchImplementation = typeof globalThis.fetch
 type Environment = Readonly<Record<string, string | undefined>>
 
+class InspectionFailed extends Data.TaggedError('InspectionFailed') {
+  override readonly message =
+    'D1 inspection failed or returned an invalid statement result'
+}
+
 const INSPECTION_LIMIT = 25
 
-const D1QueryResult = Schema.Struct({
-  results: Schema.optionalKey(
-    Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
-  )
-})
-const decodeD1QueryResults = Schema.decodeUnknownEffect(Schema.Array(D1QueryResult))
-const decodeStringOption = Schema.decodeUnknownOption(Schema.String)
+const decodeD1QueryResults = Schema.decodeUnknownEffect(
+  Schema.Tuple([
+    Schema.Struct({
+      success: Schema.optionalKey(Schema.Literal(true)),
+      results: Schema.Array(Schema.Record(Schema.String, Schema.Unknown))
+    })
+  ])
+)
+const decodeWorkspace = Schema.decodeUnknownOption(WorkspaceIdInput)
 const decodeErrorOption = Schema.decodeUnknownOption(
   Schema.Struct({ message: Schema.String })
 )
@@ -32,7 +41,7 @@ type OperatorConfig = {
 
 type CliOptions = {
   readonly command: 'inspect' | 'retry'
-  readonly workspaceId: string
+  readonly workspaceId: WorkspaceId
   readonly operatorId?: string | undefined
   readonly execute: boolean
   readonly databaseId?: string | undefined
@@ -42,15 +51,10 @@ type CliOptions = {
   readonly checkoutSessionId?: string | undefined
 }
 
-type OperatorRetryMessage = {
-  readonly kind: 'billing.seat_sync'
-  readonly workspaceId: string
+type OperatorRetryMessage = SeatSyncQueueMessage & {
   readonly reason: 'operator_retry'
   readonly operatorId: string
-  recovery?: {
-    readonly customerId?: string | undefined
-    readonly checkoutSessionId?: string | undefined
-  }
+  readonly operatorRequestId: string
 }
 
 export function runOperator(
@@ -82,12 +86,7 @@ function envValue(name: string, environment: Environment): string | undefined {
   return value
 }
 
-function optionString(value: string | boolean | undefined): string | undefined {
-  return Option.getOrUndefined(decodeStringOption(value))
-}
-
-function optionNumber(value: string | boolean | undefined): number {
-  const text = optionString(value)
+function optionNumber(text: string | undefined): number {
   if (text === undefined) {
     return INSPECTION_LIMIT
   }
@@ -119,45 +118,35 @@ function parseCli(rawArgs: ReadonlyArray<string>): CliOptions {
   if (command !== 'inspect' && command !== 'retry') {
     throw new Error('Usage: billing-operator.ts <inspect|retry> --workspace <id>')
   }
-  const operatorId = optionString(parsed.values.operator)
-  if (command === 'retry' && operatorId === undefined) {
+  const operatorId = parsed.values.operator?.trim()
+  if (command === 'retry' && !operatorId) {
     throw new Error('The retry command requires --operator <operator-id>')
   }
   return {
     command,
-    workspaceId: required(optionString(parsed.values.workspace), '--workspace <id>'),
+    workspaceId: required(
+      Option.getOrUndefined(decodeWorkspace(parsed.values.workspace?.trim())),
+      '--workspace <id>'
+    ),
     operatorId,
     execute: parsed.values.execute === true,
-    databaseId: optionString(parsed.values.database),
-    billingQueueId: optionString(parsed.values.queue),
+    databaseId: parsed.values.database,
+    billingQueueId: parsed.values.queue,
     limit: optionNumber(parsed.values.limit),
-    customerId: optionString(parsed.values.customer),
-    checkoutSessionId: optionString(parsed.values['checkout-session'])
+    customerId: parsed.values.customer,
+    checkoutSessionId: parsed.values['checkout-session']
   }
 }
 
 function config(options: CliOptions, environment: Environment): OperatorConfig {
   const billingQueueId =
     options.billingQueueId ?? envValue('CLOUDFLARE_BILLING_QUEUE_ID', environment)
-  if (options.command === 'retry' && billingQueueId === undefined) {
-    throw new Error('Missing CLOUDFLARE_BILLING_QUEUE_ID or --queue')
-  }
-  const result: OperatorConfig = {
+  return {
     accountId: envValue('CLOUDFLARE_ACCOUNT_ID', environment),
     apiToken: envValue('CLOUDFLARE_API_TOKEN', environment),
     databaseId: options.databaseId ?? envValue('CLOUDFLARE_DATABASE_ID', environment),
     billingQueueId
   }
-  if (options.command === 'inspect') {
-    required(result.accountId, 'CLOUDFLARE_ACCOUNT_ID')
-    required(result.apiToken, 'CLOUDFLARE_API_TOKEN')
-    required(result.databaseId, 'CLOUDFLARE_DATABASE_ID or --database')
-  }
-  if (options.command === 'retry' && options.execute) {
-    required(result.accountId, 'CLOUDFLARE_ACCOUNT_ID')
-    required(result.apiToken, 'CLOUDFLARE_API_TOKEN')
-  }
-  return result
 }
 
 function queryD1(
@@ -178,7 +167,8 @@ function queryD1(
   ).pipe(
     Effect.flatMap((result) =>
       decodeD1QueryResults(result.result).pipe(
-        Effect.map((queries) => queries[0]?.results ?? [])
+        Effect.mapError(() => new InspectionFailed()),
+        Effect.map(([query]) => query.results)
       )
     )
   )
@@ -247,24 +237,18 @@ function retry(
     operatorConfig.billingQueueId,
     'CLOUDFLARE_BILLING_QUEUE_ID or --queue'
   )
-  let message: OperatorRetryMessage = {
+  const { customerId, checkoutSessionId } = options
+  const recovery = {
+    ...(customerId !== undefined && { customerId }),
+    ...(checkoutSessionId !== undefined && { checkoutSessionId })
+  }
+  const message: OperatorRetryMessage = {
     kind: 'billing.seat_sync',
     workspaceId: options.workspaceId,
     reason: 'operator_retry',
-    operatorId
-  }
-  if (options.customerId !== undefined && options.checkoutSessionId !== undefined) {
-    message = {
-      ...message,
-      recovery: {
-        customerId: options.customerId,
-        checkoutSessionId: options.checkoutSessionId
-      }
-    }
-  } else if (options.customerId !== undefined) {
-    message = { ...message, recovery: { customerId: options.customerId } }
-  } else if (options.checkoutSessionId !== undefined) {
-    message = { ...message, recovery: { checkoutSessionId: options.checkoutSessionId } }
+    operatorId,
+    operatorRequestId: crypto.randomUUID(),
+    ...((customerId !== undefined || checkoutSessionId !== undefined) && { recovery })
   }
   if (!options.execute) {
     return Effect.succeed({

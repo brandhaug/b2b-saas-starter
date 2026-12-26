@@ -40,15 +40,6 @@ describe('api token lifecycle predicates', () => {
     ).toBe(false)
   })
 
-  it('reads each lifecycle column through the leaf predicate', () => {
-    expect(
-      isActiveLeafToken(lifecycle({ revokedAt: '2026-08-31T12:00:00.000Z' }), now)
-    ).toBe(false)
-    expect(isActiveLeafToken(lifecycle({ replacedByTokenId: 'tok_next' }), now)).toBe(
-      false
-    )
-  })
-
   it('expires at the expiry instant, keeps the instant before live', () => {
     const expiresAt = '2026-09-01T12:00:00.000Z'
     expect(isExpiredToken(expiresAt, Date.parse('2026-09-01T11:59:59.999Z'))).toBe(

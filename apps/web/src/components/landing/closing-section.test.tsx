@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { deferred } from '@/test/deferred'
 import { COPY_COMMAND } from '@/lib/toolchain'
 import { renderWithRouter } from '@/test/router-harness'
 import { ClosingSection } from './closing-section'
@@ -78,18 +79,14 @@ describe('ClosingSection command copy', () => {
     view.unmount()
     expect(vi.getTimerCount()).toBe(0)
 
-    let resolveCopy: (() => void) | undefined
-    writeText.mockReturnValue(
-      new Promise<void>((resolve) => {
-        resolveCopy = resolve
-      })
-    )
+    const copy = deferred<undefined>()
+    writeText.mockReturnValue(copy.promise)
     const pendingView = await renderClosing()
     fireEvent.click(
       screen.getByRole('button', { name: 'Copy the clone and quickstart commands' })
     )
     pendingView.unmount()
-    resolveCopy?.()
+    copy.resolve(undefined)
     await act(async () => {
       await Promise.resolve()
     })

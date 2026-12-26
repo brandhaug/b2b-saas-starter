@@ -14,7 +14,7 @@ import {
 import { reconcileBillingEffect } from './billing-reconciliation.ts'
 import { monitorOperationalHealth } from './monitoring.ts'
 import { sendDailyDigest } from './notification-digest.ts'
-import { runInvocation, type Env } from './queue-consumer.ts'
+import { type Env } from './queue-consumer.ts'
 import { cleanRetention } from './retention.ts'
 
 /** One cron trigger's work and the monitor slug it reports under. */
@@ -64,11 +64,6 @@ export function scheduledRun(
   return undefined
 }
 
-/**
- * The wide event an unrouted tick exits with. Exported beside the entry so a
- * test can read the event without the isolate runtime `skipUnknownCron` runs
- * it in.
- */
 export function unknownCronEvent(
   env: Env,
   controller: ScheduledController
@@ -82,17 +77,4 @@ export function unknownCronEvent(
     },
     Effect.annotateLogsScoped({ outcome: 'failed', skipReason: 'unknown_cron' })
   )
-}
-
-/**
- * A cron expression this worker declares no work for. Reporting success under
- * some other trigger's monitor would hide the misconfiguration, so the tick
- * exits as its own annotated wide event and no monitor is checked in: the slug
- * and the work come from the one `scheduledRun` match, which found nothing.
- */
-export function skipUnknownCron(
-  env: Env,
-  controller: ScheduledController
-): Promise<void> {
-  return runInvocation(env, unknownCronEvent(env, controller))
 }

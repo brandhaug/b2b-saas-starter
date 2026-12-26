@@ -4,7 +4,7 @@ import { isLocale, type Locale } from '@b2b-saas-starter/i18n/locale'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
 import { Context, Effect, Layer, Schema } from 'effect'
-import { eq, sql, type SQL } from 'drizzle-orm'
+import { eq, and, isNull, sql, type SQL } from 'drizzle-orm'
 
 import { AccountPreferencesRejected } from '../errors.ts'
 import {
@@ -172,40 +172,22 @@ export const LiveAccountPreferences: Layer.Layer<
         if (rejected !== null) {
           return yield* rejected
         }
-        let locale = current.locale
-        if (input.locale !== undefined) {
-          locale = input.locale
-        }
-        const shouldInitialize =
-          input.initializeTimeZone === true && current.timeZone === null
-        if (
-          input.locale === undefined &&
-          input.timeZone !== undefined &&
-          input.initializeTimeZone === true &&
-          !shouldInitialize
-        ) {
+        const initializeOnly =
+          input.initializeTimeZone === true && input.locale === undefined
+        if (initializeOnly && current.timeZone !== null) {
           return current
         }
-        let timeZone = current.timeZone
-        if (input.timeZone !== undefined) {
-          timeZone = input.timeZone
-        }
-        if (input.initializeTimeZone === true && !shouldInitialize) {
-          timeZone = current.timeZone
-        }
         yield* auditedMutation({
-          matched: unavailable(
-            db
-              .select({ id: user.id })
-              .from(user)
-              .where(eq(user.id, input.userId))
-              .limit(1)
-          ).pipe(Effect.map((rows) => rows.length > 0)),
+          matched: Effect.succeed(true),
           auditEvent: preferenceChanged(input),
           write: () => {
             const values: AccountPreferencesUpdate = {}
+            const conditions = [eq(user.id, input.userId)]
+            if (initializeOnly) {
+              conditions.push(isNull(user.timeZone))
+            }
             if (input.locale !== undefined) {
-              values.locale = locale
+              values.locale = input.locale
             }
             if (input.timeZone !== undefined) {
               if (input.initializeTimeZone === true) {
@@ -215,10 +197,15 @@ export const LiveAccountPreferences: Layer.Layer<
                 // race to initialize the account.
                 values.timeZone = sql`coalesce(${user.timeZone}, ${input.timeZone})`
               } else {
-                values.timeZone = timeZone
+                values.timeZone = input.timeZone
               }
             }
-            return [db.update(user).set(values).where(eq(user.id, input.userId))]
+            return [
+              db
+                .update(user)
+                .set(values)
+                .where(and(...conditions))
+            ]
           }
         })
         // The conditional update above is intentionally followed by a read;

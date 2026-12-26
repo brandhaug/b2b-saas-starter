@@ -6,6 +6,199 @@ import { nativeObserver } from '../../../test/assistant/native-observer'
 import { provisionConversationHost } from '../../../test/assistant/host-harness'
 
 it.live(
+  'rolls back duplicate acceptance keys and attempt IDs and protects terminal SQLite rows',
+  () =>
+    Effect.gen(function* () {
+      const host = yield* provisionConversationHost(false)
+      const response = yield* host.request('ledger', 'ledger-probe')
+      expect(yield* Effect.promise(() => response.json())).toEqual({
+        empty: {
+          latest: null,
+          active: null,
+          question: null,
+          attempt: null,
+          execution: 'storage'
+        },
+        conflicts: ['storage', 'storage'],
+        questions: ['first'],
+        attempts: ['answer'],
+        previous: 'answer',
+        stopped: true,
+        overwrite: false,
+        missing: false,
+        status: 'Stopped'
+      })
+    }).pipe(Effect.scoped),
+  120_000
+)
+
+for (const failure of ['identity', 'input']) {
+  it.live(
+    `releases quota and audits a startup ${failure} failure as storage`,
+    () =>
+      Effect.gen(function* () {
+        const host = yield* provisionConversationHost(true)
+        const id = `startup-${failure}`
+        yield* host.create(id)
+        if (failure === 'identity') {
+          expect((yield* host.request(id, 'fail-startup-identity', {})).status).toBe(
+            204
+          )
+        } else {
+          expect((yield* host.request(id, 'read')).status).toBe(200)
+          yield* host.executeInConversation(
+            id,
+            "CREATE TRIGGER corrupt_input AFTER INSERT ON assistant_attempts BEGIN UPDATE assistant_attempts SET input='invalid' WHERE id=NEW.id; END"
+          )
+        }
+        expect(
+          (yield* host.request(id, 'send', {
+            question: 'Hello',
+            idempotencyKey: 'first'
+          })).status
+        ).toBe(202)
+        expect(yield* host.waitForRelease).toHaveLength(1)
+        if (failure === 'identity') {
+          yield* host.executeInConversation(
+            id,
+            'ALTER TABLE unavailable_identity RENAME TO assistant_identity'
+          )
+        }
+        const attempt = (yield* host.history(id)).items[0]?.attempts[0]
+        expect(attempt).toMatchObject({ status: 'Interrupted', reason: 'storage' })
+        expect(yield* host.waitForOutcome).toEqual([
+          { target_id: attempt?.id, status: 'Interrupted', reason: 'storage' }
+        ])
+        expect(host.requests).toHaveLength(0)
+      }).pipe(Effect.scoped),
+    120_000
+  )
+}
+
+const streamFirstAnswer = Effect.fn('ConversationHostTest.streamFirstAnswer')(
+  function* (id: string, text: string) {
+    const host = yield* provisionConversationHost(true)
+    yield* host.create(id)
+    yield* host.request(id, 'send', { question: 'Hello', idempotencyKey: 'first' })
+    yield* host.waitForRequests(1)
+    yield* host.emit(0, text)
+    const attemptId = (yield* host.waitForText(id, text)).items[0]?.attempts[0]?.id
+    if (!attemptId) {
+      return yield* Effect.die('Attempt is absent')
+    }
+    return { host, attemptId }
+  }
+)
+
+it.live(
+  'completes the saved answer and releases quota when identity is unavailable during finalization',
+  () =>
+    Effect.gen(function* () {
+      const id = 'finalizer-identity'
+      const { host, attemptId } = yield* streamFirstAnswer(id, 'Saved answer')
+      yield* host.request(id, 'pause-persistence', {})
+      yield* host.finish(0)
+      yield* host.waitForPersistence(id)
+      yield* host.executeInConversation(
+        id,
+        'ALTER TABLE assistant_identity RENAME TO unavailable_identity'
+      )
+      yield* host.request(id, 'release-persistence', {})
+      expect(yield* host.waitForRelease).toHaveLength(1)
+      expect(yield* host.waitForOutcome).toEqual([
+        { target_id: attemptId, status: 'Completed', reason: null }
+      ])
+      yield* host.executeInConversation(
+        id,
+        'ALTER TABLE unavailable_identity RENAME TO assistant_identity'
+      )
+      expect((yield* host.history(id)).items[0]?.attempts[0]).toMatchObject({
+        id: attemptId,
+        status: 'Completed',
+        text: 'Saved answer'
+      })
+      expect(host.requests).toHaveLength(1)
+    }).pipe(Effect.scoped),
+  120_000
+)
+
+const failOutputCleanup =
+  "CREATE TRIGGER fail_output BEFORE DELETE ON assistant_pending_output BEGIN SELECT RAISE(ABORT,'failed persistence'); END"
+
+it.live(
+  'recovers failed output persistence after releasing quota without running inference again',
+  () =>
+    Effect.gen(function* () {
+      const id = 'failed-output'
+      const { host } = yield* streamFirstAnswer(id, 'Saved answer')
+      yield* host.executeInConversation(id, failOutputCleanup)
+      yield* host.finish(0)
+      expect((yield* host.terminal(id)).items[0]?.attempts[0]).toMatchObject({
+        status: 'Interrupted',
+        reason: 'storage',
+        text: 'Saved answer'
+      })
+      yield* host.waitForRelease
+      yield* host.executeInConversation(id, 'DROP TRIGGER fail_output')
+      expect(
+        (yield* host.request(
+          id,
+          'invalidate',
+          {},
+          { 'x-starter-assistant-invalidate': id }
+        )).status
+      ).toBe(204)
+      expect(
+        (yield* host.request(id, 'send', { question: 'Next', idempotencyKey: 'next' }))
+          .status
+      ).toBe(202)
+      yield* host.waitForRequests(2)
+      yield* host.finish(1)
+      expect((yield* host.terminal(id)).items[0]?.attempts[0]?.text).toBe(
+        'Saved answer'
+      )
+      expect(host.requests).toHaveLength(2)
+    }).pipe(Effect.scoped),
+  120_000
+)
+
+it.live(
+  'keeps Stop and saved text when pending output cleanup needs recovery after restart',
+  () =>
+    Effect.gen(function* () {
+      const id = 'stopped-output'
+      const { host, attemptId } = yield* streamFirstAnswer(id, 'Saved prefix')
+      yield* host.executeInConversation(id, failOutputCleanup)
+      expect((yield* host.request(id, 'stop', { attemptId })).status).toBe(200)
+      yield* host.waitForRelease
+      yield* host.executeInConversation(id, 'DROP TRIGGER fail_output')
+      yield* host.restart()
+      expect(
+        (yield* host.request(
+          id,
+          'invalidate',
+          {},
+          { 'x-starter-assistant-invalidate': id }
+        )).status
+      ).toBe(204)
+      expect((yield* host.history(id)).items[0]?.attempts[0]).toMatchObject({
+        status: 'Stopped',
+        text: 'Saved prefix'
+      })
+      expect(
+        (yield* host.request(id, 'send', { question: 'Next', idempotencyKey: 'next' }))
+          .status
+      ).toBe(202)
+      yield* host.waitForRequests(2)
+      yield* host.emit(1, 'Next answer')
+      yield* host.finish(1)
+      yield* host.terminal(id)
+      expect(host.requests).toHaveLength(2)
+    }).pipe(Effect.scoped),
+  120_000
+)
+
+it.live(
   'refuses unconfigured generation without accepting input or reserving quota',
   () =>
     Effect.gen(function* () {
@@ -57,7 +250,7 @@ it.live(
         outputTokens: 3
       })
       expect(host.requests).toHaveLength(1)
-      expect((yield* host.reservations())[0]?.releasedAt).not.toBeNull()
+      expect((yield* host.reservations())[0]?.releasedAt).toEqual(expect.any(Number))
     }).pipe(Effect.scoped),
   120_000
 )
@@ -126,7 +319,7 @@ it.live(
         text: 'Partial answer'
       })
       expect(host.requests).toHaveLength(1)
-      expect((yield* host.reservations())[0]?.releasedAt).not.toBeNull()
+      expect((yield* host.reservations())[0]?.releasedAt).toEqual(expect.any(Number))
     }).pipe(Effect.scoped),
   120_000
 )
@@ -303,7 +496,7 @@ it.live(
       ).toBe(204)
       expect((yield* host.request('deleted', 'history')).status).toBe(404)
       expect(host.requests).toHaveLength(1)
-      expect((yield* host.reservations())[0]?.releasedAt).not.toBeNull()
+      expect((yield* host.reservations())[0]?.releasedAt).toEqual(expect.any(Number))
     }).pipe(Effect.scoped),
   120_000
 )
@@ -358,28 +551,41 @@ it.live(
   120_000
 )
 
-it.live(
-  'closes a native observer after revocation before disclosing more content',
-  () =>
-    Effect.gen(function* () {
-      const host = yield* provisionConversationHost(true)
-      yield* host.create('socket-revoked')
-      const observer = yield* nativeObserver(
-        yield* host.request('socket-revoked', 'connect', undefined, {
-          upgrade: 'websocket'
-        })
-      )
-      yield* observer.waitForFrame('conversation_snapshot')
-      yield* host.execute("DELETE FROM workspace_members WHERE id = 'member_do'")
-      yield* observer.send({ type: 'cf_agent_stream_resume_request' })
-      expect(yield* observer.waitForClose).toBe(1008)
-      expect(
-        observer.frames.filter((frame) => frame.includes('conversation_snapshot'))
-      ).toHaveLength(1)
-      expect(host.requests).toHaveLength(0)
-    }).pipe(Effect.scoped),
-  120_000
-)
+for (const { scenario, id, sql } of [
+  {
+    scenario: 'membership revocation',
+    id: 'socket-revoked',
+    sql: "DELETE FROM workspace_members WHERE id = 'member_do'"
+  },
+  {
+    scenario: 'stricter permissions',
+    id: 'policy-socket',
+    sql: `UPDATE assistant_conversations SET required_permissions = '["assistant:read","webhook:list"]', policy_revision = policy_revision + 1 WHERE id = 'policy-socket'`
+  }
+]) {
+  it.live(
+    `closes a native observer after ${scenario} before disclosing more content`,
+    () =>
+      Effect.gen(function* () {
+        const host = yield* provisionConversationHost(true)
+        yield* host.create(id)
+        const observer = yield* nativeObserver(
+          yield* host.request(id, 'connect', undefined, {
+            upgrade: 'websocket'
+          })
+        )
+        yield* observer.waitForFrame('conversation_snapshot')
+        yield* host.execute(sql)
+        yield* observer.send({ type: 'cf_agent_stream_resume_request' })
+        expect(yield* observer.waitForClose).toBe(1008)
+        expect(
+          observer.frames.filter((frame) => frame.includes('conversation_snapshot'))
+        ).toHaveLength(1)
+        expect(host.requests).toHaveLength(0)
+      }).pipe(Effect.scoped),
+    120_000
+  )
+}
 
 it.live(
   'rejects a current request above its input budget before reservation',
@@ -485,7 +691,7 @@ it.live(
         settled?.status
       )
       expect(host.requests).toHaveLength(1)
-      expect((yield* host.reservations())[0]?.releasedAt).not.toBeNull()
+      expect((yield* host.reservations())[0]?.releasedAt).toEqual(expect.any(Number))
     }).pipe(Effect.scoped),
   120_000
 )
@@ -516,31 +722,6 @@ it.live(
         expect(response.status).toBe(invalid.status)
         expect(response.webSocket).toBeNull()
       }
-      expect(host.requests).toHaveLength(0)
-    }).pipe(Effect.scoped),
-  120_000
-)
-
-it.live(
-  'invalidates a native observer when required permissions become stricter',
-  () =>
-    Effect.gen(function* () {
-      const host = yield* provisionConversationHost(true)
-      yield* host.create('policy-socket')
-      const observer = yield* nativeObserver(
-        yield* host.request('policy-socket', 'connect', undefined, {
-          upgrade: 'websocket'
-        })
-      )
-      yield* observer.waitForFrame('conversation_snapshot')
-      yield* host.execute(
-        `UPDATE assistant_conversations SET required_permissions = '["assistant:read","webhook:list"]', policy_revision = policy_revision + 1 WHERE id = 'policy-socket'`
-      )
-      yield* observer.send({ type: 'cf_agent_stream_resume_request' })
-      expect(yield* observer.waitForClose).toBe(1008)
-      expect(
-        observer.frames.filter((frame) => frame.includes('conversation_snapshot'))
-      ).toHaveLength(1)
       expect(host.requests).toHaveLength(0)
     }).pipe(Effect.scoped),
   120_000
@@ -647,13 +828,7 @@ for (const [interruption, phase] of [
             { 'x-starter-assistant-invalidate': 'terminal-recovery' }
           )
         }
-        yield* host.request('terminal-recovery', 'persistence-waiting').pipe(
-          Effect.repeat({
-            while: (response) => response.status !== 204,
-            schedule: Schedule.spaced('10 millis')
-          }),
-          Effect.timeout('5 seconds')
-        )
+        yield* host.waitForPersistence('terminal-recovery')
         yield* host.request('terminal-recovery', 'abort-object', {})
         expect(host.requests).toHaveLength(1)
         // Race an explicit Retry against SDK recovery. A busy response must not accept it early.
@@ -716,13 +891,7 @@ it.live(
       const stopping = yield* host
         .request('finalization', 'stop', { attemptId })
         .pipe(Effect.forkChild)
-      yield* host.request('finalization', 'persistence-waiting').pipe(
-        Effect.repeat({
-          while: (response) => response.status !== 204,
-          schedule: Schedule.spaced('10 millis')
-        }),
-        Effect.timeout('5 seconds')
-      )
+      yield* host.waitForPersistence('finalization')
       expect((yield* host.request('finalization', 'send', send)).status).toBe(200)
       expect(
         (yield* host.request('finalization', 'send', {

@@ -219,13 +219,6 @@ export function provideWorkspace<A, E, R>(
 /**
  * The contract's bearer gate, as an `HttpApiMiddleware` implementation.
  *
- * Every group except `health` carries `BearerAuth` (see `packages/api`), so the
- * gate is declared once on the contract instead of hand-composed in each
- * handler: the credential is decoded by `HttpApiSecurity.bearer` — which is
- * also what puts `securitySchemes` in the served OpenAPI document — the group's
- * rate-limit bucket is drawn, the token is verified, and the handler runs with
- * an `ApiPrincipal` in context. Handlers add only `enforcePermission`.
- *
  * Gate facts accumulate in the outer HTTP invocation, including rejections.
  */
 export const bearerAuth: Layer.Layer<BearerAuth> = Layer.succeed(BearerAuth)(

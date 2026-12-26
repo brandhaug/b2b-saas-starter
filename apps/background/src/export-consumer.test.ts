@@ -1,3 +1,7 @@
+import { WorkspaceExportGeneration } from '@b2b-saas-starter/capabilities/governance/workspace-export-generation'
+import { withTriggerScope, WideEventLoggerLive } from '@b2b-saas-starter/logger'
+import { captureWorkerLogs } from './test/worker-logs.ts'
+import { processWorkspaceExportMessage } from './export-consumer.ts'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import {
   WORKSPACE_EXPORT_RETENTION_DAYS as CAPABILITY_RETENTION_DAYS,
@@ -5,7 +9,7 @@ import {
   WorkspaceExportQueueMessage
 } from '@b2b-saas-starter/capabilities/governance/workspace-export'
 import { describe, expect, it } from '@effect/vitest'
-import { DateTime } from 'effect'
+import { DateTime, Effect, Layer } from 'effect'
 
 import { WORKSPACE_EXPORT_RETENTION_DAYS } from '@b2b-saas-starter/infra'
 import { readDelivery } from './queue-consumer.ts'
@@ -23,9 +27,12 @@ describe('readDelivery', () => {
       body: { ...message, traceparent: '00-abc-def-01' },
       attempts: 2
     })
-    expect(delivery.kind).toBe('message')
-    expect(delivery.id).toBe('qmsg_1')
-    expect(delivery.attempts).toBe(2)
+    expect(delivery).toEqual({
+      kind: 'message',
+      id: 'qmsg_1',
+      attempts: 2,
+      message: { ...message, traceparent: '00-abc-def-01' }
+    })
   })
 
   it('names a body that misses the workspace slug malformed', () => {
@@ -57,3 +64,32 @@ describe('retention horizon', () => {
     ).toBe('2026-09-10T08:00:00.000Z')
   })
 })
+
+it.effect('uses code-owned export retry reasons in serialized logs', () =>
+  Effect.gen(function* () {
+    for (const [reason, label] of [
+      ['archive_build_failed', 'archive_build_failed'],
+      ['private_identifier', 'capability_unavailable'],
+      ['private value', 'capability_unavailable']
+    ] as const) {
+      const generation = Layer.succeed(WorkspaceExportGeneration)({
+        generate: () => Effect.succeed({ _tag: 'retry', reason })
+      })
+      const delivery = readDelivery(WorkspaceExportQueueMessage, {
+        body: message,
+        id: 'queue-export',
+        attempts: 1
+      })
+      const { events, value } = yield* captureWorkerLogs(
+        withTriggerScope(
+          { service: 'background', event: 'workspace_export' },
+          processWorkspaceExportMessage(delivery, generation)
+        ).pipe(Effect.provide(WideEventLoggerLive))
+      )
+      expect(value).toBe('retry')
+      expect(events).toMatchObject([
+        { annotations: { outcome: 'retry', reason: label } }
+      ])
+    }
+  })
+)

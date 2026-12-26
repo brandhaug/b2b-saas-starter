@@ -3,7 +3,7 @@ import { Effect } from 'effect'
 import { expect } from '@effect/vitest'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { walkKeysetPages } from '../internal/keyset-cursor.ts'
-import { NotificationFeed, type Notification } from './notification-feed.ts'
+import { NotificationFeed } from './notification-feed.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 
 /**
@@ -23,38 +23,6 @@ export type NotificationFeedContractDataset = {
   readonly broadcastRead: string
   /** Unread and addressed to another user, so an actorless context never sees it. */
   readonly aliceUnread: string
-}
-
-export function notificationFeedContractDataset(
-  ids: NotificationFeedContractDataset
-): ReadonlyArray<Notification & { readonly userId?: UserId }> {
-  return [
-    {
-      id: ids.broadcastUnread,
-      kind: 'announcement',
-      title: 'Broadcast needs attention',
-      message: 'An unread workspace broadcast.',
-      createdAt: '2026-06-10T08:00:00.000Z',
-      read: false
-    },
-    {
-      id: ids.broadcastRead,
-      kind: 'announcement',
-      title: 'Already read broadcast',
-      message: 'A broadcast that was read before the case ran.',
-      createdAt: '2026-06-10T07:00:00.000Z',
-      read: true
-    },
-    {
-      id: ids.aliceUnread,
-      kind: 'announcement',
-      userId: UserId.make('usr_alice'),
-      title: 'Addressed to Alice',
-      message: 'Only Alice can see this row.',
-      createdAt: '2026-06-10T06:00:00.000Z',
-      read: false
-    }
-  ]
 }
 
 export type NotificationFeedContractCase = {

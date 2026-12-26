@@ -1,13 +1,3 @@
-// Shared `wrangler d1` run for the package's CLI scripts
-// (scripts/migrate.ts, scripts/baseline.ts).
-//
-// Like those scripts, this is a Node CLI helper, not application code: it runs
-// outside any Effect runtime, so the child-process wait is a plain promise.
-//
-// Failures are returned to the caller, not exited on here: in `--json` mode
-// wrangler writes its error to *stdout*, which a captured run must surface
-// — exiting on the bare code alone (the original shape) turned
-// missing-database failures into a silent exit 1.
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
 import { promisify } from 'node:util'
@@ -29,6 +19,25 @@ export type WranglerRun =
 export type Target = {
   readonly database: string
   readonly flag: '--local' | '--remote'
+}
+
+export function cliExecutor(target: Target) {
+  return async (args: ReadonlyArray<string>, captureJson = true): Promise<string> => {
+    const run = await wranglerD1Execute(
+      target.database,
+      [target.flag, ...args],
+      captureJson
+    )
+    if (!run.ok) {
+      // With --json Wrangler sends errors to captured stdout. Inherited
+      // streams have already printed the diagnostic.
+      if (run.output) {
+        console.error(run.output)
+      }
+      process.exit(run.code)
+    }
+    return run.stdout
+  }
 }
 
 const execWrangler = promisify(execFile)

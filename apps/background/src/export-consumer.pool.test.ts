@@ -8,19 +8,11 @@ import { beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test'
 
 import { applyPoolMigrations, consume, db, row, rows } from './test-pool.ts'
 
-// The export consumer's queue-runtime contract (ADR 0055), inside workerd
-// through `@cloudflare/vitest-plugin`: real D1 (the committed
-// migrations), the real R2 bucket from `vite.config.ts`, and real acks —
-// asserted with `getQueueResult()`. Exports have no dead-letter queue: the
-// row is the record, so both a completed and a failed build end in an ack,
-// with the row carrying the outcome. No async functions on purpose — the
-// Effect lint rules ban them, so promise steps ride `Effect.promise` inside
-// `Effect.runPromise`, like the live suites in `packages/auth`.
-
+// No dead-letter queue for exports. The row records both success and terminal failure.
 const WORKSPACE_ID = WorkspaceId.make('ws_export')
 const WORKSPACE_SLUG = 'pool-exports'
 const EXPORT_ID = 'wexp_pool'
-const OBJECT_KEY = `workspaces/${WORKSPACE_ID}/${EXPORT_ID}.json.gz`
+const prefix = `workspaces/${WORKSPACE_ID}/${EXPORT_ID}/`
 
 /** The R2 binding the pool provisioned from `vite.config.ts`; always present under the pool. */
 function bucket() {
@@ -84,8 +76,15 @@ function seedPendingExport(): Promise<void> {
 describe('workspace export consumer (workers pool)', () => {
   // oxlint-disable-next-line effect/noTestLifecycleHooks -- applies the committed migrations to the pool's D1
   beforeAll(() => applyPoolMigrations())
-  // oxlint-disable-next-line effect/noTestLifecycleHooks -- resets D1 between outcomes
-  beforeEach(() => seedPendingExport())
+  // oxlint-disable-next-line effect/noTestLifecycleHooks -- isolate R2 and D1 between outcomes
+  beforeEach(() =>
+    bucket()
+      .list({ prefix })
+      .then(({ objects }) =>
+        Promise.all(objects.map(({ key }) => bucket().delete(key)))
+      )
+      .then(() => seedPendingExport())
+  )
 
   it('acks a finished export after storing the archive and flipping the row ready', () =>
     // oxlint-disable-next-line starter/no-run-promise-in-tests -- promise-interop port: bridges vitest-plugin createMessageBatch/getQueueResult into Effect
@@ -101,12 +100,15 @@ describe('workspace export consumer (workers pool)', () => {
         )
         expect(exportRow?.workspace_id).toBe(WORKSPACE_ID)
         expect(exportRow?.status).toBe('ready')
-        expect(exportRow?.object_key).toBe(OBJECT_KEY)
+        const key = String(exportRow?.object_key)
+        expect(key).toMatch(
+          /^workspaces\/ws_export\/wexp_pool\/[0-9a-f]{32}\.json\.gz$/
+        )
         expect(exportRow?.completed_at).not.toBeNull()
         const sizeBytes = exportRow?.size_bytes
         expect(sizeBytes).toBeGreaterThan(0)
         // The bytes the row points at exist in the bucket the pool bound.
-        const object = yield* Effect.promise(() => bucket().get(OBJECT_KEY))
+        const object = yield* Effect.promise(() => bucket().get(key))
         expect(object).not.toBeNull()
         expect(object?.size).toBe(sizeBytes)
         // The completion is audited beside the row flip.
@@ -142,8 +144,8 @@ describe('workspace export consumer (workers pool)', () => {
         expect(exportRow?.object_key).toBeNull()
         // A recorded terminal outcome starts the failed job's retention clock.
         expect(exportRow?.completed_at).toEqual(expect.any(String))
-        // The row points at no archive: nothing was ever built or stored for
-        // this export (the ready test above proves the write path works).
+        const listed = yield* Effect.promise(() => bucket().list({ prefix }))
+        expect(listed.objects).toEqual([])
       })
     ))
 

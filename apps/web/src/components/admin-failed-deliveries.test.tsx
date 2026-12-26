@@ -1,3 +1,4 @@
+import { deferred } from '@/test/deferred'
 import {
   WebhookDeliveryId,
   WebhookEndpointId,
@@ -12,20 +13,10 @@ import {
   type FailedDeliveriesPayload
 } from '@/lib/server/admin'
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported admin operation outside its Worker runtime.
 vi.mock('@/lib/server/admin', () => ({
   replayFailedDeliveryServerFn: vi.fn()
 }))
-
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
 
 const initialPage: FailedDeliveriesPayload = {
   items: [
@@ -143,14 +134,31 @@ describe('AdminFailedDeliveries', () => {
   })
 
   it('keeps server order and disables pagination on the last page', async () => {
+    const first = initialPage.items[0]!
+    const second = {
+      ...first,
+      id: WebhookDeliveryId.make('whd_earlier'),
+      workspace: {
+        ...first.workspace,
+        name: 'Another workspace',
+        slug: 'another-workspace',
+        id: WorkspaceId.make('wrk_2')
+      }
+    }
     await renderWithRouter(
-      <AdminFailedDeliveries initialPage={{ ...initialPage, nextCursor: null }} />,
+      <AdminFailedDeliveries
+        initialPage={{ items: [first, second], nextCursor: null }}
+      />,
       { path: '/admin' }
     )
     expect(screen.getByRole('button', { name: 'Older failures' })).toHaveProperty(
       'disabled',
       true
     )
+    expect(screen.getAllByText(/^(First|Another) workspace$/)).toEqual([
+      screen.getByText('First workspace'),
+      screen.getByText('Another workspace')
+    ])
     expect(screen.queryByRole('button', { name: /Sort by/ })).toBeNull()
   })
 })

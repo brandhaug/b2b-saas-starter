@@ -13,7 +13,7 @@ function page(
   const saved = {
     id: 'a1',
     questionId: 'q1',
-    createdAt: '2026-09-15T10:00:00Z',
+    createdAt: '2026-09-15T10:00:00.000Z',
     text,
     deadline: 100,
     provider: null,
@@ -106,6 +106,29 @@ describe('conversation observer frames', () => {
     expect(
       mergeConversationHistory(running, page('Running', 'Short'), 'snapshot').items
     ).toEqual(running.items)
+  })
+
+  it('keeps a later retry regardless of HTTP and socket arrival order', () => {
+    const original = page('Interrupted')
+    const first = original.items[0]
+    const running = page('Running').items[0]?.attempts[0]
+    if (!first || !running) {
+      throw new Error('Missing conversation fixture')
+    }
+    const latest = {
+      ...original,
+      items: [
+        {
+          ...first,
+          attempts: [
+            ...first.attempts,
+            { ...running, id: 'retry', createdAt: '2026-09-15T10:02:00.000Z' }
+          ]
+        }
+      ]
+    }
+    expect(mergeConversationHistory(original, latest, 'snapshot')).toEqual(latest)
+    expect(mergeConversationHistory(latest, original, 'snapshot')).toEqual(latest)
   })
 
   it('uses authoritative terminal partial text and rejects older policy revisions', () => {

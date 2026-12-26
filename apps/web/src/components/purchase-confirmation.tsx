@@ -1,6 +1,6 @@
 import { PlanPrice } from './workspace-billing'
 import { Link } from '@tanstack/react-router'
-import { type PurchaseIntent } from '@/lib/purchase-intent'
+import { intervalSearch, type PurchaseIntent } from '@/lib/purchase-intent'
 import { continuePurchaseServerFn } from '@/lib/server/purchase'
 import { type WorkspaceBillingPayload } from '@/lib/server/billing'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -14,14 +14,18 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 export function PurchaseConfirmation({
   intent,
   workspaceSlug,
-  data
+  data,
+  checkout: continuePurchase = continuePurchaseServerFn
 }: {
+  readonly checkout?: (input: {
+    data: PurchaseIntent & { workspaceSlug: string }
+  }) => Promise<{ url: string }>
   readonly intent: PurchaseIntent
   readonly workspaceSlug: string
   readonly data: WorkspaceBillingPayload
 }) {
   const checkout = useServerAction(
-    () => continuePurchaseServerFn({ data: { ...intent, workspaceSlug } }),
+    () => continuePurchase({ data: { ...intent, workspaceSlug } }),
     {
       failureMessage: m.checkout_failed(),
       invalidate: false,
@@ -31,13 +35,18 @@ export function PurchaseConfirmation({
   const plan = data.plans.find(
     (candidate) => candidate.id === intent.planId && candidate.purchase === 'self_serve'
   )
+  const available =
+    plan !== undefined &&
+    !data.pricingUnavailable &&
+    (intent.interval === 'month' ||
+      (plan.annualProviderPrice !== undefined && plan.annualProviderPrice !== null))
   const permitted = viewerCan(data.viewer, { organization: ['update'] })
   return (
     <Panel title={m.purchase_plan({ name: plan?.name ?? 'Team' })}>
       <div className="grid gap-4">
         {plan ? (
           <p className="text-lg font-medium">
-            <PlanPrice plan={plan} />
+            <PlanPrice plan={plan} interval={intent.interval} />
           </p>
         ) : null}
         {data.stripeConfigured ? null : (
@@ -52,7 +61,7 @@ export function PurchaseConfirmation({
         <p className="text-sm text-muted-foreground">{m.purchase_portal_note()}</p>
         {permitted ? (
           <Button
-            disabled={checkout.pending || !data.stripeConfigured || plan === undefined}
+            disabled={checkout.pending || !data.stripeConfigured || !available}
             onClick={() => checkout.run(undefined)}
           >
             {checkout.pending ? <Spinner data-icon="inline-start" /> : null}
@@ -73,7 +82,7 @@ export function PurchaseConfirmation({
         <div className="flex flex-wrap gap-4 text-sm">
           <Link
             to="/purchase"
-            search={{ plan: intent.planId }}
+            search={{ plan: intent.planId, ...intervalSearch(intent.interval) }}
             className="underline underline-offset-4"
           >
             {m.purchase_change_workspace()}

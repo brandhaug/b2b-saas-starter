@@ -10,7 +10,10 @@ import { eq, sql } from 'drizzle-orm'
 
 import { newCapabilityId } from '../internal/ids.ts'
 import { type BillingLease } from './billing-lease.ts'
-import { type makeBillingSyncStore } from './billing-sync-store.ts'
+import {
+  type makeBillingSyncStore,
+  recordBillingFailure
+} from './billing-sync-store.ts'
 import {
   decideCheckoutClaim,
   initialCheckoutClaimStatus,
@@ -36,7 +39,6 @@ type Actor = Omit<AuditAttribution, 'workspaceId'>
 export type DurableCheckoutInput = CheckoutClaimInput &
   Actor & {
     readonly secretKey: Redacted.Redacted<string>
-    readonly returnUrl?: string
   }
 type CheckoutServices = CheckoutDependencies & {
   readonly recordFailure: Effect.Success<
@@ -106,11 +108,14 @@ export function makeValidatedPortalSession(deps: CheckoutServices) {
         })
         return yield* createPortal(deps, lease, input, subscription.stripeCustomerId)
       }).pipe(
-        Effect.tapError((error) =>
-          deps
-            .recordFailure(lease, error.reason, isConflict(error.reason))
-            .pipe(Effect.catchTag('CapabilityUnavailable', () => Effect.void))
-        )
+        Effect.tapError((error) => {
+          if (error.reason === 'no_billing_profile') {
+            return Effect.void
+          }
+          return recordBillingFailure(
+            deps.recordFailure(lease, error.reason, isConflict(error.reason))
+          )
+        })
       )
     )
   })
@@ -170,9 +175,9 @@ export function makeDurableCheckout(deps: CheckoutServices) {
             })
           ])
         })
-        const portalInput = { ...input, returnUrl: input.returnUrl ?? input.cancelUrl }
+        const portalInput = { ...input, returnUrl: input.cancelUrl }
         if (customerId !== undefined) {
-          const profile = yield* validateStripeCustomerForWorkspace({
+          const hasActiveSubscription = yield* validateStripeCustomerForWorkspace({
             ...input,
             customerId,
             knownSubscriptionId:
@@ -180,7 +185,7 @@ export function makeDurableCheckout(deps: CheckoutServices) {
               recovery.session?.subscription ??
               undefined
           })
-          if (profile.activeSubscriptions.length > 0) {
+          if (hasActiveSubscription) {
             yield* persistCustomer(customerId)
             return yield* createPortal(deps, lease, portalInput, customerId)
           }
@@ -246,11 +251,11 @@ export function makeDurableCheckout(deps: CheckoutServices) {
             workspaceId: input.workspaceId,
             idempotencyKey: `billing-customer:${claim.id}`
           })).id
-          const profile = yield* validateStripeCustomerForWorkspace({
+          const hasActiveSubscription = yield* validateStripeCustomerForWorkspace({
             ...input,
             customerId
           })
-          if (profile.activeSubscriptions.length > 0) {
+          if (hasActiveSubscription) {
             yield* persistCustomer(customerId)
             return yield* createPortal(deps, lease, portalInput, customerId)
           }
@@ -321,23 +326,25 @@ export function makeDurableCheckout(deps: CheckoutServices) {
       })
       return program.pipe(
         Effect.tapError((error) =>
-          Effect.gen(function* () {
-            if (error.reason === 'checkout_in_progress') {
-              return
-            }
-            if (attemptId !== undefined) {
-              yield* deps.lease.fencedBatch(lease, [
-                deps.db
-                  .update(billingCheckoutClaims)
-                  .set({
-                    failureReason: error.reason,
-                    updatedAt: DateTime.formatIso(yield* DateTime.now)
-                  })
-                  .where(eq(billingCheckoutClaims.id, attemptId))
-              ])
-            }
-            yield* deps.recordFailure(lease, error.reason, isConflict(error.reason))
-          }).pipe(Effect.catchTag('CapabilityUnavailable', () => Effect.void))
+          recordBillingFailure(
+            Effect.gen(function* () {
+              if (error.reason === 'checkout_in_progress') {
+                return
+              }
+              if (attemptId !== undefined) {
+                yield* deps.lease.fencedBatch(lease, [
+                  deps.db
+                    .update(billingCheckoutClaims)
+                    .set({
+                      failureReason: error.reason,
+                      updatedAt: DateTime.formatIso(yield* DateTime.now)
+                    })
+                    .where(eq(billingCheckoutClaims.id, attemptId))
+                ])
+              }
+              yield* deps.recordFailure(lease, error.reason, isConflict(error.reason))
+            })
+          )
         )
       )
     })

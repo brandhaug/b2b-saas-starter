@@ -6,13 +6,13 @@ import { coupleWebSocket } from 'miniflare'
 export function installAssistantSocketBridge(server, connect) {
   const sockets = new WebSocketServer({ noServer: true })
   async function upgrade(request, socket, head) {
-    const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
-    const match = /^\/api\/assistant\/([^/]+)\/connect$/.exec(url.pathname)
-    if (match === null) {
-      return
-    }
-    socket.on('error', () => socket.destroy())
     try {
+      const url = new URL(request.url ?? '/', `http://${request.headers.host}`)
+      const match = /^\/api\/assistant\/([^/]+)\/connect$/.exec(url.pathname)
+      if (match === null) {
+        return
+      }
+      socket.on('error', () => socket.destroy())
       const headers = new Headers()
       for (let index = 0; index < request.rawHeaders.length; index += 2) {
         headers.append(request.rawHeaders[index], request.rawHeaders[index + 1])

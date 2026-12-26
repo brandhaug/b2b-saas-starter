@@ -2,8 +2,6 @@ import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 import { Billing } from './billing/billing.ts'
 import { STARTER_PLAN } from './billing/plan-catalog.ts'
-import { ApiTokenRegistry } from './developer-platform/api-token-registry.ts'
-import { WebhookEndpoints } from './developer-platform/webhook-endpoints.ts'
 import { type Workspace } from './governance/workspace-identity.ts'
 import { WorkspaceMembership } from './governance/workspace-membership.ts'
 import { WorkspaceOnboarding } from './governance/workspace-onboarding.ts'
@@ -127,14 +125,11 @@ export type WorkspaceProgressProjection = {
 }
 
 type WorkspaceProgressOptions = {
-  /**
-   * Whether to read (and therefore show) the API-token and webhook steps.
-   * Those two reads sit behind `apiToken:list` and `webhook:list`, which a
-   * `member` does not hold, and a projection cannot check authorization — so
-   * the caller decides, the way `whenPermitted` does for a segment. `false`
-   * skips the reads: the steps are absent from the result, not hidden later.
-   */
-  readonly developerPlatform: boolean
+  /** Counts from the caller's authorized lists, or null if either permission is missing. */
+  readonly developerPlatform: {
+    readonly tokenCount: number
+    readonly webhookCount: number
+  } | null
 }
 
 /**
@@ -151,24 +146,15 @@ export const workspaceProgress = Effect.fn('WorkspaceProjection.progress')(funct
 ): Effect.fn.Return<
   WorkspaceProgressProjection,
   CapabilityUnavailable,
-  | WorkspaceContext
-  | WorkspaceMembership
-  | ApiTokenRegistry
-  | WebhookEndpoints
-  | Billing
-  | WorkspaceOnboarding
+  WorkspaceContext | WorkspaceMembership | Billing | WorkspaceOnboarding
 > {
   const membership = yield* WorkspaceMembership
-  const tokens = yield* ApiTokenRegistry
-  const webhooks = yield* WebhookEndpoints
   const billing = yield* Billing
   const onboarding = yield* WorkspaceOnboarding
 
   const facts = yield* Effect.all(
     {
       members: membership.listMembers,
-      tokenCount: countWhen(options.developerPlatform, tokens.list),
-      webhookCount: countWhen(options.developerPlatform, webhooks.list),
       billingConfigured: billing.configured,
       plan: billing.currentPlan,
       twoFactor: onboarding.actorTwoFactorEnabled,
@@ -180,11 +166,17 @@ export const workspaceProgress = Effect.fn('WorkspaceProjection.progress')(funct
   const steps: Array<WorkspaceProgressStep> = [
     { id: 'invite_member', complete: facts.members.length > 1 }
   ]
-  if (facts.tokenCount !== null) {
-    steps.push({ id: 'create_api_token', complete: facts.tokenCount > 0 })
-  }
-  if (facts.webhookCount !== null) {
-    steps.push({ id: 'add_webhook_endpoint', complete: facts.webhookCount > 0 })
+  if (options.developerPlatform !== null) {
+    steps.push(
+      {
+        id: 'create_api_token',
+        complete: options.developerPlatform.tokenCount > 0
+      },
+      {
+        id: 'add_webhook_endpoint',
+        complete: options.developerPlatform.webhookCount > 0
+      }
+    )
   }
   steps.push({ id: 'enable_two_factor', complete: facts.twoFactor })
   if (facts.billingConfigured) {
@@ -198,14 +190,3 @@ export const workspaceProgress = Effect.fn('WorkspaceProjection.progress')(funct
     dismissedAt: facts.dismissedAt
   }
 })
-
-/** The list's length, or `null` when the caller may not read the list at all. */
-function countWhen<E, R>(
-  permitted: boolean,
-  list: Effect.Effect<ReadonlyArray<unknown>, E, R>
-): Effect.Effect<number | null, E, R> {
-  if (!permitted) {
-    return Effect.succeed(null)
-  }
-  return Effect.map(list, (items) => items.length)
-}

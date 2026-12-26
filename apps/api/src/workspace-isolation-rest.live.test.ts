@@ -7,8 +7,7 @@ import {
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { expect, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { buildWebHandler } from './http.ts'
-import { jsonBody } from './test-utils.ts'
+import { seededWebHandler, jsonBody } from './test-utils.ts'
 
 const record = Schema.Struct({ id: Schema.String })
 const page = Schema.Struct({
@@ -65,8 +64,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             ('not_rest_b2','wrk_other','Private second','Private','2026-01-02T00:00:00Z')`).run()
           )
           let queued = 0
-          const { handler } = buildWebHandler({
-            DB,
+          const handler = yield* seededWebHandler({
             RATE_LIMITER_REST: allow,
             RATE_LIMITER_REST_WRITE: allow,
             WEBHOOK_QUEUE: {

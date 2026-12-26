@@ -34,6 +34,36 @@ function invoice(id: string, amount: number, paidAt: number | null) {
 const paymentAt = Date.parse('2026-09-01T00:00:00.000Z') / 1000
 const firstFailure = paymentAt + 86_400
 
+for (const [failedPath, reason] of [
+  ['/v1/invoices/in_current', 'stripe invoice.retrieve http:503'],
+  ['/v1/invoices', 'stripe invoice.list http:503'],
+  ['/v1/events', 'stripe event.list http:503']
+] as const) {
+  it.effect(`reports ${reason} without exposing payment request paths`, () => {
+    function wire(input: string) {
+      const { pathname } = new URL(input)
+      if (pathname === failedPath) {
+        return new Response('private details', { status: 503 })
+      }
+      if (pathname === '/v1/invoices') {
+        return Response.json({ data: [], has_more: false })
+      }
+      return Response.json(invoice('in_current', 0, null))
+    }
+    return Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        retrievePaymentEvidence(
+          Redacted.make('sk_test'),
+          subscription,
+          null,
+          '2026-09-04T00:00:00.000Z'
+        )
+      )
+      expect(error.reason).toBe(reason)
+    }).pipe(Effect.provide(wireHttpClient(wire)))
+  })
+}
+
 it.effect(
   'recovers the earliest actual failure across provider pages and skips retry history once persisted',
   () => {
@@ -164,6 +194,9 @@ it.effect(
           })
         )
       }
+      if (url.pathname === '/v1/events') {
+        return Promise.resolve(Response.json({ data: [], has_more: false }))
+      }
       return Promise.resolve(
         Response.json({ ...invoice('in_current', 0, null), status: 'draft' })
       )
@@ -179,6 +212,7 @@ it.effect(
         null,
         '2026-09-05T00:00:00.000Z'
       )
+      expect(rebuilt.firstFailedAt).toBeNull()
       expect(rebuilt.lastPaymentAt).toBe('2026-09-03T00:00:00.000Z')
       expect(paths.some((path) => path.includes('starting_after=in_credit_99'))).toBe(
         true

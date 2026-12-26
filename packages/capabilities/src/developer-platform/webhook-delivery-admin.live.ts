@@ -37,7 +37,7 @@ export const LiveWebhookDeliveryAdmin: Layer.Layer<
           const conditions: Array<SQL> = [
             inArray(webhookDeliveries.status, [...terminalDeliveryStatuses])
           ]
-          const view = deliveryView(input)
+          const view = yield* deliveryView(input)
           const query = deliveryViewQuery(view, input?.cursor)
           conditions.push(...query.conditions)
           const rows = yield* unavailable(

@@ -2,7 +2,7 @@
 
 Workspace Webhook Endpoints, Cloudflare Queues, attempt history, retries, replays, and secret rotation.
 
-Canonical: /en/docs/operations/outbound-webhooks
+Canonical: /docs/operations/outbound-webhooks
 Source: apps/web/content/docs/operations/outbound-webhooks.mdx
 Language: en
 

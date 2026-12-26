@@ -2,7 +2,7 @@
 
 The dashboard's setup steps, derived from live workspace state and dismissable by owners and admins.
 
-Canonical: /en/docs/governance/onboarding-checklist
+Canonical: /docs/governance/onboarding-checklist
 Source: apps/web/content/docs/governance/onboarding-checklist.mdx
 Language: en
 

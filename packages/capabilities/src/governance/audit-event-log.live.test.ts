@@ -1,6 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
 import { Database } from '@b2b-saas-starter/db/service'
+import { eq } from 'drizzle-orm'
 import { DateTime, Effect } from 'effect'
 import { describe, expect, layer } from '@effect/vitest'
 
@@ -64,6 +65,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live audit event log', (it
           'audit-pages-lab',
           Effect.gen(function* () {
             const audit = yield* AuditEventLog
+            expect(yield* audit.listGlobal).toHaveLength(AUDIT_EVENT_PAGE_SIZE)
             const first = yield* audit.list()
             expect(first.items).toHaveLength(AUDIT_EVENT_PAGE_SIZE)
             if (first.nextCursor === null) {
@@ -84,6 +86,38 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live audit event log', (it
       )
     )
   })
+
+  it.effect('records an operator retry once per request and workspace', () =>
+    inWorkspace(
+      'live-lab',
+      Effect.gen(function* () {
+        const db = yield* Database
+        const audit = yield* AuditEventLog
+        function retry(workspaceId: WorkspaceId, operatorRequestId: string) {
+          return audit.record({
+            workspaceId,
+            operatorRequestId,
+            actorType: 'system',
+            eventType: 'billing.sync_retry_requested',
+            targetType: 'workspace',
+            targetId: workspaceId
+          })
+        }
+        const live = WorkspaceId.make('wrk_live')
+        const other = WorkspaceId.make('wrk_audit_pages')
+        yield* retry(live, 'request-one')
+        yield* retry(live, 'request-one')
+        yield* retry(live, 'request-two')
+        yield* retry(other, 'request-one')
+        const rows = yield* db
+          .select({ workspaceId: auditEvents.workspaceId })
+          .from(auditEvents)
+          .where(eq(auditEvents.eventType, 'billing.sync_retry_requested'))
+          .orderBy(auditEvents.workspaceId)
+        expect(rows.map((row) => row.workspaceId)).toEqual([other, live, live])
+      })
+    )
+  )
 
   // Every in-repo caller is typed. What this covers is the boundary an untyped
   // one would arrive at (a decoded payload, a future consumer without

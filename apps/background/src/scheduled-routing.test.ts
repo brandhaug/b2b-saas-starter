@@ -1,3 +1,5 @@
+import worker from './index.ts'
+import { captureWorkerLogs } from './test/worker-logs.ts'
 import { describe, expect, it } from '@effect/vitest'
 import { Effect, Logger } from 'effect'
 
@@ -89,5 +91,32 @@ describe('scheduledRun', () => {
         scheduledTime: 1_757_500_000_000
       })
     })
+  )
+
+  it.effect(
+    'reports an unknown cron without a monitor check-in or raw schedule in worker logs',
+    () =>
+      Effect.gen(function* () {
+        const { events } = yield* captureWorkerLogs(
+          Effect.promise(() =>
+            worker.scheduled(
+              {
+                cron: '13 13 13 13 13',
+                scheduledTime: 1_757_500_000_000,
+                noRetry: () => {}
+              },
+              {}
+            )
+          )
+        )
+        expect(events).toMatchObject([
+          {
+            message: 'scheduled_unrouted',
+            annotations: { outcome: 'failed', skipReason: 'unknown_cron' }
+          }
+        ])
+        expect(events[0]).not.toHaveProperty('annotations.cron')
+        expect(events[0]).not.toHaveProperty('annotations.scheduledTime')
+      })
   )
 })

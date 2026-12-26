@@ -11,7 +11,7 @@ import {
   enforceSsoRequired,
   isCredentialSignIn,
   isSsoSignIn,
-  refuseDisabledConnection,
+  prepareSsoSignIn,
   ssoRequiredResponse
 } from './sso-sign-in-gate'
 
@@ -116,11 +116,11 @@ describe('disabledConnectionResponse (the SSO half)', () => {
 describe('the request wrappers against the Seed Workspace', () => {
   it.effect('refuses a direct /sign-in/sso for the seeded disabled connection', () =>
     Effect.gen(function* () {
-      const response = yield* refuseDisabledConnection(
+      const response = yield* prepareSsoSignIn(
         gateRequest('/sign-in/sso', { email: 'someone@acme-corp.example' }),
         { method: 'POST', pathname: '/api/auth/sign-in/sso' }
       )
-      if (response === null) {
+      if (!(response instanceof Response)) {
         return yield* Effect.fail('the gate must answer a disabled connection')
       }
       expect(response.status).toBe(403)
@@ -134,21 +134,21 @@ describe('the request wrappers against the Seed Workspace', () => {
 
   it.effect('refuses a providerId-addressed /sign-in/sso for the same row', () =>
     Effect.gen(function* () {
-      const response = yield* refuseDisabledConnection(
-        gateRequest('/sign-in/sso', { providerId: 'sso_example_oidc' }),
+      const response = yield* prepareSsoSignIn(
+        gateRequest('/sign-in/sso', { providerId: ' sso_example_oidc ' }),
         { method: 'POST', pathname: '/api/auth/sign-in/sso' }
       )
-      expect(response?.status).toBe(403)
+      expect(response).toMatchObject({ status: 403 })
     })
   )
 
   it.effect('lets /sign-in/sso through for a domain with no connection', () =>
     Effect.gen(function* () {
-      const response = yield* refuseDisabledConnection(
+      const response = yield* prepareSsoSignIn(
         gateRequest('/sign-in/sso', { email: 'demo@starter.local' }),
         { method: 'POST', pathname: '/api/auth/sign-in/sso' }
       )
-      expect(response).toBeNull()
+      expect(response).toBeInstanceOf(Request)
     })
   )
 
@@ -172,11 +172,11 @@ describe('the request wrappers against the Seed Workspace', () => {
       const request = new Request('http://localhost:3071/api/auth/sign-in/sso', {
         method: 'POST'
       })
-      const response = yield* refuseDisabledConnection(request, {
+      const response = yield* prepareSsoSignIn(request, {
         method: 'POST',
         pathname: '/api/auth/sign-in/sso'
       })
-      expect(response).toBeNull()
+      expect(response).toBeInstanceOf(Request)
     })
   )
 })

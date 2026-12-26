@@ -41,12 +41,6 @@ import {
   type CheckoutInput
 } from './billing.ts'
 
-/**
- * The D1-backed billing adapter: plan reads off `workspaces.planId`,
- * subscription linkage off `workspace_subscriptions`, and the provider calls
- * (`stripe.ts`) for checkout, the Billing Portal, and seat-quantity updates.
- */
-
 function providerNotConfigured(): CapabilityUnavailable {
   return new CapabilityUnavailable({
     capability: 'billing',
@@ -76,30 +70,8 @@ export function LiveBilling(
       )
       const unavailable = billingStoreUnavailable
       const store = yield* makeBillingSyncStore()
-      const synchronization = yield* makeBillingSynchronization(
-        options,
-        store,
-        provideHttp
-      )
-      const lease = store.leases
-      const checkout = makeDurableCheckout({
-        db,
-        audit,
-        lease,
-        unavailable,
-        recordFailure: store.fail
-      })
-      const portal = makeValidatedPortalSession({
-        db,
-        audit,
-        lease,
-        unavailable,
-        recordFailure: store.fail
-      })
       /** Counts the workspace's members — the seat quantity a per-seat plan bills. */
-      const countMembers = Effect.fn('Billing.countMembers')(function* (
-        workspaceId: WorkspaceId
-      ) {
+      function* memberCount(workspaceId: WorkspaceId) {
         const rows = yield* unavailable(
           db
             .select({ value: count() })
@@ -107,7 +79,24 @@ export function LiveBilling(
             .where(eq(workspaceMembers.workspaceId, workspaceId))
         )
         return rows[0]?.value ?? 0
-      })
+      }
+
+      const countMembers = Effect.fn('Billing.countMembers')(memberCount)
+      const synchronization = yield* makeBillingSynchronization(
+        options,
+        store,
+        provideHttp,
+        Effect.fn('Billing.countBillableMembers')(memberCount)
+      )
+      const checkoutServices = {
+        db,
+        audit,
+        lease: store.leases,
+        unavailable,
+        recordFailure: store.fail
+      }
+      const checkout = makeDurableCheckout(checkoutServices)
+      const portal = makeValidatedPortalSession(checkoutServices)
 
       const readSubscription = Effect.fn('Billing.readSubscription')(function* (
         workspaceId: WorkspaceId
@@ -259,7 +248,7 @@ export function LiveBilling(
         ) {
           const ctx = yield* WorkspaceContext
           const secretKey = options.secretKey
-          if (secretKey === undefined) {
+          if (!billingConfigured(options) || secretKey === undefined) {
             return yield* providerNotConfigured()
           }
           const plan = planById(input.planId)

@@ -1,5 +1,4 @@
-// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
-import '@/test/seeded-worker-env'
+import { executeSql } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { fixtureSession } from '@/test/fixture-session'
 import {
@@ -15,6 +14,7 @@ const actor = vi.hoisted((): ExportActor => ({
   impersonatedBy: null
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) => {
   const original = await importOriginal<typeof AuthModule>()
   return {
@@ -57,12 +57,21 @@ describe('personal export authentication', () => {
   })
 
   it('does not let an impersonating operator prepare or download personal data', async () => {
-    actor.impersonatedBy = 'usr_operator'
+    await executeSql(
+      "INSERT INTO session (id, token, userId, expiresAt, createdAt, updatedAt, passwordVerifiedAt) VALUES ('ses_usr_demo', 'tok_usr_demo', 'usr_demo', unixepoch()+3600, unixepoch(), unixepoch(), unixepoch())"
+    )
+    const { id: exportId } = await exportPersonalDataHandler()
+    const archive = await downloadPersonalDataHandler({ exportId })
+    expect(archive.json).toContain('usr_demo')
+    await executeSql(
+      "UPDATE session SET impersonatedBy = 'usr_martin' WHERE id = 'ses_usr_demo'"
+    )
+    actor.impersonatedBy = 'usr_martin'
     await expect(exportPersonalDataHandler()).rejects.toMatchObject({
       code: 'strong_authentication_required'
     })
-    await expect(
-      downloadPersonalDataHandler({ exportId: 'private-export' })
-    ).rejects.toMatchObject({ code: 'strong_authentication_required' })
+    await expect(downloadPersonalDataHandler({ exportId })).rejects.toMatchObject({
+      code: 'strong_authentication_required'
+    })
   })
 })

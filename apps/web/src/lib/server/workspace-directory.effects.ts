@@ -4,21 +4,7 @@ import { runCapabilities } from '../capabilities'
 import { type WorkspaceDirectory } from '../workspace-directory'
 import { requireRequestSession } from './auth'
 
-/**
- * The workspace-directory read — the behaviour behind
- * `loadWorkspaceDirectoryServerFn` — reached only through dynamic
- * `import()` inside the handler of `workspace-directory.ts` (see
- * apps/web/AGENTS.md). The `listWorkspacesForUser` projection and the
- * Effect runtime it rides must never reach the browser bundle.
- */
-
-/**
- * The handler the server fn delegates to: the layout route's `requireSession`
- * gate has already proved somebody is signed in; this re-proves it
- * server-side and keys the read off the session, never off the request.
- * Possibly empty: a user with no memberships gets `[]`, not an error (the
- * projection's own contract).
- */
+/** A user without memberships gets an empty directory. */
 export async function loadWorkspaceDirectoryHandler(): Promise<WorkspaceDirectory> {
   const session = await requireRequestSession()
   return runCapabilities(listWorkspacesForUser(session.user.id))

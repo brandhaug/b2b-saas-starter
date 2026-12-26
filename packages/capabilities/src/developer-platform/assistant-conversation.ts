@@ -12,10 +12,22 @@ export const ConversationQuestion = Schema.Struct({
 })
 export type ConversationQuestion = typeof ConversationQuestion.Type
 
+const attemptTimestamp = Schema.String.check(
+  Schema.makeFilter(
+    (value) => {
+      const time = Date.parse(value)
+      return (
+        Number.isFinite(time) && DateTime.formatIso(DateTime.makeUnsafe(time)) === value
+      )
+    },
+    { message: 'Expected a valid conversation attempt timestamp' }
+  )
+)
+
 const attemptFields = {
   id: Schema.String,
   questionId: Schema.String,
-  createdAt: Schema.String,
+  createdAt: attemptTimestamp,
   deadline: Schema.Finite,
   provider: Schema.NullOr(Schema.String),
   modelId: Schema.NullOr(Schema.String),
@@ -33,18 +45,6 @@ const attemptFields = {
     })
   )
 }
-const completionTimestamp = Schema.String.check(
-  Schema.makeFilter(
-    (value) => {
-      const time = Date.parse(value)
-      return (
-        Number.isFinite(time) && DateTime.formatIso(DateTime.makeUnsafe(time)) === value
-      )
-    },
-    { message: 'Expected a valid conversation completion timestamp' }
-  )
-)
-
 const activePhase = {
   status: Schema.Literals(['Accepted', 'Running']),
   reason: Schema.Null,
@@ -53,12 +53,12 @@ const activePhase = {
 const completedPhase = {
   status: Schema.Literal('Completed'),
   reason: Schema.Null,
-  completedAt: completionTimestamp
+  completedAt: attemptTimestamp
 }
 const interruptedPhase = {
   status: Schema.Literals(['Interrupted', 'Stopped']),
   reason: Schema.String.check(Schema.isMinLength(1)),
-  completedAt: completionTimestamp
+  completedAt: attemptTimestamp
 }
 
 /** Persisted and disclosed attempts carry only fields valid for their phase. */
@@ -128,30 +128,11 @@ export function conversationHistoryPage(input: {
   readonly questions: ReadonlyArray<ConversationQuestion>
   readonly attempts: ReadonlyArray<ConversationAttempt>
   readonly text: (attemptId: string) => string
-  readonly cursor: string | null
-  readonly full: boolean
+  readonly nextCursor: string | null
   readonly policyRevision: number
 }): typeof ConversationPage.Type {
-  const newest = input.questions.toReversed()
-  let cursorIndex = -1
-  if (input.cursor !== null) {
-    cursorIndex = newest.findIndex((question) => question.id === input.cursor)
-  }
-  let start = cursorIndex + 1
-  if (input.cursor !== null && cursorIndex === -1) {
-    start = newest.length
-  }
-  const selected = newest.slice(start, start + 30)
-  let page = input.questions
-  if (!input.full) {
-    page = selected.toReversed()
-  }
-  let nextCursor: string | null = null
-  if (!input.full && start + page.length < input.questions.length) {
-    nextCursor = selected.at(-1)?.id ?? null
-  }
   return {
-    items: page.map((question) => ({
+    items: input.questions.map((question) => ({
       question,
       attempts: input.attempts.flatMap((attempt) => {
         if (attempt.questionId !== question.id) {
@@ -160,7 +141,7 @@ export function conversationHistoryPage(input: {
         return [{ ...attempt, text: input.text(attempt.id) }]
       })
     })),
-    nextCursor,
+    nextCursor: input.nextCursor,
     policyRevision: input.policyRevision
   }
 }
@@ -253,9 +234,8 @@ export const admitConversationOperation = Effect.fn('AssistantConversation.admit
     readonly active: ConversationAttempt | null
     readonly retry?:
       | {
-          readonly target: ConversationAttempt | null
-          readonly latestQuestionId: string | null
-          readonly latestAttemptId: string | null
+          readonly latest: ConversationAttempt | null
+          readonly attemptId: string
         }
       | undefined
   }) {
@@ -272,11 +252,10 @@ export const admitConversationOperation = Effect.fn('AssistantConversation.admit
       return yield* new ConversationConflict({ reason: 'busy' })
     }
     if (input.retry !== undefined) {
-      const target = input.retry.target
+      const target = input.retry.latest
       if (
         target === null ||
-        target.questionId !== input.retry.latestQuestionId ||
-        target.id !== input.retry.latestAttemptId ||
+        target.id !== input.retry.attemptId ||
         (target.status !== 'Interrupted' && target.status !== 'Stopped')
       ) {
         return yield* new ConversationConflict({ reason: 'stale_retry' })

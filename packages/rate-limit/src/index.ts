@@ -148,7 +148,7 @@ function takeFromFallback(
   // until the isolate dies. Expired entries sit at the front; no timer
   // survives independently of the request.
   for (const [id, state] of entries) {
-    if (state.resetAt >= now) {
+    if (state.resetAt > now) {
       break
     }
     entries.delete(id)
@@ -156,7 +156,7 @@ function takeFromFallback(
   const existing = entries.get(key)
   // An expired entry behind a live one means the clock stepped back; restart
   // its window at the back so the order holds again.
-  if (existing !== undefined && existing.resetAt < now) {
+  if (existing !== undefined && existing.resetAt <= now) {
     entries.delete(key)
   } else if (existing !== undefined) {
     if (existing.count >= limit) {

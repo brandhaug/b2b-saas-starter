@@ -86,14 +86,7 @@ export function getRouter() {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { staleTime: 30_000, refetchOnWindowFocus: false } }
   })
-  // `lastWorkspace` remembers the workspace the user last visited: the
-  // workspace shell writes it, and surfaces without a workspace of their own
-  // (/account, /admin, the picker) read it back so the sidebar keeps its shape
-  // instead of collapsing to a logo. Server renders always start at `null` —
-  // it is client-session memory, never a cross-request fact. The root route's
-  // context type is closed (`RouterAppContext` declares only `queryClient`), so
-  // this rides the runtime context object, reached only through the helpers in
-  // lib/workspace-directory.ts — hence a const, not a literal, at this call.
+  // lastWorkspace belongs to one client session. Each server render starts empty.
   const context = {
     queryClient,
     lastWorkspace: null satisfies SidebarWorkspace | null

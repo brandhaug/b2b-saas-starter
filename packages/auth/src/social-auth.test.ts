@@ -15,6 +15,7 @@ import {
 } from '@effect/vitest'
 import { type AuthAccountChange, Auth } from './index.ts'
 import {
+  callbackUser,
   buildAuthLayer,
   provisionAuthD1,
   type AuthService,
@@ -261,11 +262,7 @@ describe('social sign-in', () => {
           expect(callback.headers.get('location')).toBe(
             'http://localhost:3071/workspaces'
           )
-          expect(
-            callback.headers
-              .getSetCookie()
-              .some((cookie) => cookie.startsWith('better-auth'))
-          ).toBe(true)
+          expect((yield* callbackUser(callback.headers)).id).toBe(userId)
 
           // Implicit linking: the GitHub account row belongs to the existing
           // email/password user, not a second user.
@@ -283,13 +280,12 @@ describe('social sign-in', () => {
           expect(rows).toHaveLength(1)
           expect(rows[0]?.accountId).toBe(String(githubProfile.id))
 
-          // The linking audit port saw the same row. Better Auth hands the
-          // whole account row to the hook; the port's contract is the two
-          // fields the audit reads.
-          const change = accountChanges
-            .slice(before)
-            .find((entry) => entry.kind === 'linked')
-          expect(change?.account).toMatchObject({ providerId: 'github', userId })
+          expect(accountChanges.slice(before)).toEqual([
+            {
+              kind: 'linked',
+              account: { providerId: 'github', userId: UserId.make(userId) }
+            }
+          ])
 
           // Still exactly one user for that mailbox.
           const users = yield* Effect.promise(() =>
@@ -446,16 +442,8 @@ describe('social sign-in', () => {
         yield* completeGithubRoundTrip(yield* localSessionCookie('unlink@social.test'))
         const auth = yield* Auth.Tag
 
-        // A credential session for the unlink call: sign in with the local
-        // password (the same account's other method).
-        const signedIn = yield* auth.full.signInEmail({
-          body: {
-            email: 'unlink@social.test',
-            password: 'correct-horse-battery-staple'
-          }
-        })
         const headers = new Headers({
-          cookie: cookieHeader(cookiePairs(signedIn.headers))
+          cookie: yield* localSessionCookie('unlink@social.test')
         })
 
         const target = yield* Effect.promise(() =>
@@ -492,10 +480,12 @@ describe('social sign-in', () => {
             )
         )
         expect(remaining).toHaveLength(0)
-        expect(accountChanges.slice(before).at(-1)?.account).toMatchObject({
-          providerId: 'github',
-          userId
-        })
+        expect(accountChanges.slice(before)).toEqual([
+          {
+            kind: 'unlinked',
+            account: { providerId: 'github', userId: UserId.make(userId) }
+          }
+        ])
       })
     )
   )

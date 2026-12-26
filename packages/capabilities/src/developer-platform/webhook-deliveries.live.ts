@@ -109,8 +109,7 @@ export const LiveWebhookDeliveries: Layer.Layer<
           const rows = yield* unavailable(
             db
               .select({
-                delivery: webhookDeliveries,
-                endpoint: webhookEndpoints
+                delivery: webhookDeliveries
               })
               .from(webhookDeliveries)
               .innerJoin(
@@ -129,7 +128,10 @@ export const LiveWebhookDeliveries: Layer.Layer<
           if (!row) {
             return yield* new WebhookDeliveryNotFound({ deliveryId: input.deliveryId })
           }
-          const endpoint = yield* endpointProjection(row.endpoint.id, ctx.workspace.id)
+          const endpoint = yield* endpointProjection(
+            row.delivery.endpointId,
+            ctx.workspace.id
+          )
           if (endpoint === null) {
             return yield* new WebhookDeliveryNotFound({ deliveryId: input.deliveryId })
           }

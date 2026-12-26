@@ -66,6 +66,32 @@ it.effect(
         })
         texts.set(attempt.id, 'Answer '.repeat(100))
       }
+      const missing = {
+        cursor: 'missing',
+        full: false,
+        policyRevision: 4,
+        text: () => Effect.succeed('')
+      }
+      expect(yield* readConversationHistory(ledger, missing)).toEqual({
+        items: [],
+        nextCursor: null,
+        policyRevision: 4
+      })
+      const full = yield* readConversationHistory(ledger, { ...missing, full: true })
+      expect(full.items).toHaveLength(100)
+      expect(full.nextCursor).toBeNull()
+      expect(
+        (yield* readConversationHistory(makeTestConversationLedger().ledger, {
+          ...missing,
+          cursor: null
+        })).items
+      ).toEqual([])
+      const last = yield* readConversationHistory(ledger, {
+        ...missing,
+        cursor: 'q-001'
+      })
+      expect(last.items.map((item) => item.question.id)).toEqual(['q-000'])
+      expect(last.nextCursor).toBeNull()
       const page = yield* readConversationHistory(ledger, {
         cursor: null,
         full: false,

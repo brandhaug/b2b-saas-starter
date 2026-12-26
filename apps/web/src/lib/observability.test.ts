@@ -20,6 +20,7 @@ const ambient: { request: Request | undefined } = vi.hoisted(() => ({
   request: undefined
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply request state outside the TanStack server runtime.
 vi.mock('./request-context', () => ({
   currentRequest: () => ambient.request
 }))
@@ -126,6 +127,7 @@ describe('runWebRequestScope', () => {
     const failure = lines.find((line) => line.message === 'auth.background_failed')
     const completed = lines.find((line) => line.message === 'web.request')
     expect(failure?.level).toBe('ERROR')
+    expect(completed?.annotations['otelTraceId']).toMatch(/^[a-f0-9]{32}$/u)
     expect(failure?.annotations['otelTraceId']).toBe(
       completed?.annotations['otelTraceId']
     )

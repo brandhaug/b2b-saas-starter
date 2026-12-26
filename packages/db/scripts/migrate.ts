@@ -7,11 +7,6 @@
 // runner would create, so already-applied migrations are skipped on re-run.
 //
 // Usage: node scripts/migrate.ts [--remote]   (defaults to --local)
-//
-// This is a Node CLI entry point, not application code: it runs outside any Effect
-// runtime, its whole job is to spawn `wrangler` and shuttle files, and its exit
-// code is the contract with the `db:migrate:*` package scripts. There is no
-// Effect runtime to read Config/Stdio/FileSystem/Command from here.
 import { mkdtempSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -19,41 +14,21 @@ import { join } from 'node:path'
 import { parseArgs } from 'node:util'
 import { listMigrations } from '../src/migrations-fs.ts'
 import { decodeNames, sqlLiteral } from './alchemy-bookkeeping.ts'
-import { wranglerD1Execute } from './wrangler-d1.ts'
+import { cliExecutor } from './wrangler-d1.ts'
 
 const { values } = parseArgs({ options: { remote: { type: 'boolean' } } })
 const target = values.remote ? '--remote' : '--local'
 
-function wranglerExecute(
-  args: ReadonlyArray<string>,
-  captureJson: boolean
-): Promise<string> {
-  return wranglerD1Execute('b2b-saas-starter', [target, ...args], captureJson).then(
-    (run) => {
-      if (!run.ok) {
-        // In --json mode wrangler's error lands on stdout, captured here;
-        // otherwise the inherited streams already showed it.
-        if (run.output) {
-          console.error(run.output)
-        }
-        process.exit(run.code)
-      }
-      return run.stdout
-    }
-  )
-}
+const wranglerExecute = cliExecutor({ database: 'b2b-saas-starter', flag: target })
 
 const migrations = listMigrations()
 
-await wranglerExecute(
-  [
-    '--command=CREATE TABLE IF NOT EXISTS d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'
-  ],
-  true
-)
+await wranglerExecute([
+  '--command=CREATE TABLE IF NOT EXISTS d1_migrations(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP)'
+])
 
 const applied = new Set(
-  decodeNames(await wranglerExecute(['--command=SELECT name FROM d1_migrations'], true))
+  decodeNames(await wranglerExecute(['--command=SELECT name FROM d1_migrations']))
 )
 
 const pending = migrations.filter(({ name }) => !applied.has(name))

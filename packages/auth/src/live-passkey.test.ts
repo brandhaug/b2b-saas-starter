@@ -11,23 +11,16 @@ import {
   type PublicKeyCredentialRequestOptionsJSON,
   type RegistrationResponseJSON
 } from '@better-auth/passkey/client'
-import { Effect, type Layer } from 'effect'
+import { Effect } from 'effect'
 import {
   cookieHeader as toCookieHeader,
   cookiePairs,
   mergeCookiePairs
 } from 'effectful-better-auth'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { describe, expect, it } from '@effect/vitest'
 import { Auth } from './index.ts'
-import {
-  buildAuthLayer,
-  enableTotp,
-  provisionAuthD1,
-  signUpSession,
-  type AuthService,
-  type ProvisionedAuthD1
-} from './test-auth-layer.ts'
+import { enableTotp, authSuite, signUpSession } from './test-auth-layer.ts'
 
 /* oxlint-disable effect/noGlobals, effect/noAsyncFunction -- these tests run a
    mocked WebAuthn ceremony over real WebCrypto: the whole point is that ES256
@@ -51,29 +44,10 @@ const BASE_URL = 'http://localhost:3071'
 const RP_ID = 'localhost'
 
 let db: DrizzleDatabase
-let provisioned: ProvisionedAuthD1
-let authLayer: Layer.Layer<AuthService>
 
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the workerd process
-beforeAll(
-  () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the hook is the port: layer() suites expose no live tester for a real-clock suite, and a memoized fixture could not dispose its workerd process
-    Effect.runPromise(
-      Effect.gen(function* () {
-        provisioned = yield* Effect.promise(() => provisionAuthD1())
-        db = provisioned.db
-        authLayer = buildAuthLayer(db)
-      })
-    ),
-  60_000
-)
-
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the workerd process
-afterAll(() => provisioned.dispose())
-
-function run<A, E>(effect: Effect.Effect<A, E, AuthService>) {
-  return Effect.provide(effect, authLayer)
-}
+const run = authSuite((database) => {
+  db = database
+})
 
 /* -------------------------------------------------------------------------- */
 /* A software authenticator                                                    */

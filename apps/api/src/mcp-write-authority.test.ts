@@ -20,7 +20,11 @@ import {
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
 import { layerFromD1 } from '@b2b-saas-starter/db/service'
-import { orUnavailable } from '@b2b-saas-starter/failure/capability'
+import { scopedMcpDiscovery } from './mcp-discovery.ts'
+import {
+  CapabilityUnavailable,
+  orUnavailable
+} from '@b2b-saas-starter/failure/capability'
 import { SEED_API_TOKEN } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { WideEventLoggerLive, withHttpInvocation } from '@b2b-saas-starter/logger'
 import { vi } from 'vite-plus/test'
@@ -38,16 +42,11 @@ import {
   exportStorage,
   jsonBody,
   mcpClient,
+  callMcpTool as call,
   readyExport,
   seededWebHandler
 } from './test-utils.ts'
 
-const result = Schema.Struct({
-  result: Schema.Struct({
-    isError: Schema.optional(Schema.Boolean),
-    content: Schema.Array(Schema.Struct({ text: Schema.String }))
-  })
-})
 const decodeTelemetry = Schema.decodeUnknownSync(
   Schema.fromJsonString(Schema.JsonObject)
 )
@@ -57,7 +56,8 @@ const archive = new Uint8Array(gzipSync('workspace export'))
 
 /** The MCP protocol behind the API's wide-event middleware, with a substituted publisher. */
 const observedMcpServer = Effect.fn('ApiTest.observedMcpServer')(function* (
-  publisher: Layer.Layer<WebhookPublisher>
+  publisher: Layer.Layer<WebhookPublisher>,
+  overrides: Layer.Layer<WorkspaceSuspensionService> | Layer.Layer<never> = Layer.empty
 ) {
   const DB = yield* TestD1
   const capabilities = selectCapabilitiesLayer({ DB })
@@ -91,6 +91,7 @@ const observedMcpServer = Effect.fn('ApiTest.observedMcpServer')(function* (
           Layer.mergeAll(
             capabilities,
             webhooks,
+            overrides,
             Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) }),
             Layer.succeed(OAuthTokenVerifier)({
               verify: () => Effect.die('unexpected OAuth')
@@ -119,17 +120,6 @@ const decodeAudit = Schema.decodeUnknownEffect(
 )
 
 const clientId = 'https://client.example/metadata.json'
-
-function call(
-  client: ReturnType<typeof mcpClient>,
-  name: string,
-  args: Schema.Json = {}
-) {
-  return Effect.promise(() => client.rpc('tools/call', { name, arguments: args })).pipe(
-    Effect.flatMap((response) => jsonBody(response, result)),
-    Effect.map((body) => body.result)
-  )
-}
 
 function visibleTools(client: ReturnType<typeof mcpClient>) {
   return Effect.promise(() => client.rpc('tools/list')).pipe(
@@ -177,31 +167,9 @@ const authorityHarness = Effect.fn('ApiTest.authorityHarness')(function* () {
         return { binding: grantBinding, scopes: grantedScopes }
       }).pipe(Effect.tap(() => Effect.log('grant resolved in invocation'))),
     describeClient: () => Effect.succeed(null),
-    listForUser: () =>
-      Effect.sync(() => {
-        if (!granted) {
-          return []
-        }
-        return [
-          {
-            id: 'consent',
-            client: { clientId, name: 'Test', uri: null },
-            workspace: {
-              id: WorkspaceId.make('wrk_starter'),
-              slug: 'starter-lab',
-              name: 'Starter'
-            },
-            scopes: grantedScopes,
-            grantedAt: '2026-01-01T00:00:00Z'
-          }
-        ]
-      }),
-    recordGrant: () => Effect.void,
-    revoke: () =>
-      Effect.sync(() => {
-        granted = false
-        return true
-      })
+    listForUser: () => Effect.die('unexpected consent list'),
+    recordGrant: () => Effect.die('unexpected grant recording'),
+    revoke: () => Effect.die('unexpected grant revocation')
   })
   const issuer = Layer.succeed(OAuthTokenVerifier)({
     verify: () =>
@@ -226,7 +194,7 @@ const authorityHarness = Effect.fn('ApiTest.authorityHarness')(function* () {
         passwordVerified: true
       }),
     requireRecent: () => {
-      if (qualified && recent) {
+      if (recent) {
         return Effect.void
       }
       return Effect.fail(new StrongAuthenticationRequired())
@@ -315,6 +283,104 @@ layer(SeedWorkspaceDatabase, {
   timeout: LIVE_SUITE_TIMEOUT,
   excludeTestServices: true
 })('MCP write authority', (it) => {
+  it.effect('REST discovery propagates a suspension lookup outage', () =>
+    Effect.gen(function* () {
+      const DB = yield* TestD1
+      const outage = new CapabilityUnavailable({
+        capability: 'suspension',
+        reason: 'private'
+      })
+      const result = yield* scopedMcpDiscovery(
+        { DB },
+        {
+          kind: 'token',
+          token: {
+            id: 'api-test',
+            workspaceSlug: 'starter-lab',
+            workspaceId: WorkspaceId.make('wrk_starter'),
+            scopes: ['admin']
+          }
+        }
+      ).pipe(
+        Effect.provide(
+          Layer.merge(
+            selectCapabilitiesLayer({ DB }),
+            Layer.mock(WorkspaceSuspensionService, {
+              requireAllowed: () => Effect.fail(outage)
+            })
+          )
+        ),
+        Effect.result
+      )
+      expect(result).toEqual(Result.fail(outage))
+    })
+  )
+  for (const mode of ['unavailable', 'defect']) {
+    it.effect(`resource reads record a safe summary of the ${mode} failure`, () =>
+      Effect.gen(function* () {
+        const server = yield* observedMcpServer(
+          Layer.mock(WebhookPublisher, {}),
+          Layer.mock(WorkspaceSuspensionService, {
+            requireAllowed: () => {
+              if (mode === 'defect') {
+                return Effect.die(new TypeError('private detail'))
+              }
+              return Effect.fail(
+                new CapabilityUnavailable({
+                  capability: 'suspension',
+                  reason: 'private detail'
+                })
+              )
+            }
+          })
+        )
+        const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const info = vi.spyOn(console, 'log').mockImplementation(() => {})
+        try {
+          const client = mcpClient(server.handler, `Bearer ${SEED_API_TOKEN}`)
+          yield* Effect.promise(() => client.initialize())
+          function logged() {
+            const calls = [...info.mock.calls, ...error.mock.calls]
+            expect(calls).toHaveLength(1)
+            const line = String(calls[0]?.[0])
+            expect(line).not.toContain('private detail')
+            return decodeTelemetry(line)
+          }
+          info.mockClear()
+          if (mode === 'unavailable') {
+            expect(yield* visibleTools(client)).toEqual([])
+            expect(logged()).toMatchObject({
+              annotations: { errorTag: 'CapabilityUnavailable' }
+            })
+            info.mockClear()
+            error.mockClear()
+          }
+          const response = yield* Effect.promise(() =>
+            client.rpc('resources/read', { uri: 'workspace://overview' })
+          )
+          const body = yield* jsonBody(response, Schema.JsonObject)
+          expect(body.error).toMatchObject({ code: -32_603 })
+          expect(encodeTelemetry(body)).not.toContain('private detail')
+          if (mode === 'defect') {
+            expect(logged()).toMatchObject({
+              annotations: {
+                errorKind: 'defect',
+                errorSummary: expect.stringContaining('TypeError')
+              }
+            })
+          } else {
+            expect(logged()).toMatchObject({
+              annotations: { errorTag: 'CapabilityUnavailable' }
+            })
+          }
+        } finally {
+          yield* Effect.promise(() => server.dispose())
+          error.mockRestore()
+          info.mockRestore()
+        }
+      })
+    )
+  }
   it.effect(
     'names the narrowed failure behind an MCP tool error on the wide event',
     () =>
@@ -405,14 +471,25 @@ layer(SeedWorkspaceDatabase, {
           scopes: ['read']
         })).isError
       ).toBe(true)
-      harness.staleAssurance()
-      expect(
-        (yield* call(oauth, 'create_api_token', {
-          name: 'stale assurance',
-          scopes: ['read']
-        })).isError
-      ).toBe(true)
     })
+  )
+  it.effect(
+    'OAuth qualified access fails with stale proof despite a live session',
+    () =>
+      Effect.gen(function* () {
+        const harness = yield* authorityHarness()
+        const oauth = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
+        yield* Effect.promise(() => oauth.initialize())
+        expect(yield* visibleTools(oauth)).toContain('create_api_token')
+        harness.staleAssurance()
+        expect(yield* visibleTools(oauth)).toEqual([])
+        expect(
+          (yield* call(oauth, 'create_api_token', {
+            name: 'stale assurance',
+            scopes: ['read']
+          })).isError
+        ).toBe(true)
+      })
   )
 
   it.effect(
@@ -788,14 +865,20 @@ layer(SeedWorkspaceDatabase, {
         const harness = yield* authorityHarness()
         const client = mcpClient(harness.handler, 'Bearer signed.oauth.jwt')
         yield* Effect.promise(() => client.initialize())
-        harness.revoke()
-        harness.reduceGrant()
-        harness[change]()
+        const endpointId = WebhookEndpointId.make('wh_release')
         expect(
-          (yield* call(client, 'delete_webhook', {
-            endpointId: WebhookEndpointId.make('wh_release')
-          })).isError
-        ).toBe(true)
+          (yield* call(client, 'rotate_webhook_secret', { endpointId })).isError
+        ).not.toBe(true)
+        if (change === 'reconsent') {
+          harness.revoke()
+          harness.reconsent()
+        } else {
+          harness.reduceGrant()
+          harness.restoreGrant()
+        }
+        const denial = yield* call(client, 'delete_webhook', { endpointId })
+        expect(denial.isError).toBe(true)
+        expect(denial.content[0]?.text).toBe('denied: insufficient_permission')
       })
     )
   }

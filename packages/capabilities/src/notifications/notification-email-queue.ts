@@ -27,7 +27,6 @@ export type NotificationEmailQueueMessage = typeof NotificationEmailQueueMessage
  * `NOTIFICATION_EMAIL_QUEUE` with this port, never workers-types' `Queue`.
  */
 export type NotificationEmailQueueBinding = {
-  readonly send: (message: NotificationEmailQueueMessage) => Promise<void>
   readonly sendBatch: (
     messages: Iterable<{ readonly body: NotificationEmailQueueMessage }>
   ) => Promise<void>

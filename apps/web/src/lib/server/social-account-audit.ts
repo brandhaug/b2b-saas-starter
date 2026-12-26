@@ -31,8 +31,7 @@ const CREDENTIAL_PROVIDER_ID = 'credential'
 /** The event pair this adapter records. */
 type AccountAuditEventType = 'auth.account_linked' | 'auth.account_unlinked'
 
-/** The audit input one account change records — exported for the test. */
-export function accountAuditInput(
+function accountAuditInput(
   eventType: AccountAuditEventType,
   account: AuthAccountChange
 ): RecordAuditEventInput {
@@ -71,6 +70,14 @@ function makeAccountHook(
         const audit = yield* AuditEventLog
         yield* audit.record(accountAuditInput(eventType, account))
       })
+    ).catch(
+      // oxlint-disable-next-line anti-slop/no-unknown-parameters -- only the sanitized logger inspects the rejected value.
+      (error: unknown) =>
+        reportDroppedAudit(
+          eventType === 'auth.account_linked' ? 'link' : 'unlink',
+          account,
+          error
+        )
     )
 }
 
@@ -82,19 +89,9 @@ function makeAccountHook(
 export function makeSocialAccountAuditHooks(
   run: RunAccountAudit = runCapabilities
 ): AuthAccountHooks {
-  const recordLinked = makeAccountHook('auth.account_linked', run)
-  const recordUnlinked = makeAccountHook('auth.account_unlinked', run)
   return {
-    onAccountLinked: (account) =>
-      recordLinked(account).catch(
-        // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the rejected value is a cause to log, not input to parse; `: unknown` is the safe annotation the catch-callback rule itself demands
-        (error: unknown) => reportDroppedAudit('link', account, error)
-      ),
-    onAccountUnlinked: (account) =>
-      recordUnlinked(account).catch(
-        // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the rejected value is a cause to log, not input to parse; `: unknown` is the safe annotation the catch-callback rule itself demands
-        (error: unknown) => reportDroppedAudit('unlink', account, error)
-      )
+    onAccountLinked: makeAccountHook('auth.account_linked', run),
+    onAccountUnlinked: makeAccountHook('auth.account_unlinked', run)
   }
 }
 

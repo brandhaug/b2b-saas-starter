@@ -59,12 +59,7 @@ export const WorkspaceCaller = {
   system: { actorType: 'system' } satisfies ActorlessWorkspaceCaller
 } as const
 
-/**
- * Projects a resolved member onto the acting identity. Exported because
- * `workspace-projections.ts` builds a context of its own from a membership row
- * the query already proved.
- */
-export function memberToActor(member: Member): Actor {
+function memberToActor(member: Member): Actor {
   return {
     userId: member.id,
     role: member.role,

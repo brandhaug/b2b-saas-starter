@@ -1,5 +1,5 @@
 import { Schema } from 'effect'
-import { Domain, Identifier } from './api.ts'
+import { Domain, Identifier } from '../email-settings.ts'
 
 // Subscription ownership constraints after the SDK decodes the wire response.
 // https://developers.cloudflare.com/email-service/platform/event-subscriptions/

@@ -57,20 +57,30 @@ export function mergeConversationHistory(
     if (source === 'page' && previous !== undefined) {
       continue
     }
-    const attempts = item.attempts.map((attempt) => {
-      const existing = previous?.attempts.find((value) => value.id === attempt.id)
+    // An HTTP read may predate a retry already observed on the socket.
+    // At the same policy revision the ledger only appends attempts.
+    const attempts = new Map(
+      (current.policyRevision === incoming.policyRevision
+        ? previous?.attempts
+        : undefined
+      )?.map((attempt) => [attempt.id, attempt])
+    )
+    for (const attempt of item.attempts) {
+      const existing = attempts.get(attempt.id)
       if (
-        !existing ||
-        (attempt.status !== 'Accepted' && attempt.status !== 'Running')
+        existing &&
+        (attempt.status === 'Accepted' || attempt.status === 'Running') &&
+        ((existing.status !== 'Accepted' && existing.status !== 'Running') ||
+          existing.text.length > attempt.text.length)
       ) {
-        return attempt
+        continue
       }
-      if (existing.status !== 'Accepted' && existing.status !== 'Running') {
-        return existing
-      }
-      return existing.text.length > attempt.text.length ? existing : attempt
+      attempts.set(attempt.id, attempt)
+    }
+    exchanges.set(item.question.id, {
+      question: item.question,
+      attempts: [...attempts.values()]
     })
-    exchanges.set(item.question.id, { question: item.question, attempts })
   }
   return {
     items: [...exchanges.values()].toSorted(compareExchanges),

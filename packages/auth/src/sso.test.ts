@@ -11,6 +11,7 @@ import { decodeJwt, jwtVerify } from 'jose'
 import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
 import { Auth } from './index.ts'
 import {
+  callbackUser,
   buildAuthLayer,
   provisionAuthD1,
   signUpSession,
@@ -66,9 +67,21 @@ const signIdToken = Effect.fn('Test.signIdToken')(function* (
   return `${signingInput}.${base64Url(signature)}`
 })
 
-let idTokenSubject = 'idp-user-1'
-let idTokenEmail = 'provisioned@roundtrip.test'
-let idTokenName = 'Provisioned Member'
+type IdpIdentity = { sub: string; email: string; name: string }
+let identity: IdpIdentity
+
+function oidcConfig() {
+  return {
+    clientId: 'rt-client',
+    clientSecret: 'rt-secret',
+    pkce: false,
+    skipDiscovery: true,
+    authorizationEndpoint: `${ISSUER}/authorize`,
+    tokenEndpoint: `${ISSUER}/token`,
+    jwksEndpoint: `${ISSUER}/jwks`,
+    userInfoEndpoint: `${ISSUER}/userinfo`
+  }
+}
 
 function jsonResponse(body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -101,10 +114,8 @@ async function stubbedFetch(
         signIdToken({
           iss: ISSUER,
           aud: 'rt-client',
-          sub: idTokenSubject,
-          email: idTokenEmail,
-          email_verified: true,
-          name: idTokenName
+          ...identity,
+          email_verified: true
         })
       )
     })
@@ -114,10 +125,8 @@ async function stubbedFetch(
   }
   if (url === `${ISSUER}/userinfo`) {
     return jsonResponse({
-      sub: idTokenSubject,
-      email: idTokenEmail,
-      email_verified: true,
-      name: idTokenName
+      ...identity,
+      email_verified: true
     })
   }
   return new Response(`unexpected fetch: ${url} ${init?.method ?? ''}`, {
@@ -187,16 +196,7 @@ describe('workspace SSO over the sso plugin', () => {
               issuer: ISSUER,
               domain: 'roundtrip.test',
               organizationId: workspace.id,
-              oidcConfig: {
-                clientId: 'rt-client',
-                clientSecret: 'rt-secret',
-                pkce: false,
-                skipDiscovery: true,
-                authorizationEndpoint: `${ISSUER}/authorize`,
-                tokenEndpoint: `${ISSUER}/token`,
-                jwksEndpoint: `${ISSUER}/jwks`,
-                userInfoEndpoint: `${ISSUER}/userinfo`
-              },
+              oidcConfig: oidcConfig(),
               enabled: true,
               defaultWorkspaceRole: 'admin'
             },
@@ -208,6 +208,11 @@ describe('workspace SSO over the sso plugin', () => {
           // answers with the authorization redirect. The response also sets the
           // signed state cookie the callback re-checks, so it is threaded
           // through like a browser would.
+          identity = {
+            sub: 'idp-user-1',
+            email: 'provisioned@roundtrip.test',
+            name: 'Provisioned Member'
+          }
           const signIn = yield* auth.full.signInSSO({
             body: {
               email: 'provisioned@roundtrip.test',
@@ -235,8 +240,7 @@ describe('workspace SSO over the sso plugin', () => {
           )
           expect(callback.status).toBeGreaterThanOrEqual(300)
           expect(callback.status).toBeLessThan(400)
-          // The session cookie is the proof of a completed sign-in.
-          expect(callback.headers.getSetCookie().length).toBeGreaterThan(0)
+          expect((yield* callbackUser(callback.headers)).email).toBe(identity.email)
 
           // Provisioning: the user was created…
           const users = yield* Effect.promise(() =>
@@ -294,25 +298,18 @@ describe('workspace SSO over the sso plugin', () => {
               issuer: ISSUER,
               domain: 'fallback.test',
               organizationId: workspace.id,
-              oidcConfig: {
-                clientId: 'rt-client',
-                clientSecret: 'rt-secret',
-                pkce: false,
-                skipDiscovery: true,
-                authorizationEndpoint: `${ISSUER}/authorize`,
-                tokenEndpoint: `${ISSUER}/token`,
-                jwksEndpoint: `${ISSUER}/jwks`,
-                userInfoEndpoint: `${ISSUER}/userinfo`
-              },
+              oidcConfig: oidcConfig(),
               enabled: true,
               defaultWorkspaceRole: 'owner'
             },
             headers: owner.headers
           })
 
-          idTokenSubject = 'idp-user-2'
-          idTokenEmail = 'fallback@fallback.test'
-          idTokenName = 'Fallback Member'
+          identity = {
+            sub: 'idp-user-2',
+            email: 'fallback@fallback.test',
+            name: 'Fallback Member'
+          }
           const signIn = yield* auth.full.signInSSO({
             body: {
               email: 'fallback@fallback.test',
@@ -321,7 +318,7 @@ describe('workspace SSO over the sso plugin', () => {
           })
           const state = new URL(signIn.response.url).searchParams.get('state')
           const stateCookie = cookieHeader(cookiePairs(signIn.headers))
-          yield* Effect.promise(() =>
+          const callback = yield* Effect.promise(() =>
             auth.instance.api.callbackSSO({
               params: { providerId: 'rt_fallback' },
               query: { state: state ?? '', code: 'rt-auth-code-2' },
@@ -329,7 +326,7 @@ describe('workspace SSO over the sso plugin', () => {
               asResponse: true
             })
           )
-
+          expect((yield* callbackUser(callback.headers)).email).toBe(identity.email)
           const users = yield* Effect.promise(() =>
             db.select().from(user).where(eq(user.email, 'fallback@fallback.test'))
           )

@@ -44,6 +44,7 @@ for (const file of [
   '../src/openai.ts',
   '../src/text-model.ts',
   '../src/provider-stream.ts',
+  '../../failure/src/http-client.ts',
   '../../../pnpm-lock.yaml'
 ]) {
   adapterDigest.update(readFileSync(new URL(file, import.meta.url)))

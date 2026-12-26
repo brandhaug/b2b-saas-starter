@@ -10,6 +10,6 @@ async function loadCommandPaletteDialog() {
 export const CommandPaletteDialog = lazy(loadCommandPaletteDialog)
 
 export function preloadCommandPalette(): void {
-  // The module registry caches the import, so this is the same chunk promise.
-  void loadCommandPaletteDialog()
+  // Speculative loading can fail offline. An explicit open still reports errors via React.lazy.
+  void loadCommandPaletteDialog().catch(() => undefined)
 }

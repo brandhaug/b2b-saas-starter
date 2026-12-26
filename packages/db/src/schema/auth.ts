@@ -45,11 +45,7 @@ export const session = sqliteTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     impersonatedBy: text('impersonatedBy').$type<UserId>(),
-    // The organization plugin declares this field on `session` unconditionally
-    // — there is no config that switches it off — so the column must exist or
-    // every plugin write against `session` fails. Whether the starter *reads*
-    // it is ticket 03's call; slug-per-request resolution means it probably
-    // will not.
+    // The organization plugin always includes this field in session writes.
     activeOrganizationId: text('activeOrganizationId'),
     passwordVerifiedAt: integer('passwordVerifiedAt', { mode: 'timestamp' }),
     strongAuthAt: integer('strongAuthAt', { mode: 'timestamp' }),
@@ -90,7 +86,10 @@ export const account = sqliteTable(
   },
   (table) => [
     index('account_user_id_idx').on(table.userId),
-    uniqueIndex('account_issuer_accountId_uidx').on(table.issuer, table.accountId)
+    uniqueIndex('account_providerId_accountId_uidx').on(
+      table.providerId,
+      table.accountId
+    )
   ]
 )
 

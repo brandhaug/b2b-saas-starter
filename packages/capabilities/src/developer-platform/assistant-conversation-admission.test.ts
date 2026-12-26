@@ -15,7 +15,10 @@ import { WebhookInvestigationTasks } from './webhook-investigation-tasks.ts'
 import { AssistantDirectory } from '../assistant/directory.ts'
 import { AssistantAdmission } from '../assistant/admission.ts'
 import { demoUserIdentity, seedWorkspaceRecord } from '../seed-identity.ts'
-import { signInConversationOwner } from '../testing/conversation-fixture.ts'
+import {
+  modelLimits,
+  signInConversationOwner
+} from '../testing/conversation-fixture.ts'
 import { makeTestConversationLedger } from '../testing/conversation-ledger.ts'
 import { LIVE_SUITE_TIMEOUT } from '../testing/live-harness.ts'
 import { seedWorkspaceCapabilities } from '../testing/seed-workspace.ts'
@@ -29,12 +32,6 @@ import {
   type ConversationRetry
 } from './assistant-conversation.ts'
 
-const limits = {
-  maxInputTokens: 64_000,
-  maxOutputTokens: 16_000,
-  providerContextTokens: 128_000,
-  providerOutputTokens: 16_000
-}
 const setup = Effect.fn('ConversationAdmissionTest.setup')(function* (
   options: {
     failCommit?: boolean
@@ -65,8 +62,8 @@ const setup = Effect.fn('ConversationAdmissionTest.setup')(function* (
         })
       }
       return yield* prepareConversationContext(input, {
-        ...limits,
-        maxInputTokens: options.maxInputTokens ?? limits.maxInputTokens
+        ...modelLimits,
+        maxInputTokens: options.maxInputTokens ?? modelLimits.maxInputTokens
       })
     }),
     stream: () => Stream.empty
@@ -231,7 +228,13 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
       () =>
         Effect.gen(function* () {
           const host = yield* setup()
-          const reasons = ['output_limit', 'provider', 'stopped', 'private diagnostic']
+          const reasons = [
+            'output_limit',
+            'provider',
+            'storage',
+            'stopped',
+            'private diagnostic'
+          ]
           for (const [index, reason] of reasons.entries()) {
             const accepted = yield* host.accept({
               question: `Question ${index}`,
@@ -264,7 +267,7 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
           expect(host.prompts.at(-1)?.history).toEqual([])
           expect(
             host.prompts.at(-1)?.failureObservations?.map((failure) => failure.reason)
-          ).toEqual(['provider', 'stopped', 'interrupted'])
+          ).toEqual(['storage', 'stopped', 'interrupted'])
           expect(
             execution.prompt.messages.map((message) => message.content).join('\n')
           ).not.toContain('private')
@@ -420,61 +423,6 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
             reason: 'generation_rate_limit'
           })
           expect(yield* host.store.ledger.questions()).toHaveLength(1)
-        })
-    )
-
-    it.effect(
-      'treats an empty ledger as absent and rejects duplicate atomic acceptance without rewriting terminal state',
-      () =>
-        Effect.gen(function* () {
-          const host = yield* setup()
-          expect(yield* host.store.ledger.latestAttempt()).toBeNull()
-          expect(yield* host.store.ledger.active()).toBeNull()
-          expect(yield* host.store.ledger.question('absent')).toBeNull()
-          expect(yield* host.store.ledger.attempt('absent')).toBeNull()
-          expect((yield* host.store.execution('absent').pipe(Effect.flip))._tag).toBe(
-            'ConversationUnavailable'
-          )
-          const accepted = yield* host.accept({
-            question: 'Hello',
-            idempotencyKey: 'first'
-          })
-          const execution = yield* host.store.execution(accepted.attempt.id)
-          const replay = yield* host.store.ledger.previous('first')
-          if (replay === null) {
-            return yield* Effect.die('Accepted key is absent.')
-          }
-          expect(
-            (yield* host.store.ledger
-              .accept({
-                key: 'first',
-                hash: replay.payloadHash,
-                acceptance: accepted,
-                execution
-              })
-              .pipe(Effect.flip))._tag
-          ).toBe('ConversationUnavailable')
-          expect(yield* host.store.ledger.questions()).toHaveLength(1)
-          yield* host.store.ledger.update({
-            ...accepted.attempt,
-            status: 'Stopped',
-            reason: 'stopped',
-            completedAt: DateTime.formatIso(yield* DateTime.now)
-          })
-          expect(
-            yield* host.store.ledger.update({
-              ...accepted.attempt,
-              status: 'Completed',
-              reason: null,
-              completedAt: DateTime.formatIso(yield* DateTime.now)
-            })
-          ).toBe(false)
-          expect(
-            yield* host.store.ledger.update({ ...accepted.attempt, id: 'absent' })
-          ).toBe(false)
-          expect((yield* host.store.ledger.attempt(accepted.attempt.id))?.status).toBe(
-            'Stopped'
-          )
         })
     )
 

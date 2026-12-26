@@ -6,11 +6,15 @@ import { assistantLifecycleContractCases } from './lifecycle.contract.ts'
 import { describe, expect, layer } from '@effect/vitest'
 import { Clock, Effect, Layer } from 'effect'
 import { TestClock } from 'effect/testing'
-import { provisionTestD1 } from '@b2b-saas-starter/db/testing'
+import { acquireTestD1 } from '../testing/live-harness.ts'
 import { Database, layerFromD1 } from '@b2b-saas-starter/db/service'
-import { user } from '@b2b-saas-starter/db/schema/auth'
+import { session, user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaces, workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
-import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
+import { AuditEventLog } from '../governance/audit-event-log.ts'
+import {
+  auditEvents,
+  personalDataExports
+} from '@b2b-saas-starter/db/schema/governance'
 import { LiveAuditEventLog } from '../governance/audit-event-log.live.ts'
 import { assistantDirectoryContractCases } from './directory.contract.ts'
 import { LiveAssistantDirectory } from './directory.live.ts'
@@ -19,10 +23,7 @@ import { ConversationUnavailable } from '../developer-platform/assistant-convers
 
 const database = Layer.unwrap(
   Effect.gen(function* () {
-    const provisioned = yield* Effect.acquireRelease(
-      Effect.promise(provisionTestD1),
-      (resource) => Effect.promise(resource.dispose)
-    )
+    const provisioned = yield* acquireTestD1
     const binding = layerFromD1(provisioned.d1)
     yield* Effect.gen(function* () {
       const db = yield* Database
@@ -185,6 +186,111 @@ describe('Live assistant directory and admission contract', () => {
         })
     )
 
+    it.effect('preserves fresh personal exports when deletion is repeated', () =>
+      Effect.gen(function* () {
+        const db = yield* Database
+        const directory = yield* AssistantDirectory
+        const userId = UserId.make('owner')
+        const sessionId = 'fence-session'
+        const expiresAt = '2030-01-01T00:00:00.000Z'
+        yield* db.insert(session).values({
+          id: sessionId,
+          userId,
+          token: 'fence-token',
+          // oxlint-disable-next-line effect/noGlobals -- Drizzle requires a Date for the fixed session expiry
+          expiresAt: new Date(expiresAt)
+        })
+        const scope = { conversationId: 'fence-twice' }
+        yield* directory.create({
+          id: scope.conversationId,
+          workspaceId: WorkspaceId.make('workspace'),
+          creatorUserId: userId
+        })
+        const archive = {
+          id: 'fence-archive',
+          userId,
+          sessionId,
+          archive: '{}',
+          expiresAt,
+          createdAt: '2026-01-01T00:00:00.000Z'
+        }
+        const read = db
+          .select({ id: personalDataExports.id })
+          .from(personalDataExports)
+          .where(eq(personalDataExports.userId, userId))
+        yield* db.insert(personalDataExports).values(archive)
+        yield* directory.fence(scope)
+        expect(yield* read).toEqual([])
+        yield* db.insert(personalDataExports).values(archive)
+        yield* directory.fence(scope)
+        const fresh = yield* read
+        yield* directory.invalidateAccess(scope)
+        expect(yield* read).toEqual([])
+        yield* directory.completeCleanup(scope.conversationId)
+        expect(fresh).toEqual([{ id: archive.id }])
+      })
+    )
+
+    it.effect(
+      'refuses the loser when another identity wins the reservation id after the precheck',
+      () =>
+        Effect.gen(function* () {
+          const directory = yield* AssistantDirectory
+          const admission = yield* AssistantAdmission
+          const audit = yield* AuditEventLog
+          const workspaceId = WorkspaceId.make('concurrent')
+          const winner = {
+            id: 'raced-reservation',
+            conversationId: 'winning-conversation',
+            workspaceId,
+            userId: UserId.make('owner'),
+            deadline: (yield* Clock.currentTimeMillis) + 600_000,
+            activeLimit: 3,
+            rateLimit: 20
+          }
+          const loser = {
+            ...winner,
+            conversationId: 'losing-conversation',
+            userId: UserId.make('other')
+          }
+          for (const input of [winner, loser]) {
+            yield* directory.create({
+              id: input.conversationId,
+              creatorUserId: input.userId,
+              workspaceId
+            })
+          }
+          // Preparing the audit separates the competing call's precheck from its insert.
+          const racingAudit = AuditEventLog.of({
+            ...audit,
+            prepareRecord: (...args) =>
+              admission
+                .reserve(winner)
+                .pipe(Effect.orDie, Effect.andThen(audit.prepareRecord(...args)))
+          })
+          const refused = yield* Effect.flatMap(AssistantAdmission, (racing) =>
+            racing.reserve(loser)
+          ).pipe(
+            Effect.provide(Layer.fresh(LiveAssistantAdmission)),
+            Effect.provideService(AuditEventLog, racingAudit),
+            Effect.result
+          )
+          yield* admission.release(winner.id)
+          for (const input of [winner, loser]) {
+            yield* directory.fence({ conversationId: input.conversationId })
+            yield* directory.completeCleanup(input.conversationId)
+          }
+          expect(refused).toMatchObject({
+            _tag: 'Failure',
+            failure: {
+              _tag: 'CapabilityUnavailable',
+              reason: 'reservation_identity_conflict'
+            }
+          })
+          expect((yield* admission.reserve(winner)).userId).toBe(winner.userId)
+        }).pipe(Effect.provide(LiveAuditEventLog))
+    )
+
     it.effect(
       'audits each winning transition once under duplicate and concurrent requests',
       () =>
@@ -274,9 +380,16 @@ describe('Live assistant directory and admission contract', () => {
           expect(
             events.filter((event) => event === 'assistant_attempt.released')
           ).toHaveLength(1)
-          expect(
-            events.filter((event) => event === 'assistant_conversation.deleted')
-          ).toHaveLength(2)
+          const deletions = records
+            .filter(
+              (row) =>
+                row.targetId === identity.id &&
+                row.eventType === 'assistant_conversation.deleted'
+            )
+            .map((row) => row.metadata)
+          expect(deletions).toHaveLength(2)
+          expect(deletions).toContainEqual({})
+          expect(deletions).toContainEqual({ action: 'storage_removed' })
           expect(
             records.filter((row) => row.targetId === 'absent-reservation')
           ).toHaveLength(0)

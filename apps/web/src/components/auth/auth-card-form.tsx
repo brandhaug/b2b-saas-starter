@@ -54,10 +54,6 @@ export function AuthCardForm({
   /** The dedicated entry shell is reserved for sign-in and sign-up. */
   readonly appearance?: 'default' | 'entry'
 }) {
-  // Hydration signal for e2e and the pre-hydration guard: the fieldset stays
-  // disabled until React attaches the submit handler, while method="post"
-  // keeps an unexpected native fallback from putting credentials in the URL.
-  const hydrated = useClientValue(() => true, false)
   const errorRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (error) {
@@ -103,32 +99,22 @@ export function AuthCardForm({
               {errorAlert}
             </div>
           ) : (
-            <form
-              method="post"
-              data-hydrated={hydrated ? 'true' : undefined}
-              onSubmit={(event) => {
-                event.preventDefault()
-                event.stopPropagation()
-                void form.handleSubmit()
-              }}
-              className="grid gap-4"
+            <AuthForm
+              form={form}
+              feedback={
+                <>
+                  {errorAlert}
+                  {notice ? (
+                    <Alert>
+                      <AlertDescription>{notice}</AlertDescription>
+                    </Alert>
+                  ) : null}
+                </>
+              }
             >
-              <fieldset disabled={!hydrated} className="contents">
-                {children}
-                {submit}
-              </fieldset>
-              {errorAlert}
-              {notice ? (
-                <Alert>
-                  <AlertDescription>{notice}</AlertDescription>
-                </Alert>
-              ) : null}
-              {hydrated ? null : (
-                <output className="text-sm text-muted-foreground">
-                  {m.public_auth_initializing()}
-                </output>
-              )}
-            </form>
+              {children}
+              {submit}
+            </AuthForm>
           )}
           {footer}
           {appearance === 'entry' ? null : (
@@ -150,6 +136,44 @@ export function AuthCardForm({
     <AuthShell>{content}</AuthShell>
   ) : (
     <PublicLayout>{content}</PublicLayout>
+  )
+}
+
+export function AuthForm({
+  form,
+  children,
+  feedback
+}: {
+  readonly form: SubscribableForm
+  readonly children: ReactNode
+  readonly feedback?: ReactNode
+}) {
+  // Hydration signal for e2e and the pre-hydration guard: the fieldset stays
+  // disabled until React attaches the submit handler, while method="post"
+  // keeps an unexpected native fallback from putting credentials in the URL.
+  const hydrated = useClientValue(() => true, false)
+
+  return (
+    <form
+      method="post"
+      data-hydrated={hydrated ? 'true' : undefined}
+      onSubmit={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        void form.handleSubmit()
+      }}
+      className="grid gap-4"
+    >
+      <fieldset disabled={!hydrated} className="contents">
+        {children}
+      </fieldset>
+      {feedback}
+      {hydrated ? null : (
+        <output className="text-sm text-muted-foreground">
+          {m.public_auth_initializing()}
+        </output>
+      )}
+    </form>
   )
 }
 

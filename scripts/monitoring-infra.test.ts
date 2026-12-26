@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
+import { it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import { checkMonitoringPolicyOwnership } from '../infra/monitoring-ownership.ts'
 import {
@@ -8,7 +9,7 @@ import {
   type MonitoringConfig
 } from '../infra/monitoring-settings.ts'
 
-function configured(): MonitoringConfig {
+function configured(): Extract<MonitoringConfig, { enabled: true }> {
   return {
     enabled: true,
     accountId: 'a'.repeat(32),
@@ -40,9 +41,6 @@ test('disabled monitoring needs no account, destinations or credentials', () => 
 
 test('monitoring rejects non-production ownership before provisioning', () => {
   const config = configured()
-  if (!config.enabled) {
-    throw new Error('Expected enabled fixture')
-  }
   assert.throws(() => validateMonitoring({ ...config, stage: 'staging' }), /prod/)
 })
 
@@ -62,30 +60,29 @@ const savedPolicy = {
   attr: { policyId: policy.id, accountId: 'a'.repeat(32) }
 }
 
-test('cold same-name policy collision fails instead of silently adopting', async () => {
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
-        list: Effect.succeed([policy]),
-        saved: () => Effect.undefined
-      })
-    ),
-    /unowned/
-  )
-})
+it.effect('cold same-name policy collision fails instead of silently adopting', () =>
+  Effect.gen(function* () {
+    assert.match(
+      (yield* Effect.flip(
+        checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+          list: Effect.succeed([policy]),
+          saved: () => Effect.undefined
+        })
+      )).message,
+      /unowned/
+    )
+  })
+)
 
-test('saved ownership and exact explicit adoption permit the intended policy', async () => {
-  await assert.doesNotReject(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+it.effect(
+  'saved ownership and exact explicit adoption permit the intended policy',
+  () =>
+    Effect.gen(function* () {
+      yield* checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
         list: Effect.succeed([policy]),
         saved: () => Effect.succeed(savedPolicy)
       })
-    )
-  )
-  await assert.doesNotReject(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership(
+      yield* checkMonitoringPolicyOwnership(
         'a'.repeat(32),
         [{ ...desiredPolicy, adoptPolicyId: policy.id }],
         {
@@ -93,85 +90,94 @@ test('saved ownership and exact explicit adoption permit the intended policy', a
           saved: () => Effect.undefined
         }
       )
-    )
-  )
-})
-
-test('duplicates fail even when one matching ID is saved', async () => {
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
-        list: Effect.succeed([policy, { ...policy, id: 'duplicate' }]),
-        saved: () => Effect.succeed(savedPolicy)
-      })
-    ),
-    /duplicate/
-  )
-})
-
-test('permission failure is propagated rather than interpreted as no existing policy', async () => {
-  const denied = new Error('Forbidden policy inventory')
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
-        list: Effect.fail(denied),
-        saved: () => Effect.undefined
-      })
-    ),
-    /Forbidden policy inventory/
-  )
-})
-
-test('wrong-account state and mismatched explicit adoption IDs fail closed', async () => {
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
-        list: Effect.succeed([policy]),
-        saved: () =>
-          Effect.succeed({
-            ...savedPolicy,
-            attr: { ...savedPolicy.attr, accountId: 'b'.repeat(32) }
-          })
-      })
-    ),
-    /account/
-  )
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership(
-        'a'.repeat(32),
-        [{ ...desiredPolicy, adoptPolicyId: 'other' }],
-        {
-          list: Effect.succeed([policy]),
-          saved: () => Effect.undefined
-        }
-      )
-    ),
-    /adoption/
-  )
-})
-
-test('an empty inventory permits creation but cannot satisfy explicit adoption', async () => {
-  await Effect.runPromise(
-    checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
-      list: Effect.succeed([]),
-      saved: () => Effect.undefined
     })
-  )
-  await assert.rejects(
-    Effect.runPromise(
-      checkMonitoringPolicyOwnership(
-        'a'.repeat(32),
-        [{ ...desiredPolicy, adoptPolicyId: policy.id }],
-        {
-          list: Effect.succeed([]),
-          saved: () => Effect.undefined
-        }
+)
+
+it.effect('duplicates fail even when one matching ID is saved', () =>
+  Effect.gen(function* () {
+    assert.match(
+      (yield* Effect.flip(
+        checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+          list: Effect.succeed([policy, { ...policy, id: 'duplicate' }]),
+          saved: () => Effect.succeed(savedPolicy)
+        })
+      )).message,
+      /duplicate/
+    )
+  })
+)
+
+it.effect(
+  'permission failure is propagated rather than interpreted as no existing policy',
+  () =>
+    Effect.gen(function* () {
+      const denied = new Error('Forbidden policy inventory')
+      assert.match(
+        (yield* Effect.flip(
+          checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+            list: Effect.fail(denied),
+            saved: () => Effect.undefined
+          })
+        )).message,
+        /Forbidden policy inventory/
       )
-    ),
-    /adoption/
-  )
-})
+    })
+)
+
+it.effect('wrong-account state and mismatched explicit adoption IDs fail closed', () =>
+  Effect.gen(function* () {
+    assert.match(
+      (yield* Effect.flip(
+        checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+          list: Effect.succeed([policy]),
+          saved: () =>
+            Effect.succeed({
+              ...savedPolicy,
+              attr: { ...savedPolicy.attr, accountId: 'b'.repeat(32) }
+            })
+        })
+      )).message,
+      /account/
+    )
+    assert.match(
+      (yield* Effect.flip(
+        checkMonitoringPolicyOwnership(
+          'a'.repeat(32),
+          [{ ...desiredPolicy, adoptPolicyId: 'other' }],
+          {
+            list: Effect.succeed([policy]),
+            saved: () => Effect.undefined
+          }
+        )
+      )).message,
+      /adoption/
+    )
+  })
+)
+
+it.effect(
+  'an empty inventory permits creation but cannot satisfy explicit adoption',
+  () =>
+    Effect.gen(function* () {
+      yield* checkMonitoringPolicyOwnership('a'.repeat(32), [desiredPolicy], {
+        list: Effect.succeed([]),
+        saved: () => Effect.undefined
+      })
+      assert.match(
+        (yield* Effect.flip(
+          checkMonitoringPolicyOwnership(
+            'a'.repeat(32),
+            [{ ...desiredPolicy, adoptPolicyId: policy.id }],
+            {
+              list: Effect.succeed([]),
+              saved: () => Effect.undefined
+            }
+          )
+        )).message,
+        /adoption/
+      )
+    })
+)
 
 test('queue monitoring includes the export queue only when that optional feature is deployed', () => {
   const queues = {
@@ -196,9 +202,6 @@ test('prepared rules can remain disabled with explicit verified query evidence',
 
 test('missing destinations and duplicate logical rule IDs fail before provisioning', () => {
   const config = configured()
-  if (!config.enabled) {
-    throw new Error('Expected enabled fixture')
-  }
   assert.throws(
     () => validateMonitoring({ ...config, destinations: {} }),
     /destination/
@@ -215,9 +218,6 @@ test('missing destinations and duplicate logical rule IDs fail before provisioni
 
 test('no-data coverage cannot be claimed without an independent watchdog reference', () => {
   const config = configured()
-  if (!config.enabled) {
-    throw new Error('Expected enabled fixture')
-  }
   const sqlAlerts = config.sqlAlerts.map((rule) => ({
     ...rule,
     verification: { ...rule.verification, watchdog: '' }
@@ -227,9 +227,6 @@ test('no-data coverage cannot be claimed without an independent watchdog referen
 
 test('invalid SQL shape and unsupported recurrence bounds fail locally', () => {
   const config = configured()
-  if (!config.enabled) {
-    throw new Error('Expected enabled fixture')
-  }
   assert.throws(
     () =>
       validateMonitoring({

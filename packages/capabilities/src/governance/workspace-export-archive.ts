@@ -48,19 +48,10 @@ export type WorkspaceExportSnapshot = {
  * gone on purpose — in a single document they are `doc.members.length`, not
  * a header a reader has to trust.
  */
-type WorkspaceExportDocument = {
+type WorkspaceExportDocument = WorkspaceExportSnapshot & {
   readonly schemaVersion: number
-  readonly exportId: string
-  readonly generatedAt: string
   /** The rendered README — see {@link renderWorkspaceExportReadme}. */
   readonly readme: string
-  readonly workspace: Workspace
-  readonly members: ReadonlyArray<Member>
-  readonly invitations: ReadonlyArray<Invitation>
-  readonly apiTokens: ReadonlyArray<ApiToken>
-  readonly webhookEndpoints: ReadonlyArray<WorkspaceExportWebhookEndpoint>
-  readonly auditEvents: ReadonlyArray<AuditEvent>
-  readonly notifications: ReadonlyArray<Notification>
 }
 
 /** The README embedded in every export. Describes each field so the document explains itself offline. */
@@ -80,7 +71,7 @@ export function renderWorkspaceExportReadme(snapshot: WorkspaceExportSnapshot): 
     '  The exported workspace record.',
     '',
     'members',
-    '  [{ id, name, email, role, systemRole }]',
+    '  [{ id, name, email, role, systemRole, banned }]',
     '  Current members. `role` is the workspace role (owner | admin | member);',
     '  `systemRole` is the account-level Better Auth role (admin | user).',
     '',
@@ -90,7 +81,7 @@ export function renderWorkspaceExportReadme(snapshot: WorkspaceExportSnapshot): 
     '  rejected | canceled.',
     '',
     'apiTokens',
-    '  [{ id, name, prefix, scopes, lastUsedAt, createdAt }]',
+    '  [{ id, name, prefix, scopes, lastUsedAt, expiresAt, replacedByTokenId, createdAt }]',
     '  Active API token metadata only. The secret is shown once at creation and',
     '  is never stored or exported; `prefix` is the first characters for',
     '  recognition. `scopes` is a subset of read | write | admin.',
@@ -99,21 +90,21 @@ export function renderWorkspaceExportReadme(snapshot: WorkspaceExportSnapshot): 
     '  [{ id, url, enabled, events, successRate, deliveries: [...] }]',
     '  Registered endpoints without their signing secret. Each `deliveries`',
     '  entry is { id, endpointId, eventType, status, attempts, lastAttemptAt,',
-    '  nextAttemptAt, responseStatus }.',
+    '  nextAttemptAt, responseStatus, payload, requestHeaders, responseBody, replayedFrom }.',
     '',
     'auditEvents',
-    '  [{ id, eventType, targetType, targetId, actor, createdAt }]',
+    '  [{ id, eventType, targetType, targetId, actor, actorType, createdAt }]',
     '  The complete workspace audit trail, newest first. `actor` is the display',
     '  name of the acting user, or "system".',
     '',
     'notifications',
-    '  [{ id, title, message, createdAt, read }]',
+    '  [{ id, kind, title, message, event (optional), createdAt, read }]',
     '  Workspace-wide notifications. Notifications addressed to one user are',
     '  personal data of that user and are not part of a workspace export.',
     '',
-    'Data subject requests: this archive plus the account deletion flow is how a',
-    'GDPR access or erasure request is served. See the governance documentation',
-    '(docs/governance/data-export) in the deployed application.',
+    'This archive covers workspace records. For individual access requests,',
+    'use the personal data export in account settings. Use account deletion',
+    'for individual erasure requests.',
     ''
   ].join('\n')
 }

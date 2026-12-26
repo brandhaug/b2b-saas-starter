@@ -1,3 +1,6 @@
+import { articleRequestMatcher } from './docs-articles'
+import { AUDIT_EVENT_TYPES } from '@b2b-saas-starter/capabilities/governance/audit-event-taxonomy'
+import { waitForHydration } from './hydration'
 import { expect, test } from '@playwright/test'
 import { signInAsOwner } from './authentication'
 import { isolatedClientIp } from './test-isolation'
@@ -31,9 +34,7 @@ test('public homepage exposes every request stage and optional caller evidence',
   })
   await expect(contract).toBeVisible()
   // Native anchor scrolling works before React attaches the current-step handler.
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page
     .getByRole('navigation', { name: 'Follow the request' })
     .getByRole('link', { name: /Contract/ })
@@ -59,9 +60,12 @@ test('the homepage renders the live seed numbers and the real overview payload',
   page
 }) => {
   await page.goto('/')
-  // The demo strip reads the same actorless projection the REST endpoint
-  // serves, so the numbers are the seed's own.
-  await expect(page.getByText('Audit event types')).toBeVisible()
+  // The demo strip counts event types in the taxonomy, regardless of the seeded history.
+  const auditLabel = page.getByText('Audit event types', { exact: true })
+  await expect(auditLabel).toBeVisible()
+  await expect(auditLabel.locator('xpath=following-sibling::dd')).toHaveText(
+    String(AUDIT_EVENT_TYPES.length)
+  )
   // The REST snippet embeds the workspace the curl line targets — the seed
   // workspace's real name, not a hand-written placeholder.
   await expect(page.getByText(/"name": "Starter Lab"/).first()).toBeVisible()
@@ -86,9 +90,8 @@ for (const { entry, locale } of [
 test('knowledge search loads metadata without downloading article bodies', async ({
   page
 }) => {
-  // The E2E server is Vite dev, where compiled article requests retain .mdx.
   const articleRequests: Array<string> = []
-  const articles = /\/content\/docs\/.*\.mdx(?:\?|$)/
+  const articles = articleRequestMatcher()
   await page.route(articles, (route) => {
     articleRequests.push(route.request().url())
     return route.abort()
@@ -96,9 +99,7 @@ test('knowledge search loads metadata without downloading article bodies', async
   // Knowledge search belongs to the public header; credential entry has its
   // own focused shell. Wait for the header's hydration gate before clicking.
   await page.goto('/')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page
     .getByRole('button', { name: 'Search', exact: true })
     .filter({ visible: true })
@@ -118,6 +119,16 @@ test('knowledge search loads metadata without downloading article bodies', async
   await expect(
     page.getByRole('heading', { name: 'Install and run', exact: true })
   ).toBeVisible()
+  const contents = page.getByRole('navigation', { name: 'On this page' })
+  await expect(contents.getByRole('link', { name: 'Install and run' })).toBeVisible()
+  await page
+    .getByRole('article')
+    .getByRole('link', { name: 'Seed workspace', exact: true })
+    .click()
+  await expect(
+    page.getByRole('heading', { name: 'Seed workspace', level: 1 })
+  ).toBeVisible()
+  await expect(contents).toHaveCount(0)
 })
 
 test('unauthenticated workspace visit redirects to sign-in', async ({ page }) => {

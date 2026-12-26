@@ -301,11 +301,31 @@ describe('mcp oauth authorization server', () => {
 
             const [savedConsent] = yield* Effect.promise(() =>
               db
-                .select({ resources: oauthConsent.resources })
+                .select()
                 .from(oauthConsent)
                 .where(eq(oauthConsent.userId, UserId.make(userId)))
             )
-            expect(Array.isArray(savedConsent?.resources)).toBe(true)
+            if (!savedConsent) {
+              return yield* Effect.die('Expected persisted consent')
+            }
+            expect(savedConsent.resources).toEqual([resource])
+            expect(savedConsent.grantVersion).toBe(0)
+            function refresh(refreshToken: string) {
+              return Effect.promise(() =>
+                auth.instance.handler(
+                  new Request('http://localhost:3071/api/auth/oauth2/token', {
+                    method: 'POST',
+                    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+                    body: new URLSearchParams({
+                      grant_type: 'refresh_token',
+                      refresh_token: refreshToken,
+                      client_id: clientId,
+                      resource
+                    })
+                  })
+                )
+              )
+            }
             // 4. The client exchanges the code.
             const tokenResponse = yield* Effect.promise(() =>
               auth.instance.handler(
@@ -390,7 +410,7 @@ describe('mcp oauth authorization server', () => {
             expect(payload[MCP_WORKSPACE_ID_CLAIM]).toBe(workspace.id)
             expect(payload[MCP_WORKSPACE_SLUG_CLAIM]).toBe(`${resourceName}-co`)
             expect(payload[MCP_WORKSPACE_ROLE_CLAIM]).toBe('owner')
-            expect(payload[MCP_CONSENT_CLAIM]).toEqual(expect.stringMatching(/:0$/))
+            expect(payload[MCP_CONSENT_CLAIM]).toBe(`${savedConsent.id}:0`)
             const issuing = yield* auth.api.getSession({ headers })
             expect(payload[MCP_SESSION_ID_CLAIM]).toBe(issuing?.session.id)
             if (scenario.expireSession) {
@@ -416,20 +436,7 @@ describe('mcp oauth authorization server', () => {
               expect(retainedRefresh?.sessionId).toBe(issuing.session.id)
               // Better Auth passes the session to issuance only while it is
               // active, so an assistant refresh ends with its issuing session.
-              const expiredRefresh = yield* Effect.promise(() =>
-                auth.instance.handler(
-                  new Request('http://localhost:3071/api/auth/oauth2/token', {
-                    method: 'POST',
-                    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-                    body: new URLSearchParams({
-                      grant_type: 'refresh_token',
-                      refresh_token: tokens.refresh_token,
-                      client_id: clientId,
-                      resource
-                    })
-                  })
-                )
-              )
+              const expiredRefresh = yield* refresh(tokens.refresh_token)
               expect(expiredRefresh.status).toBe(403)
               expect(yield* Effect.promise(() => expiredRefresh.json())).toMatchObject({
                 error: 'invalid_grant'
@@ -458,23 +465,10 @@ describe('mcp oauth authorization server', () => {
                     )
                   )
               )
-              expect(retained?.revokedAt).not.toBe(null)
+              expect(retained).toMatchObject({ revokedAt: expect.any(Date) })
               return
             }
-            const refreshResponse = yield* Effect.promise(() =>
-              auth.instance.handler(
-                new Request('http://localhost:3071/api/auth/oauth2/token', {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/x-www-form-urlencoded' },
-                  body: new URLSearchParams({
-                    grant_type: 'refresh_token',
-                    refresh_token: tokens.refresh_token,
-                    client_id: clientId,
-                    resource
-                  })
-                })
-              )
-            )
+            const refreshResponse = yield* refresh(tokens.refresh_token)
             expect(refreshResponse.status).toBe(200)
             const refreshed = yield* decodeTokenPair(
               yield* Effect.promise(() => refreshResponse.json())
@@ -518,24 +512,16 @@ describe('mcp oauth authorization server', () => {
                 .from(oauthConsent)
                 .where(eq(oauthConsent.userId, UserId.make(userId)))
             )
-            expect(`${removedResource?.id}:${removedResource?.grantVersion}`).not.toBe(
-              payload[MCP_CONSENT_CLAIM]
-            )
-            const deniedRefresh = yield* Effect.promise(() =>
-              auth.instance.handler(
-                new Request('http://localhost:3071/api/auth/oauth2/token', {
-                  method: 'POST',
-                  headers: { 'content-type': 'application/x-www-form-urlencoded' },
-                  body: new URLSearchParams({
-                    grant_type: 'refresh_token',
-                    refresh_token: refreshed.refresh_token,
-                    client_id: clientId,
-                    resource
-                  })
-                })
-              )
-            )
-            expect(deniedRefresh.status).toBeGreaterThanOrEqual(400)
+            expect(removedResource).toMatchObject({
+              id: savedConsent.id,
+              grantVersion: 1,
+              resources: []
+            })
+            const deniedRefresh = yield* refresh(refreshed.refresh_token)
+            expect(deniedRefresh.status).toBe(403)
+            expect(yield* Effect.promise(() => deniedRefresh.json())).toMatchObject({
+              error: 'consent_required'
+            })
             yield* Effect.promise(() =>
               db
                 .update(oauthConsent)
@@ -548,9 +534,11 @@ describe('mcp oauth authorization server', () => {
                 .from(oauthConsent)
                 .where(eq(oauthConsent.userId, UserId.make(userId)))
             )
-            expect(
-              `${restoredResource?.id}:${restoredResource?.grantVersion}`
-            ).not.toBe(payload[MCP_CONSENT_CLAIM])
+            expect(restoredResource).toMatchObject({
+              id: savedConsent.id,
+              grantVersion: 2,
+              resources: [resource]
+            })
           })
         )
     )
@@ -601,7 +589,7 @@ describe('mcp oauth authorization server', () => {
               .from(assistantSessionAuthority)
               .where(eq(assistantSessionAuthority.sessionId, current.session.id))
           )
-          expect(revoked?.revokedAt).not.toBe(null)
+          expect(revoked).toMatchObject({ revokedAt: expect.any(Date) })
         })
       )
   )
@@ -624,7 +612,7 @@ describe('mcp oauth authorization server', () => {
             .from(assistantSessionAuthority)
             .where(eq(assistantSessionAuthority.sessionId, current.session.id))
         )
-        expect(retained?.revokedAt).not.toBe(null)
+        expect(retained).toMatchObject({ revokedAt: expect.any(Date) })
       })
     )
   )

@@ -2,7 +2,7 @@
 
 Workspace-scoped credentials with expiry, guided replacement, and revocation.
 
-Canonical: /en/docs/capability-interfaces/api-tokens
+Canonical: /docs/capability-interfaces/api-tokens
 Source: apps/web/content/docs/capability-interfaces/api-tokens.mdx
 Language: en
 

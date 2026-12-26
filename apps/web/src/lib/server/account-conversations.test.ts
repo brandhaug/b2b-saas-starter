@@ -11,6 +11,7 @@ import {
 } from './account-conversations.effects'
 import type * as AuthModule from './auth'
 const actor = vi.hoisted(() => ({ userId: 'usr_departed' }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
@@ -53,7 +54,7 @@ describe('identity-owned retained conversation deletion', () => {
         directory.get('account-retained')
       )
     )
-    expect(stored?.deletedAt).not.toBeNull()
+    expect(stored?.deletedAt).toEqual(expect.any(String))
   })
 
   it('another account cannot enumerate or delete the retained conversation', async () => {
@@ -67,9 +68,12 @@ describe('identity-owned retained conversation deletion', () => {
       )
     )
     const result = await loadOwnedConversationsHandler()
-    expect(
-      result.ok && result.value.some((entry) => entry.id === 'account-private')
-    ).toBe(false)
+    expect(result).toMatchObject({
+      ok: true,
+      value: expect.not.arrayContaining([
+        expect.objectContaining({ id: 'account-private' })
+      ])
+    })
     expect(
       await deleteOwnedConversationHandler({ conversationId: 'account-private' })
     ).toEqual({ ok: true, value: undefined })

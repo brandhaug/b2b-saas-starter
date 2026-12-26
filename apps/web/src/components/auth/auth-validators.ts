@@ -33,3 +33,13 @@ export function passwordValidator({ value }: { value: string }): string | undefi
   }
   return
 }
+
+export function confirmNewPassword(value: string, password: string) {
+  if (value.length === 0) {
+    return m.form_confirm_password()
+  }
+  if (value !== password) {
+    return m.passwords_do_not_match()
+  }
+  return null
+}

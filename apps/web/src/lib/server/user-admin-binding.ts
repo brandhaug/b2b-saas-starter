@@ -1,5 +1,6 @@
 import { type PlatformUserAdminBinding } from '@b2b-saas-starter/capabilities/governance/platform-user-admin'
 
+import { webMemberBinding } from './member-binding'
 import { sessionCall } from './plugin-call'
 
 /**
@@ -21,18 +22,7 @@ export const webUserAdminBinding: PlatformUserAdminBinding = {
       api.unbanUser({ body: { userId: input.userId }, headers })
     )
   },
-  setMemberRole: async (input) => {
-    await sessionCall((api, headers) =>
-      api.updateMemberRole({
-        body: {
-          role: input.role,
-          memberId: input.memberId,
-          organizationId: input.workspaceId
-        },
-        headers
-      })
-    )
-  },
+  setMemberRole: webMemberBinding.changeRole,
   // Both impersonation endpoints answer with cookies (the target's session
   // cookie plus the signed `admin_session` cookie holding the admin's own
   // token, and the reverse on stop). `tanstackStartCookies()` forwards them to

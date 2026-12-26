@@ -5,6 +5,8 @@ import { pageTitle } from '@/components/page/page-title'
 import { workspaceRouteError } from '@/components/workspace-route-error'
 import { WorkspaceAuditPage } from '@/components/workspace-audit-page'
 import {
+  AUDIT_SEARCH_KEYS,
+  type AuditSearch,
   auditFiltersFromSearch,
   auditViewFromSearch,
   type ApplyWorkspaceAuditSearch
@@ -27,39 +29,17 @@ const AuditRouteError = workspaceRouteError({
  * and lets the router re-run the loader per change. Lenient on purpose — an
  * unknown event type or an undecodable cursor addresses an empty result, not
  * an error (mirrors the capability's read contract).
- *
- * The search keys are picked with `pickOptionalStrings`, not effect/Schema:
- * `validateSearch` runs client-side in the route shell the whole route tree
- * carries, and a Schema construct here would pin the 145 kB Effect Schema
- * chunk onto every page — the same trade the auth-flow routes make
- * (see apps/web's intent node).
  */
-const AUDIT_SEARCH_KEYS: ReadonlyArray<string> = [
-  'actor',
-  'eventType',
-  'since',
-  'until',
-  'cursor',
-  'event',
-  'view'
-]
-
-type AuditSearch = {
-  readonly actor?: string | undefined
-  readonly eventType?: string | undefined
-  readonly since?: string | undefined
-  readonly until?: string | undefined
-  readonly event?: string | undefined
-  readonly cursor?: string | undefined
-  readonly view?: string | undefined
-}
-
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the router hands `validateSearch` an untyped record; `pickOptionalStrings` (which carries the same exemption) is the parse step
 function decodeSearch(search: unknown): AuditSearch {
   return pickOptionalStrings(search, AUDIT_SEARCH_KEYS)
 }
 
-function auditQuery(actorId: string, workspaceSlug: string, search: AuditSearch) {
+export function auditQuery(
+  actorId: string,
+  workspaceSlug: string,
+  search: AuditSearch
+) {
   return pageQueryOptions(['workspace-audit', actorId, workspaceSlug, search], () =>
     loadWorkspaceAuditEventsServerFn({
       data: {
@@ -94,8 +74,6 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/audit')({
   })
 })
 
-/** Thin wrapper: hands the router's data and navigator to the page so tests
- * render the page with plain props — no route tree, no mocked hooks. */
 function WorkspaceAuditRoute() {
   const { workspaceSlug } = Route.useParams()
   const search = Route.useSearch()

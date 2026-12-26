@@ -5,7 +5,6 @@ import { runCapabilities } from '@/lib/capabilities'
 import { exchangeRow, type AuthExchange, type ExchangeRow } from './exchanges'
 import {
   readAndReportBody,
-  readRequestUserId,
   readResponseUserId,
   writeAndReport,
   type AuthAuditContext,
@@ -138,20 +137,11 @@ export const recordAuthAudit = Effect.fn('AuthAudit.record')(function* (
     actorUserId = yield* readAndReportBody(readResponseUserId(response))
   }
 
-  let targetUserId: UserId | null = context?.targetUserId ?? null
-  for (const source of row.targetFrom ?? []) {
-    if (targetUserId !== null) {
-      break
-    }
-    if (
-      source === 'request' &&
-      context?.targetUserId === undefined &&
-      context?.request !== undefined
-    ) {
-      targetUserId = yield* readAndReportBody(readRequestUserId(context.request))
-    } else if (source === 'response' && response.ok) {
-      targetUserId = yield* readAndReportBody(readResponseUserId(response))
-    }
+  let targetUserId = context?.targetUserId ?? null
+  if (row.targetFrom === 'response') {
+    targetUserId = response.ok
+      ? yield* readAndReportBody(readResponseUserId(response))
+      : null
   }
 
   const input = authAuditInput({

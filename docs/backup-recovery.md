@@ -54,9 +54,11 @@ the key separate from bucket credentials. Follow the
 
 Enable object versioning or object lock when the provider supports it. The tool
 keeps one authenticated completed backup for each of the newest 30 UTC days. It
-deletes both objects for older completed backups. Interrupted uploads, orphaned
-objects, malformed names, and completion records that fail authentication do
-not count toward the 30 days and are left for operator review.
+deletes each expired payload before its completion record. If cleanup stops
+between those steps, the next prune removes an authenticated record only if
+its missing payload would still be expired. Interrupted uploads, other orphaned
+objects, malformed names and unauthenticated records stay outside retention
+counts for operator review. A failed download stops pruning.
 
 ## Optional Alchemy setup
 

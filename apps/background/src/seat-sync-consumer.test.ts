@@ -1,86 +1,27 @@
-import { WebhookEndpointId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import {
-  Billing,
-  type ProcessProviderEventInput,
-  type ProcessProviderEventResult,
-  type ReconcileWorkspaceInput,
-  type SeatSyncResult
+  type Billing,
+  type ReconcileWorkspaceInput
 } from '@b2b-saas-starter/capabilities/billing/billing'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import {
   BillingQueueMessage,
   SeatSyncQueueMessage
 } from '@b2b-saas-starter/capabilities/billing/seat-sync'
-import {
-  AuditEventLog,
-  type RecordAuditEventInput
-} from '@b2b-saas-starter/capabilities/governance/audit-event-log'
+import { type RecordAuditEventInput } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import { Effect, Layer } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 
-import { processSeatSyncMessage } from './seat-sync-consumer.ts'
+import { deliverSeatSync, processSeatSyncMessage } from './seat-sync-consumer.ts'
+import { readDelivery, type DeliveryOutcome } from './queue-consumer.ts'
+
 import {
-  consumerInvocation,
-  readDelivery,
-  type DeliveryOutcome
-} from './queue-consumer.ts'
-
-/**
- * The seat-sync consumer against a recording `Billing` stub: the outcomes the
- * queue acts on. Sync decisions themselves are the capability's (covered in
- * `packages/capabilities/src/billing/billing.test.ts`); what this owns is the
- * boundary — malformed messages ack, honest no-ops ack, provider failures
- * reach the consumer entry's retry fold.
- */
-
-type SyncCall = { readonly workspaceId: WorkspaceId; readonly reason: string }
-
-function stubBilling(
-  calls: Array<SyncCall>,
-  result: () => Effect.Effect<SeatSyncResult, CapabilityUnavailable>,
-  reconciles: Array<ReconcileWorkspaceInput> = [],
-  providerEvents: Array<string> = []
-) {
-  return Layer.succeed(Billing)({
-    configured: Effect.succeed(false),
-    currentPlanForWorkspace: () => Effect.die('unused'),
-    workspaceDeletionAllowed: () => Effect.die('unused'),
-    lifecycleStatus: Effect.die('unused'),
-    displayedPlans: Effect.die('unused'),
-    currentPlan: Effect.die('not used here'),
-    synchronizationStatus: Effect.die('not used here'),
-    processProviderEvent: (input: ProcessProviderEventInput) =>
-      Effect.sync(() => {
-        providerEvents.push(input.providerEventId)
-        return {
-          outcome: 'applied',
-          providerEventId: input.providerEventId
-        } satisfies ProcessProviderEventResult
-      }),
-    recordProviderEvent: () => Effect.die('not used here'),
-    reconcileWorkspace: (input) =>
-      Effect.sync(() => {
-        reconciles.push(input)
-        return { workspaceId: input.workspaceId, outcome: 'current', drift: [] }
-      }),
-    reconcileBatch: () => Effect.die('not used here'),
-    startCheckout: () => Effect.die('not used here'),
-    startPortalSession: () => Effect.die('not used here'),
-    syncSeats: (input: SyncCall) =>
-      Effect.tap(result(), () => Effect.sync(() => calls.push(input)))
-  })
-}
-
-function stubAudit(calls: Array<RecordAuditEventInput>) {
-  return Layer.succeed(AuditEventLog)({
-    get: () => Effect.die('unused in seat-sync tests'),
-    list: () => Effect.die('unused in seat-sync tests'),
-    listGlobal: Effect.die('unused in seat-sync tests'),
-    record: (input) => Effect.sync(() => calls.push(input)),
-    prepareRecord: () => Effect.die('unused in seat-sync tests')
-  })
-}
-
+  stubBilling,
+  stubAudit,
+  failingBillingEnv,
+  operatorRetryMessage,
+  type SyncCall
+} from './test/billing.ts'
 function run(
   body: unknown,
   billing: Layer.Layer<Billing>,
@@ -98,13 +39,6 @@ const message = {
   kind: 'billing.seat_sync',
   workspaceId: 'wrk_starter',
   reason: 'member_added'
-}
-
-const operatorRetryMessage = {
-  kind: 'billing.seat_sync',
-  workspaceId: 'wrk_starter',
-  reason: 'operator_retry',
-  operatorId: 'operator@example.com'
 }
 
 describe('readDelivery', () => {
@@ -150,9 +84,10 @@ describe('processSeatSyncMessage', () => {
       const calls: Array<SyncCall> = []
       const { outcome } = yield* run(
         message,
-        stubBilling(calls, () =>
-          Effect.succeed({ outcome: 'no_subscription', quantity: null })
-        )
+        stubBilling({
+          calls,
+          result: () => Effect.succeed({ outcome: 'no_subscription', quantity: null })
+        })
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
       expect(calls).toEqual([{ workspaceId: 'wrk_starter', reason: 'member_added' }])
@@ -171,7 +106,7 @@ describe('processSeatSyncMessage', () => {
           workspaceId: 'wrk_starter',
           subscription: { customerId: 'cus_starter', subscriptionId: 'sub_starter' }
         },
-        stubBilling([], () => Effect.die('seat sync must not run'), [], providerEvents)
+        stubBilling({ providerEvents })
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
       expect(providerEvents).toEqual(['evt_queue'])
@@ -182,25 +117,45 @@ describe('processSeatSyncMessage', () => {
     Effect.gen(function* () {
       const { outcome } = yield* run(
         message,
-        stubBilling([], () => Effect.succeed({ outcome: 'synced', quantity: 5 }))
+        stubBilling({
+          result: () => Effect.succeed({ outcome: 'synced', quantity: 5 })
+        })
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
     })
   )
 
-  it.effect('records an operator retry before reconciliation', () =>
+  it.effect('audits an operator retry only after reconciliation settles', () =>
     Effect.gen(function* () {
       const audit: Array<RecordAuditEventInput> = []
+      const reconciles: Array<ReconcileWorkspaceInput> = []
+      const failure = new CapabilityUnavailable({
+        capability: 'billing',
+        reason: 'stripe request failed'
+      })
+      expect(
+        yield* Effect.flip(
+          run(operatorRetryMessage, stubBilling({ reconciles, failure }), audit)
+        )
+      ).toBe(failure)
+      expect(audit).toEqual([])
       const { outcome } = yield* run(
         operatorRetryMessage,
-        stubBilling([], () => Effect.die('syncSeats must not run for operator retry')),
+        stubBilling({ reconciles }),
         audit
+      )
+      expect(reconciles).toEqual(
+        Array.from({ length: 2 }, () => ({
+          workspaceId: 'wrk_starter',
+          reason: 'operator_retry'
+        }))
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
       expect(audit).toMatchObject([
         {
           workspaceId: 'wrk_starter',
           actorType: 'system',
+          operatorRequestId: operatorRetryMessage.operatorRequestId,
           eventType: 'billing.sync_retry_requested',
           targetId: 'wrk_starter',
           metadata: {
@@ -224,11 +179,7 @@ describe('processSeatSyncMessage', () => {
             checkoutSessionId: 'cs_starter'
           }
         },
-        stubBilling(
-          [],
-          () => Effect.die('syncSeats must not run for operator retry'),
-          reconciles
-        ),
+        stubBilling({ reconciles }),
         audit
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
@@ -257,9 +208,10 @@ describe('processSeatSyncMessage', () => {
         {
           kind: 'billing.seat_sync',
           workspaceId: 'wrk_starter',
-          reason: 'operator_retry'
+          reason: 'operator_retry',
+          operatorRequestId: 'request-one'
         },
-        stubBilling(calls, () => Effect.die('not reached')),
+        stubBilling({ calls }),
         audit
       )
       expect(outcome).toBe<DeliveryOutcome>('ack')
@@ -271,10 +223,7 @@ describe('processSeatSyncMessage', () => {
   it.effect('acks a malformed message without calling the capability', () =>
     Effect.gen(function* () {
       const calls: Array<SyncCall> = []
-      const { outcome } = yield* run(
-        { nope: true },
-        stubBilling(calls, () => Effect.die('not reached'))
-      )
+      const { outcome } = yield* run({ nope: true }, stubBilling({ calls }))
       expect(outcome).toBe<DeliveryOutcome>('ack')
       expect(calls).toEqual([])
     })
@@ -285,14 +234,15 @@ describe('processSeatSyncMessage', () => {
       const error = yield* Effect.flip(
         run(
           message,
-          stubBilling([], () =>
-            Effect.fail(
-              new CapabilityUnavailable({
-                capability: 'billing',
-                reason: 'stripe request failed'
-              })
-            )
-          )
+          stubBilling({
+            result: () =>
+              Effect.fail(
+                new CapabilityUnavailable({
+                  capability: 'billing',
+                  reason: 'stripe request failed'
+                })
+              )
+          })
         )
       )
       expect(error._tag).toBe('CapabilityUnavailable')
@@ -301,28 +251,9 @@ describe('processSeatSyncMessage', () => {
 
   it.effect("folds an escaped provider failure into the entry's retry outcome", () =>
     Effect.gen(function* () {
-      // The fold in `consumerInvocation` — outside `withTriggerScope`, so
-      // the wide event exits with the cause before it becomes an outcome —
-      // went from dead code to the load-bearing path for every retryable
-      // consumer when the per-consumer wrapper was deleted. Drive it
-      // directly: a program that fails must answer `retry`.
-      const outcome = yield* consumerInvocation(
-        {},
-        {
-          event: 'seat_sync',
-          delivery: readDelivery(SeatSyncQueueMessage, {
-            id: 'qmsg_fold',
-            body: message,
-            attempts: 1
-          }),
-          program: Effect.fail(
-            new CapabilityUnavailable({
-              capability: 'billing',
-              reason: 'stripe request failed'
-            })
-          ),
-          onFailure: 'retry'
-        }
+      const outcome = yield* deliverSeatSync(
+        { id: 'qmsg_fold', body: message, attempts: 1 },
+        failingBillingEnv
       )
       expect(outcome).toBe<DeliveryOutcome>('retry')
     })

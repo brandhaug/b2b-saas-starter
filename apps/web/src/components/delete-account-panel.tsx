@@ -46,18 +46,15 @@ export function DeleteAccountPanel({
 }) {
   const [confirming, setConfirming] = useState(false)
 
-  const remove = useServerAction(
-    (input: { readonly password: string }) => deleteAccount(input),
-    {
-      failureMessage: m.delete_account_failed(),
-      describeFailure: describeDeleteFailure,
-      // The next view of this account belongs to `/sign-in`, loaded fresh.
-      invalidate: false,
-      onSuccess: () => {
-        window.location.assign('/sign-in')
-      }
+  const remove = useServerAction(deleteAccount, {
+    failureMessage: m.delete_account_failed(),
+    describeFailure: describeDeleteFailure,
+    // The next view of this account belongs to `/sign-in`, loaded fresh.
+    invalidate: false,
+    onSuccess: () => {
+      window.location.assign('/sign-in')
     }
-  )
+  })
   const form = useForm({
     defaultValues: { password: '' },
     onSubmit: async ({ value }) => {
@@ -198,12 +195,7 @@ export function DeleteAccountPanel({
           {remove.error}
         </p>
       )}
-      <AlertDialog
-        open={confirming}
-        onOpenChange={(open) => {
-          setConfirming(open)
-        }}
-      >
+      <AlertDialog open={confirming} onOpenChange={setConfirming}>
         <AlertDialogContent>
           <AlertDialogTitle>{m.delete_your_account()}?</AlertDialogTitle>
           <AlertDialogDescription>

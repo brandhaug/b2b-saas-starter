@@ -24,31 +24,27 @@ export function orUnavailable(
     Effect.catchCause(effect, (cause) => {
       const reasons = cause.reasons.map(
         (reason): Cause.Reason<CapabilityUnavailable> => {
+          let error: unknown
           if (Cause.isFailReason(reason)) {
-            return Cause.makeFailReason(
-              narrowedFrom(
-                reason.error,
-                new CapabilityUnavailable({
-                  capability,
-                  reason: persistenceReason(reason.error) ?? passedReason(reason.error)
-                })
-              )
-            )
+            error = reason.error
+          } else if (
+            Cause.isDieReason(reason) &&
+            isPersistenceDecodeError(reason.defect)
+          ) {
+            // Drizzle's synchronous mapper throws codec errors as defects.
+            error = reason.defect
+          } else {
+            return reason
           }
-          // Drizzle's synchronous row mapper throws codec errors as defects.
-          // Preserve all other defects and interruptions, including mixed causes.
-          if (Cause.isDieReason(reason) && isPersistenceDecodeError(reason.defect)) {
-            return Cause.makeFailReason(
-              narrowedFrom(
-                reason.defect,
-                new CapabilityUnavailable({
-                  capability,
-                  reason: `persistence_decode:${reason.defect.column}:${reason.defect.operation}`
-                })
-              )
+          return Cause.makeFailReason(
+            narrowedFrom(
+              error,
+              new CapabilityUnavailable({
+                capability,
+                reason: persistenceReason(error) ?? passedReason(error)
+              })
             )
-          }
-          return reason
+          )
         }
       )
       return Effect.failCause(Cause.fromReasons(reasons))

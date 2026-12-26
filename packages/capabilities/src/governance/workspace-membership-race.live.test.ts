@@ -1,6 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect, Exit, Layer } from 'effect'
 import { expect, it } from '@effect/vitest'
+import { drizzle } from 'drizzle-orm/d1'
 import { eq } from 'drizzle-orm'
 import {
   workspaceMembers,
@@ -15,19 +16,66 @@ import { Auth } from '../../../auth/src/index.ts'
 import {
   buildAuthLayer,
   provisionAuthD1,
+  type ProvisionedAuthD1,
   signUpSession
 } from '../../../auth/src/test-auth-layer.ts'
 
-// Real plugin requests, real migrated workerd D1. Each pair starts before either
-// finishes; membership reads cannot serve as the final owner invariant.
+// Keep the real plugin and D1 trigger, but hold both writes until the
+// two requests have finished their independent owner checks.
+function gateMembershipWrites(d1: ProvisionedAuthD1['d1']) {
+  const ready = Promise.withResolvers<undefined>()
+  let arrived = 0
+  const client = new Proxy(d1, {
+    get(target, key: keyof typeof d1) {
+      if (key !== 'prepare') {
+        return target[key]
+      }
+      return (query: string) => {
+        const statement = target.prepare(query)
+        if (!/^(?:delete from|update) [^ ]*workspace_members/i.test(query)) {
+          return statement
+        }
+        return new Proxy(statement, {
+          get(prepared, method: keyof typeof statement) {
+            if (method !== 'bind') {
+              return prepared[method]
+            }
+            return (...args: Array<unknown>) => {
+              const bound = prepared.bind(...args)
+              return new Proxy(bound, {
+                get(write, operation: keyof typeof bound) {
+                  if (
+                    operation !== 'run' &&
+                    operation !== 'all' &&
+                    operation !== 'raw'
+                  ) {
+                    return write[operation]
+                  }
+                  return () => {
+                    if (++arrived === 2) {
+                      ready.resolve(undefined)
+                    }
+                    return ready.promise.then<unknown>(() => write[operation]())
+                  }
+                }
+              })
+            }
+          }
+        })
+      }
+    }
+  })
+  return { db: drizzle(client), arrivals: () => arrived }
+}
 for (const operation of ['demote', 'remove', 'leave']) {
   it.live(
     `retains an owner across concurrent plugin ${operation} requests`,
     () =>
       Effect.acquireUseRelease(
         Effect.promise(() => provisionAuthD1()),
-        (fixture) =>
-          Effect.gen(function* () {
+        (fixture) => {
+          const gate = gateMembershipWrites(fixture.d1)
+          return Effect.gen(function* () {
             const a = yield* signUpSession(`owner-a-${operation}@race.test`)
             const b = yield* signUpSession(`owner-b-${operation}@race.test`)
             const auth = yield* Auth.Tag
@@ -93,8 +141,10 @@ for (const operation of ['demote', 'remove', 'leave']) {
             expect(remaining.filter((member) => member.role === 'owner')).toHaveLength(
               1
             )
+            expect(gate.arrivals()).toBe(2)
             expect(results.filter(Exit.isFailure)).toHaveLength(1)
-          }).pipe(Effect.provide(buildAuthLayer(fixture.db))),
+          }).pipe(Effect.provide(buildAuthLayer(gate.db)))
+        },
         (fixture) => Effect.promise(() => fixture.dispose())
       ),
     60_000

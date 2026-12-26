@@ -15,7 +15,7 @@ import { workspaceSubscriptions } from '@b2b-saas-starter/db/schema/billing'
 import { Database, layerFromD1 } from '@b2b-saas-starter/db/service'
 import { DateTime, Effect, Layer } from 'effect'
 import { describe, expect, layer } from '@effect/vitest'
-import { eq, inArray } from 'drizzle-orm'
+import { eq, inArray, sql, and } from 'drizzle-orm'
 
 import {
   AccountLifecycle,
@@ -121,6 +121,70 @@ const contractState = Effect.gen(function* () {
 })
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (it) => {
+  it.effect(
+    'rechecks sole membership after a join just before the deletion fence',
+    () =>
+      Effect.gen(function* () {
+        const db = yield* Database
+        const d1 = yield* TestD1
+        const userId = UserId.make('usr_racing')
+        const workspaceId = WorkspaceId.make('wrk_racing')
+        yield* db
+          .insert(user)
+          .values({ id: userId, email: 'racing@live.test', name: 'Racing' })
+        yield* db
+          .insert(workspaces)
+          .values({ id: workspaceId, slug: 'racing', name: 'Racing' })
+        yield* db
+          .insert(workspaceMembers)
+          .values({ id: 'mem_racing', workspaceId, userId, role: 'owner' })
+        yield* db.run(
+          sql`CREATE TRIGGER join_before_fence BEFORE INSERT ON workspace_deletion_fences WHEN NEW.workspace_id='wrk_racing' BEGIN INSERT INTO workspace_members(id, workspaceId, userId, role) VALUES ('mem_racing_join',NEW.workspace_id,'usr_owner','member'); END`
+        )
+        const failed = yield* Effect.flatMap(AccountLifecycle, (lifecycle) =>
+          lifecycle.prepareDeletion(userId)
+        ).pipe(
+          Effect.flip,
+          Effect.provide(
+            accountLifecycleLayer(d1, makeAdminAccountLifecycleBinding(d1))
+          )
+        )
+        expect(failed).toMatchObject({
+          _tag: 'AccountDeletionBlocked',
+          workspaces: [{ id: workspaceId }]
+        })
+        expect(
+          yield* db
+            .select()
+            .from(workspaceMembers)
+            .where(eq(workspaceMembers.workspaceId, workspaceId))
+        ).toHaveLength(2)
+      })
+  )
+
+  it.effect('plans shared memberships past the D1 binding limit', () =>
+    Effect.gen(function* () {
+      const db = yield* Database
+      const d1 = yield* TestD1
+      yield* db.run(
+        sql`WITH RECURSIVE ids(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM ids WHERE n<101) INSERT INTO workspaces(id,slug,name) SELECT 'wrk_many_'||n,'many-'||n,'Many '||n FROM ids`
+      )
+      for (const userId of ['usr_owner', 'usr_alice']) {
+        yield* db.run(
+          sql`INSERT INTO workspace_members(id, workspaceId, userId, role) SELECT ${userId}||id,id,${userId},'owner' FROM workspaces WHERE slug LIKE 'many-%'`
+        )
+      }
+      const plan = yield* Effect.flatMap(AccountLifecycle, (lifecycle) =>
+        lifecycle.planDeletion(UserId.make('usr_alice'))
+      ).pipe(Effect.provide(accountLifecycleLayer(d1)))
+      const shared = plan.steps.filter((step) =>
+        step.workspace.slug.startsWith('many-')
+      )
+      expect(shared).toHaveLength(101)
+      expect(shared.every((step) => step.action === 'leave')).toBe(true)
+    })
+  )
+
   it.effect(
     'blocks the whole account plan before teardown when a sole workspace has billing obligations',
     () =>
@@ -234,6 +298,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
 
   describe('live account lifecycle contract', () => {
     const cases = accountLifecycleContractCases({
+      workspaceId: WorkspaceId.make('wrk_stuck'),
       stuckOwner: UserId.make('usr_stuck_owner'),
       planner: UserId.make('usr_planner'),
       password: DELETE_PASSWORD,
@@ -511,6 +576,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
             )
         })
 
+        // A target scrub may narrow metadata but must never rewrite a different actor.
+        yield* db.run(
+          sql`CREATE TRIGGER forbid_actor_rewrite BEFORE UPDATE OF actor_user_id ON audit_events WHEN OLD.id='aud_mixed_recipient' BEGIN SELECT RAISE(ABORT,'stale actor'); END`
+        )
         const executed = yield* Effect.flatMap(AccountLifecycle, (lifecycle) =>
           lifecycle.deleteAccount({
             userId: UserId.make('usr_mixed'),
@@ -518,9 +587,18 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
           })
         ).pipe(Effect.provide(accountLifecycleLayer(d1, binding)))
 
-        // The plan `deleteAccount` resolves with is the one the hooks ran,
-        // and the binding calls arrive in the plan's order: leave, delete,
-        // then the verified account delete itself.
+        const removed = yield* db
+          .select()
+          .from(auditEvents)
+          .where(
+            and(
+              eq(auditEvents.eventType, 'workspace_member.removed'),
+              eq(auditEvents.targetId, 'usr_mixed')
+            )
+          )
+        expect(removed).toMatchObject([
+          { actorUserId: null, metadata: { reason: 'account_deleted' } }
+        ])
         expect(hookPlan).toEqual(executed)
         expect(executed.steps.map((step) => step.action).toSorted()).toEqual([
           'delete_workspace',
@@ -533,89 +611,69 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
         ])
 
         // The sole-member workspace is gone; the shared one survives.
-        const solo = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(workspaces)
-            .where(eq(workspaces.id, WorkspaceId.make('wrk_mixed_solo')))
-        )
+        const solo = yield* db
+          .select()
+          .from(workspaces)
+          .where(eq(workspaces.id, WorkspaceId.make('wrk_mixed_solo')))
         expect(solo).toHaveLength(0)
-        const shared = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(workspaces)
-            .where(eq(workspaces.id, WorkspaceId.make('wrk_mixed_shared')))
-        )
+        const shared = yield* db
+          .select()
+          .from(workspaces)
+          .where(eq(workspaces.id, WorkspaceId.make('wrk_mixed_shared')))
         expect(shared).toHaveLength(1)
 
         // The restricting references were detached, not deleted.
-        const detachedAudit = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.id, 'aud_mixed_owned'))
-        )
+        const detachedAudit = yield* db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.id, 'aud_mixed_owned'))
         expect(detachedAudit[0]?.actorUserId).toBeNull()
-        const detachedToken = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(apiTokens)
-            .where(eq(apiTokens.id, ApiTokenId.make('tok_mixed_created')))
-        )
+        const detachedToken = yield* db
+          .select()
+          .from(apiTokens)
+          .where(eq(apiTokens.id, ApiTokenId.make('tok_mixed_created')))
         expect(detachedToken[0]?.createdByUserId).toBeNull()
 
-        const deliveries = yield* Effect.flatMap(Database, (database) =>
-          database.select().from(emailDeliveries)
-        )
+        const deliveries = yield* db.select().from(emailDeliveries)
         expect(deliveries.map((row) => row.id)).toEqual(['email_other_recipient'])
-        const remainingNotifications = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(notifications)
-            .where(
-              inArray(notifications.id, [
-                'notification_mixed_personal',
-                'notification_mixed_other'
-              ])
-            )
-        )
+        const remainingNotifications = yield* db
+          .select()
+          .from(notifications)
+          .where(
+            inArray(notifications.id, [
+              'notification_mixed_personal',
+              'notification_mixed_other'
+            ])
+          )
         expect(remainingNotifications.map((row) => row.id)).toEqual([
           'notification_mixed_other'
         ])
-        const scrubbedAudit = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.id, 'aud_mixed_identity'))
-        )
+        const scrubbedAudit = yield* db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.id, 'aud_mixed_identity'))
         expect(scrubbedAudit[0]?.actorUserId).toBeNull()
         expect(scrubbedAudit[0]?.metadata).toEqual({})
-        const scrubbedRecipientAudit = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.id, 'aud_mixed_recipient'))
-        )
+        const scrubbedRecipientAudit = yield* db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.id, 'aud_mixed_recipient'))
         expect(scrubbedRecipientAudit[0]?.actorUserId).toBe('usr_co_owner')
         expect(scrubbedRecipientAudit[0]?.metadata).toEqual({ role: 'member' })
-        const unrelatedAudit = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.id, 'aud_unrelated_name_prose'))
-        )
+        const unrelatedAudit = yield* db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.id, 'aud_unrelated_name_prose'))
         expect(unrelatedAudit[0]?.metadata).toEqual({
           message: 'Mixed Owner submitted a request'
         })
 
         // The account row itself is gone (the fake's store half), and the
         // `account.deleted` event survived it, actorless.
-        const account = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(user)
-            .where(eq(user.id, UserId.make('usr_mixed')))
-        )
+        const account = yield* db
+          .select()
+          .from(user)
+          .where(eq(user.id, UserId.make('usr_mixed')))
         expect(account).toHaveLength(0)
         expect(
           yield* db
@@ -647,12 +705,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live account lifecycle', (
             .from(oauthClient)
             .where(eq(oauthClient.id, 'client_mixed')))[0]?.userId
         ).toBeNull()
-        const deletedEvents = yield* Effect.flatMap(Database, (database) =>
-          database
-            .select()
-            .from(auditEvents)
-            .where(eq(auditEvents.eventType, 'account.deleted'))
-        )
+        const deletedEvents = yield* db
+          .select()
+          .from(auditEvents)
+          .where(eq(auditEvents.eventType, 'account.deleted'))
         const deleted = deletedEvents.find((row) => row.targetId === 'usr_mixed')
         expect(deleted?.actorUserId).toBeNull()
         expect(deleted?.metadata).toEqual({

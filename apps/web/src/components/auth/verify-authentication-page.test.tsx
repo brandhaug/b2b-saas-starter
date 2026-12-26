@@ -1,7 +1,7 @@
+import { authClientDouble as fake } from '@/test/fake-auth-client'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
-import { authClientDouble as fake } from '@/test/fake-auth-client'
 import { VerifyAuthenticationPage } from './verify-authentication-page'
 import {
   strongAuthenticationStatusServerFn,
@@ -11,10 +11,7 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 import { deferred } from '@/test/deferred'
 import { CapabilityUnavailableError } from '@/lib/capability-error'
 
-vi.mock('@/lib/auth-client', async () => {
-  const { authClientDouble } = await import('@/test/fake-auth-client')
-  return { authClient: authClientDouble }
-})
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported strong-authentication operation outside its Worker runtime.
 vi.mock('@/lib/server/strong-authentication', () => ({
   strongAuthenticationStatusServerFn: vi.fn(),
   verifyCurrentPasswordServerFn: vi.fn()

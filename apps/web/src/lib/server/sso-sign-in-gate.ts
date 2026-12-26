@@ -113,14 +113,17 @@ export function disabledConnectionResponse(
 
 /**
  * The sign-in request's routing keys, parsed at this I/O boundary. Extra
- * keys (password, callbackURL, …) are ignored.
+ * keys like callbackURL survive rewriting the SSO request.
  */
-const SignInBody = Schema.Struct({
-  email: Schema.optional(Schema.String),
-  domain: Schema.optional(Schema.String),
-  providerId: Schema.optional(Schema.String),
-  organizationSlug: Schema.optional(Schema.String)
-})
+const SignInBody = Schema.StructWithRest(
+  Schema.Struct({
+    email: Schema.optional(Schema.String),
+    domain: Schema.optional(Schema.String),
+    providerId: Schema.optional(Schema.String),
+    organizationSlug: Schema.optional(Schema.String)
+  }),
+  [Schema.Record(Schema.String, Schema.Unknown)]
+)
 type SignInBody = typeof SignInBody.Type
 const decodeSignInBody = Schema.decodeUnknownOption(SignInBody)
 
@@ -216,30 +219,48 @@ export function enforceSsoRequired(
   })
 }
 
-/** The SSO half: refuse `POST /sign-in/sso` that resolves to a disabled connection. */
-export function refuseDisabledConnection(
+/** Forward exactly the enabled provider the gate verified, including for domain routing. */
+export function prepareSsoSignIn(
   request: Request,
   exchange: { readonly method: string; readonly pathname: string }
-): Effect.Effect<Response | null> {
+): Effect.Effect<Request | Response> {
   if (!isSsoSignIn(exchange)) {
-    return Effect.succeed(null)
+    return Effect.succeed(request)
   }
   return Effect.gen(function* () {
     const body = yield* readBody(request)
     if (body === null) {
-      return null
+      return request
     }
-    if (
-      body.organizationSlug !== undefined &&
-      body.email === undefined &&
-      body.domain === undefined &&
-      body.providerId === undefined
-    ) {
-      // An organizationSlug addresses one workspace outright — the app never
-      // issues it, and the domain-routing rule does not govern it.
-      return null
+    // Better Auth can select by organization before domain, bypassing
+    // the provider and domain policy supported by this gate.
+    if (body.organizationSlug !== undefined) {
+      return authRefusal(400, 'sso_unsupported_selector', {
+        message: 'Use an email, domain, or provider ID for single sign-on.'
+      })
     }
-    return disabledConnectionResponse(yield* resolveTarget(body))
+    const providerId = body.providerId?.trim() || undefined
+    const domain = body.domain?.trim().toLowerCase() || undefined
+    if (!providerId && !domain && !body.email) {
+      return request
+    }
+    const target = yield* resolveTarget({ providerId, domain, email: body.email })
+    const blocked = disabledConnectionResponse(target)
+    if (blocked !== null) {
+      return blocked
+    }
+    if (Option.isNone(target)) {
+      return request
+    }
+    // The plugin otherwise repeats domain selection in storage order, which
+    // can disagree with the gate's exact-domain preference and tie breaker.
+    const headers = new Headers(request.headers)
+    headers.delete('content-length')
+    return new Request(request, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ ...body, providerId: target.value.providerId })
+    })
   }).pipe(
     // Fail closed: an SSO sign-in whose connection could not be read must not
     // start the IdP flow on the chance that the connection is enabled.

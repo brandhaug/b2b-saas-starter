@@ -51,10 +51,13 @@ describe('localized public URLs', () => {
 
 describe('server locale isolation', () => {
   it('keeps concurrent public requests in their own locale context', async () => {
+    const bothEntered = Promise.withResolvers<undefined>()
+    let entered = 0
     async function resolve() {
-      await new Promise<void>((_resolve) => {
-        _resolve()
-      })
+      if (++entered === 2) {
+        bothEntered.resolve(undefined)
+      }
+      await bothEntered.promise
       return new Response(getLocale())
     }
     const [english, norwegian] = await Promise.all([

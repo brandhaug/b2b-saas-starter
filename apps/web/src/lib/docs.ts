@@ -43,23 +43,12 @@ const loadAllDocMetaServerFn = createServerFn({ method: 'GET' }).handler(
   }
 )
 
-/** Module path for one doc, or `undefined` when no such article exists. */
-function docPath(category: string, slug: string): string | undefined {
-  const path = `../../content/docs/${category}/${slug}.mdx`
-  return Object.hasOwn(modules, path) ? path : undefined
-}
-
-/**
- * The lazy loader for one doc module, or `undefined` for an unknown
- * category/slug pair — the one resolve both `loadDoc` and `getDocComponent`
- * build on.
- */
 function docLoader(
   category: string,
   slug: string
 ): (() => Promise<DocModule>) | undefined {
-  const path = docPath(category, slug)
-  return path === undefined ? undefined : modules[path]
+  const path = `../../content/docs/${category}/${slug}.mdx`
+  return Object.hasOwn(modules, path) ? modules[path] : undefined
 }
 
 let metadata: ReadonlyArray<DocMeta> | undefined
@@ -103,10 +92,7 @@ export function getDocComponent(
   }
   let component = componentCache.get(`${category}/${slug}`)
   if (component === undefined) {
-    component = lazy(async () => {
-      const mod = await load()
-      return { default: mod.default }
-    })
+    component = lazy(load)
     componentCache.set(`${category}/${slug}`, component)
   }
   return component

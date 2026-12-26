@@ -20,7 +20,7 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { pageQueryOptions } from '@/lib/page-query'
 import { pageTitle } from '@/components/page/page-title'
 import { WorkspaceAssistantPage } from '@/components/workspace-assistant-page'
-import { askAssistantServerFn, loadAssistantPageServerFn } from '@/lib/server/assistant'
+import { loadAssistantPageServerFn } from '@/lib/server/assistant'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
 const conversationPorts: ConversationPorts = {
@@ -73,8 +73,6 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/assistant')({
   })
 })
 
-/** Thin wrapper: hands the loader payload and the real server fn to the page
- * so tests render the page with plain props — no route tree, no mocked hooks. */
 function WorkspaceAssistantRoute() {
   const { workspaceSlug } = Route.useParams()
   const { session } = Route.useRouteContext()
@@ -85,7 +83,6 @@ function WorkspaceAssistantRoute() {
     <WorkspaceAssistantPage
       workspaceSlug={workspaceSlug}
       data={data}
-      ask={askAssistantServerFn}
       persistent={{
         actorId: session.user.id,
         ports: conversationPorts,

@@ -15,14 +15,14 @@ const finding = {
   Severity: 'HIGH',
   Title: 'private-scanner-detail'
 }
-function report(version: string, vulnerable = false) {
+function report(version: string, vulnerable = false, name = 'example') {
   return {
     SchemaVersion: 2,
     Results: [
       {
         Target: 'pnpm-lock.yaml',
         Type: 'pnpm',
-        Packages: [{ Name: 'example', Version: version }],
+        Packages: [{ Name: name, Version: version }],
         Vulnerabilities: vulnerable ? [finding] : []
       }
     ]
@@ -36,12 +36,44 @@ const scenarios = [
   { name: 'downgraded vulnerable version fails', base: report('3.0.0'), code: 1 },
   {
     name: 'new vulnerable package fails',
-    base: { SchemaVersion: 2, Results: [] },
+    base: report('1.0.0', false, 'other'),
     code: 1
   },
   {
     name: 'missing inventory fails closed',
-    base: { SchemaVersion: 2, Results: [{ Type: 'pnpm' }] },
+    base: { SchemaVersion: 2, Results: [{ Target: 'pnpm-lock.yaml', Type: 'pnpm' }] },
+    clean: true,
+    code: 1
+  },
+  {
+    name: 'empty base fails closed',
+    base: { SchemaVersion: 2, Results: [] },
+    clean: true,
+    code: 1
+  },
+  {
+    name: 'missing current packages fails closed',
+    base: report('1.0.0'),
+    current: {
+      SchemaVersion: 2,
+      Results: [{ Target: 'pnpm-lock.yaml', Type: 'pnpm' }]
+    },
+    code: 1
+  },
+  {
+    name: 'empty full scan fails closed',
+    base: report('1.0.0'),
+    full: true,
+    current: { SchemaVersion: 2, Results: [] },
+    code: 1
+  },
+  {
+    name: 'empty current packages fails closed',
+    base: report('1.0.0'),
+    current: {
+      SchemaVersion: 2,
+      Results: [{ Target: 'pnpm-lock.yaml', Type: 'pnpm', Packages: [] }]
+    },
     code: 1
   },
   { name: 'invalid JSON fails closed', base: 'invalid', code: 1 },
@@ -90,7 +122,7 @@ if (${scenario.scannerFailure ?? false}) process.exit(2);
 if (args[0] === 'fs') {
   const input = readFileSync(args.at(-1) + '/pnpm-lock.yaml', 'utf8');
   const base = ${JSON.stringify(scenario.base)};
-  const report = input === 'base' ? base : ${JSON.stringify(report('2.0.0', !scenario.clean))};
+  const report = input === 'base' ? base : ${JSON.stringify(scenario.current ?? report('2.0.0', !scenario.clean))};
   writeFileSync(args[args.indexOf('--output') + 1], typeof report === 'string' ? report : JSON.stringify(report));
 } else if (args[0] === 'convert') {
   const report = JSON.parse(readFileSync(args.at(-1), 'utf8'));
@@ -118,5 +150,8 @@ if (args[0] === 'fs') {
   assert.ifError(result.error)
   assert.equal(result.signal, null)
   assert.equal(result.status, scenario.code, result.stdout + result.stderr)
+  if (scenario.code === 1 && !scenario.name.endsWith('fails closed')) {
+    assert.match(result.stdout, /CVE-2099-12345 example@2.0.0/)
+  }
   assert.doesNotMatch(result.stdout + result.stderr, /private-scanner-detail/)
 })

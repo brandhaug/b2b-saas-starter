@@ -65,7 +65,7 @@ function sanitizeAttribute(value: unknown) {
   } else if ('boolValue' in scalar) {
     candidate = scalar.boolValue
   }
-  if (diagnosticFields({ [value.key]: candidate })[value.key] === undefined) {
+  if (!Object.hasOwn(diagnosticFields({ [value.key]: candidate }), value.key)) {
     return []
   }
   return [{ key: value.key, value: scalar }]

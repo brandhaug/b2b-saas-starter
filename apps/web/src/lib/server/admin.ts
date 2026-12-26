@@ -17,19 +17,6 @@ import { workspaceRoles } from '@/lib/permissions'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 
-/**
- * Typed failure for the impersonation server functions when the request's
- * session is not what the action needs: starting one from a session that is
- * already an impersonation (no nesting — the admin cookie holds one token),
- * or stopping one from an ordinary session. Same shape and reason as
- * `UnauthorizedError`: server functions serialize thrown errors with
- * `name`/`message` intact, and the calling control shows `message`.
- *
- * Defined in `admin.effects.ts` (its only thrower) so the client-safe module
- * never imports a value back from its effects sibling — that would be a
- * module cycle the dead-code gate rejects.
- */
-
 export type SystemUser = {
   readonly id: UserId
   readonly name: string

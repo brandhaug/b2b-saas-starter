@@ -2,7 +2,7 @@
 
 A deterministic workspace that boots the reference application with realistic state.
 
-Canonical: /en/docs/getting-started/seed-workspace
+Canonical: /docs/getting-started/seed-workspace
 Source: apps/web/content/docs/getting-started/seed-workspace.mdx
 Language: en
 

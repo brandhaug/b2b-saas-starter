@@ -280,6 +280,6 @@ const projections = {
   )
 } satisfies Record<keyof typeof MUTATION_OPERATIONS, ReturnType<typeof projection>>
 
-export function mcpMutationOperations() {
-  return Object.values(projections)
-}
+export const mcpMutationOperations: ReadonlyArray<
+  (typeof projections)[keyof typeof projections]
+> = Object.values(projections)

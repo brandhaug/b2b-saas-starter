@@ -31,6 +31,6 @@ export async function submitPurchase(
       'content-type': 'application/json',
       origin: new URL(page.url()).origin
     },
-    data: toJSON({ data: { workspaceSlug, planId } })
+    data: toJSON({ data: { workspaceSlug, planId, interval: 'month' } })
   })
 }

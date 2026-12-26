@@ -75,9 +75,8 @@ export const workspaceSuspensionGate = Effect.fn('WorkspaceSuspension.gate')(fun
     systemRole: actor.systemRole,
     workspaceRole: actor.role
   })
-    ? !(yield* Effect.promise(() =>
-        strongAuthenticationStatusFor({ userId: actor.userId, sessionId })
-      )).qualified
+    ? !(yield* strongAuthenticationStatusFor({ userId: actor.userId, sessionId }))
+        .qualified
     : false
   return {
     workspaceId: state.workspaceId,

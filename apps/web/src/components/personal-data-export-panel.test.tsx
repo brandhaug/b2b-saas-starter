@@ -2,17 +2,13 @@ import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { PersonalDataExportPanel } from './personal-data-export-panel'
 import { renderWithRouter } from '@/test/router-harness'
+import { deferred } from '@/test/deferred'
 import { UiError } from '@/lib/ui-error'
 
 describe('PersonalDataExportPanel', () => {
   it('keeps the request control busy until preparation finishes, then offers download', async () => {
-    function resolvePending(_value: { id: string; expiresAt: string }): void {}
-
-    let finish: (value: { id: string; expiresAt: string }) => void = resolvePending
-    const pending = new Promise<{ id: string; expiresAt: string }>((resolve) => {
-      finish = resolve
-    })
-    const request = vi.fn(() => pending)
+    const pending = deferred<{ id: string; expiresAt: string }>()
+    const request = vi.fn(() => pending.promise)
     const download = vi.fn(async () => ({ fileName: 'personal-data.json', json: '{}' }))
     await renderWithRouter(
       <PersonalDataExportPanel request={request} download={download} />,
@@ -24,7 +20,7 @@ describe('PersonalDataExportPanel', () => {
     await waitFor(() => expect(prepare.hasAttribute('disabled')).toBe(true))
     expect(screen.queryByRole('button', { name: 'Download personal data' })).toBeNull()
 
-    finish({ id: 'export-1', expiresAt: '2026-09-16T12:00:00.000Z' })
+    pending.resolve({ id: 'export-1', expiresAt: '2026-09-16T12:00:00.000Z' })
     await screen.findByRole('button', { name: 'Download personal data' })
     fireEvent.click(screen.getByRole('button', { name: 'Download personal data' }))
     await waitFor(() =>

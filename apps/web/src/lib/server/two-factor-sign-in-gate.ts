@@ -176,21 +176,20 @@ async function refuseMintedSession(
  * revocation failure must not turn a refusal into a pass-through, so the
  * caller returns its refusal either way.
  */
-function revokeMintedSession(cookie: string): Promise<void> {
+async function revokeMintedSession(cookie: string): Promise<void> {
   const headers = new Headers({ cookie })
   const availability = authAvailability()
   if (!availability.available) {
-    return Effect.runPromise(Effect.void)
+    return
   }
-  return availability.runtime
-    .runPromise(
-      withWebRequestScope(
-        { event: 'auth.two_factor_gate' },
-        Effect.gen(function* () {
-          const auth = yield* Auth.Tag
-          yield* Effect.result(auth.api.signOut({ headers }))
-        })
-      )
+  // The request scope records a failed exit once. The caller always refuses the cookie.
+  await availability.runtime.runPromiseExit(
+    withWebRequestScope(
+      { event: 'auth.two_factor_gate' },
+      Effect.gen(function* () {
+        const auth = yield* Auth.Tag
+        yield* auth.api.signOut({ headers })
+      })
     )
-    .catch(() => undefined)
+  )
 }

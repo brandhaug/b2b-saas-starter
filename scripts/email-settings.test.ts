@@ -22,6 +22,7 @@ test('unconfigured or invalid email provisioning fails before remote requests', 
   )
   for (const from of [
     'not-an-email',
+    `a@${'x'.repeat(64)}.example.test`,
     'a@mail.starter.test/path',
     'a@b@mail.starter.test',
     'a@*.starter.test'

@@ -2,7 +2,7 @@
 
 Self-service deletion with password re-authentication, and the ownership rule that decides what happens to each workspace.
 
-Canonical: /en/docs/governance/account-deletion
+Canonical: /docs/governance/account-deletion
 Source: apps/web/content/docs/governance/account-deletion.mdx
 Language: en
 

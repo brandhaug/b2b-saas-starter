@@ -1,21 +1,73 @@
-import { describe, expect, it } from 'vite-plus/test'
+import { vi } from 'vite-plus/test'
+import { describe, expect, it } from '@effect/vitest'
+import { Effect } from 'effect'
 
 import {
+  enforceTwoFactorSignIn,
   isEmailOtpSignIn,
   isMagicLinkVerify,
   isSessionMintingSuccess,
   twoFactorRefusal
 } from './two-factor-sign-in-gate'
 
-/**
- * The decision cores are pure; the one effectful wrapper (`enforceTwoFactorSignIn`)
- * reads a live session through the auth runtime, which needs a worker and D1 —
- * the plugin-level behavior it guards against is pinned by
- * `packages/auth/src/live-two-factor.test.ts` instead.
- */
+const testAuth = vi.hoisted(async () => {
+  const { Context } = await import('effect')
+  return Context.Service<{
+    api: {
+      signOut: () => Effect.Effect<
+        never,
+        { readonly _tag: string; readonly message: string }
+      >
+    }
+  }>('TwoFactorGateTest')
+})
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Only the sign-out port is needed for this failure path.
+vi.mock('@b2b-saas-starter/auth', async () => ({ Auth: { Tag: await testAuth } }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Use a real Effect runtime to exercise the gate's own failure reporting.
+vi.mock('../auth-runtime', async () => {
+  const { Layer, ManagedRuntime } = await import('effect')
+  const runtime = ManagedRuntime.make(
+    Layer.succeed(await testAuth)({
+      api: {
+        signOut: () => Effect.fail({ _tag: 'SignOutFailed', message: 'PRIVATE_TOKEN' })
+      }
+    })
+  )
+  return { authAvailability: () => ({ available: true, runtime }) }
+})
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The post-handler gate reads this minted session outside the request cache.
+vi.mock('./auth-session-read', () => ({
+  readSessionForCookie: async () => ({ user: { twoFactorEnabled: true } })
+}))
 
 const EMAIL_OTP = { method: 'POST', pathname: '/api/auth/sign-in/email-otp' }
 const MAGIC_LINK = { method: 'GET', pathname: '/api/auth/magic-link/verify' }
+
+it.live(
+  'reports a failed revocation once without leaking credentials or returning the minted session',
+  () =>
+    Effect.gen(function* () {
+      const logs = vi.spyOn(console, 'error').mockImplementation(() => {})
+      try {
+        const response = yield* enforceTwoFactorSignIn(
+          EMAIL_OTP,
+          new Response(null, {
+            headers: { 'set-cookie': 'better-auth.session_token=PRIVATE_TOKEN; Path=/' }
+          })
+        )
+        expect(response?.status).toBe(403)
+        expect(response?.headers.getSetCookie()).toEqual([])
+        const reports = logs.mock.calls
+          .map(([line]) => String(line))
+          .filter((line) => line.includes('auth.two_factor_gate'))
+        expect(reports).toHaveLength(1)
+        expect(reports[0]).toContain('"ERROR"')
+        expect(reports[0]).not.toContain('PRIVATE_TOKEN')
+      } finally {
+        logs.mockRestore()
+      }
+    })
+)
 
 describe('path matchers', () => {
   it('matches the two mailbox-only sign-ins and nothing else', () => {

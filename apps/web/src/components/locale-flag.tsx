@@ -1,4 +1,10 @@
-import { type Locale } from '@b2b-saas-starter/i18n/locale'
+import {
+  SelectValue,
+  SelectContent,
+  SelectGroup,
+  SelectItem
+} from '@/components/ui/select'
+import { LOCALES, type Locale } from '@b2b-saas-starter/i18n/locale'
 
 function LocaleFlag({ locale }: { readonly locale: Locale }) {
   return (
@@ -12,4 +18,35 @@ function LocaleFlag({ locale }: { readonly locale: Locale }) {
   )
 }
 
-export { LocaleFlag }
+const languageNames = { en: 'English', nb: 'Norsk' } satisfies Record<Locale, string>
+
+function Language({ locale }: { readonly locale: Locale }) {
+  return (
+    <>
+      <LocaleFlag locale={locale} />
+      {languageNames[locale]}
+    </>
+  )
+}
+
+export function LocaleValue({ locale }: { readonly locale: Locale }) {
+  return (
+    <SelectValue>
+      <Language locale={locale} />
+    </SelectValue>
+  )
+}
+
+export function LocaleOptions() {
+  return (
+    <SelectContent>
+      <SelectGroup>
+        {LOCALES.map((locale) => (
+          <SelectItem key={locale} value={locale}>
+            <Language locale={locale} />
+          </SelectItem>
+        ))}
+      </SelectGroup>
+    </SelectContent>
+  )
+}

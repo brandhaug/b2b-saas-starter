@@ -42,6 +42,7 @@ import { enabledVariant, webhookDeliveryStatusVariant } from '@/lib/badge-varian
 import { formatTimestampOr } from '@/lib/format-date'
 import { viewerCan, type Viewer } from '@/lib/permissions'
 import {
+  type WorkspaceWebhooksPayload,
   replayWebhookDeliveryServerFn,
   rotateWebhookSecretServerFn,
   sendTestEventServerFn,
@@ -162,11 +163,7 @@ export function WebhooksPanel({
   listDeliveryAttempts
 }: {
   readonly workspaceSlug: string
-  readonly endpoints: ReadonlyArray<
-    WebhookEndpoint & {
-      readonly deliveries: ReadonlyArray<WebhookDelivery>
-    }
-  >
+  readonly endpoints: WorkspaceWebhooksPayload['endpoints']
   readonly viewer: Viewer
   readonly updateEndpoint?: UpdateWebhookEndpoint
   readonly rotateSecret?: RotateWebhookSecret
@@ -187,7 +184,6 @@ export function WebhooksPanel({
   // this surface, so it takes a click to arm and a second to commit — the same
   // two-step pattern the settings page's delete uses.
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
-  // The endpoint whose deliveries drawer is open, if any.
 
   const canCreate = viewerCan(viewer, { webhook: ['create'] })
   const canDisable = viewerCan(viewer, { webhook: ['update'] })
@@ -222,25 +218,23 @@ export function WebhooksPanel({
   // the next mutation — the shared per-row failure hook.
   const { failure: failedRow, runWith: runOnRow } = useKeyedFailure<string>()
 
-  async function disableOnRow(endpointId: WebhookEndpointId) {
+  async function runEndpointAction(
+    operation: 'disable' | 'rotate',
+    endpointId: WebhookEndpointId
+  ) {
     if (actionInFlight.current) {
       return
     }
     actionInFlight.current = true
-    await runOnRow(endpointId, () => disable.runAsync(endpointId)).finally(() => {
-      actionInFlight.current = false
-    })
-  }
-
-  async function rotateOnRow(endpointId: WebhookEndpointId) {
-    if (actionInFlight.current) {
-      return
+    if (operation === 'rotate') {
+      setRotatedSecret(null)
     }
-    actionInFlight.current = true
-    setRotatedSecret(null)
-    await runOnRow(endpointId, () => rotate.runAsync(endpointId)).finally(() => {
-      actionInFlight.current = false
-    })
+    const action = operation === 'rotate' ? rotate : disable
+    await runOnRow<unknown>(endpointId, () => action.runAsync(endpointId)).finally(
+      () => {
+        actionInFlight.current = false
+      }
+    )
   }
 
   const busyId = disable.pendingInput ?? rotate.pendingInput ?? null
@@ -276,6 +270,7 @@ export function WebhooksPanel({
           deniedReason={m.endpoint_register_denied()}
         >
           <WebhookForm
+            key={workspaceSlug}
             workspaceSlug={workspaceSlug}
             onCreated={() => router.invalidate()}
             {...(createEndpoint === undefined ? {} : { createEndpoint })}
@@ -380,7 +375,9 @@ export function WebhooksPanel({
                             {canRotate ? (
                               <DropdownMenuItem
                                 disabled={busyId !== null}
-                                onClick={() => void rotateOnRow(endpoint.id)}
+                                onClick={() =>
+                                  void runEndpointAction('rotate', endpoint.id)
+                                }
                               >
                                 {m.rotate_secret()}
                               </DropdownMenuItem>
@@ -391,11 +388,12 @@ export function WebhooksPanel({
                           <ConfirmButton
                             label={m.disable_action()}
                             confirmLabel={m.confirm_disable()}
-                            armed={confirmingId === endpoint.id}
+                            armed
                             busy={busyId !== null}
-                            onArm={() => setConfirmingId(endpoint.id)}
                             onCancel={() => setConfirmingId(null)}
-                            onConfirm={() => void disableOnRow(endpoint.id)}
+                            onConfirm={() =>
+                              void runEndpointAction('disable', endpoint.id)
+                            }
                           />
                         ) : null}
                       </ItemActions>

@@ -3,15 +3,17 @@
  * value — the one reader for every post-handler step that must act on the
  * session the handler just minted (the two-factor gate reads and revokes it,
  * the SSO sign-in audit attributes it). Better Auth names it
- * `better-auth.session_token` (`__Secure-`-prefixed behind HTTPS); matching
- * the `session_token` fragment keeps both spellings one rule. Rotations are
- * joined in the order the response set them.
+ * `better-auth.session_token`, prefixed with `__Secure-` behind HTTPS.
+ * Preserve response order when the plugin rotates the session.
  */
 export function responseSessionCookies(response: Response): string | null {
   const pairs: Array<string> = []
   for (const cookie of response.headers.getSetCookie()) {
     const pair = cookie.split(';')[0]
-    if (cookie.includes('session_token') && pair !== undefined) {
+    if (
+      pair?.startsWith('better-auth.session_token=') ||
+      pair?.startsWith('__Secure-better-auth.session_token=')
+    ) {
       pairs.push(pair)
     }
   }

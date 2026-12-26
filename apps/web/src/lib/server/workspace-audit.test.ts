@@ -2,35 +2,18 @@
 import '@/test/qualified-session'
 // oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
 import '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { Effect } from 'effect'
 import { UiError, uiErrorAdapter } from '../ui-error'
 import { causeMessage } from '../cause-message'
 
-import { fixtureSession } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import { loadWorkspaceAuditEventsHandler } from './workspace-audit.effects'
 import { zonedDayBoundary as zonedDayBoundaryEffect } from './zoned-day-boundary'
 import { withPresentation } from './i18n-context'
 import { type WorkspaceAuditFilters } from './workspace-audit'
-import type * as AuthModule from './auth'
 
-/**
- * The loader through its handler, against the seeded D1: the session gate
- * is answered by the mock with the fixture identity under test. The seed
- * audit fixture has one workspace-scoped event (`aud_token`,
- * `starter-lab`) and one system-level event with no workspace (`aud_admin`)
- * — which is what makes the scoping assertions below possible.
- */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) => {
-  const { Effect: AuthEffect } = await import('effect')
-  return {
-    ...(await importOriginal<typeof AuthModule>()),
-    requireRequestSession: async () => fixtureSession(actor),
-    requireRequestSessionEffect: AuthEffect.sync(() => fixtureSession(actor))
-  }
-})
+// The seed includes workspace events such as aud_token and global events such as aud_admin.
 
 function load(overrides?: {
   readonly filters?: WorkspaceAuditFilters
@@ -255,7 +238,7 @@ describe('zonedDayBoundary', () => {
     expect(zonedDayBoundary('2026-05-14', 'end', 'Europe/Oslo')).toBe(
       '2026-05-14T21:59:59.999Z'
     )
-    // Winter is one hour east of summer in the same zone.
+    // Oslo is UTC+1 in winter, one hour behind summer.
     expect(zonedDayBoundary('2026-01-14', 'start', 'Europe/Oslo')).toBe(
       '2026-01-13T23:00:00.000Z'
     )

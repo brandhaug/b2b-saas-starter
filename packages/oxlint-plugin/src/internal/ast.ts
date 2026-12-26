@@ -1,4 +1,4 @@
-import { type ESTree } from 'vite-plus/lint/plugins'
+import { type ESTree, type SourceCode } from 'vite-plus/lint/plugins'
 
 /**
  * The AST plumbing the starter rules share, and nothing else.
@@ -13,6 +13,7 @@ type ExpressionWrapper =
   | ESTree.ParenthesizedExpression
   | ESTree.TSNonNullExpression
   | ESTree.TSAsExpression
+  | ESTree.TSSatisfiesExpression
   | ESTree.TSTypeAssertion
 
 /**
@@ -142,6 +143,7 @@ function isExpressionWrapper(node: ESTree.Node): node is ExpressionWrapper {
     node.type === 'ParenthesizedExpression' ||
     node.type === 'TSNonNullExpression' ||
     node.type === 'TSAsExpression' ||
+    node.type === 'TSSatisfiesExpression' ||
     node.type === 'TSTypeAssertion'
   )
 }
@@ -205,6 +207,56 @@ export function soleBodyExpression(
   }
   if (statement?.type === 'ExpressionStatement') {
     return unwrapExpression(statement.expression)
+  }
+  return undefined
+}
+
+export function definitionOf(sourceCode: SourceCode, identifier: ESTree.Node) {
+  const reference = sourceCode
+    .getScope(identifier)
+    .references.find((candidate) => candidate.identifier === identifier)
+  return reference?.resolved?.defs[0]
+}
+
+export function memberName(node: ESTree.MemberExpression): string | undefined {
+  if (node.computed) {
+    return getStringValue(node.property)
+  }
+  return getPropertyName(node.property)
+}
+
+export function importPath(node: ESTree.Node): string | undefined {
+  const declaration = parentOf(node)
+  if (declaration?.type !== 'ImportDeclaration' || declaration.importKind === 'type') {
+    return undefined
+  }
+  const source = declaration.source.value
+  if (node.type === 'ImportNamespaceSpecifier') {
+    return source
+  }
+  if (node.type === 'ImportSpecifier' && node.importKind !== 'type') {
+    return `${source}/${getPropertyName(node.imported)}`
+  }
+  return undefined
+}
+
+export function importedPath(
+  sourceCode: SourceCode,
+  node: ESTree.Node | undefined
+): string | undefined {
+  if (node?.type === 'MemberExpression') {
+    const base = importedPath(sourceCode, unwrapExpression(node.object))
+    const name = memberName(node)
+    if (base !== undefined && name !== undefined) {
+      return `${base}/${name}`
+    }
+  }
+  if (node?.type !== 'Identifier') {
+    return undefined
+  }
+  const definition = definitionOf(sourceCode, node)
+  if (definition?.type === 'ImportBinding') {
+    return importPath(definition.node)
   }
   return undefined
 }

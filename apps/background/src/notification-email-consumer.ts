@@ -13,7 +13,7 @@ import {
   type EmailDispatcher,
   selectEmailDispatcherLayer
 } from '@b2b-saas-starter/email'
-import { notificationEmailFor } from '@b2b-saas-starter/email/notification-emails'
+import { NotificationEmail } from '@b2b-saas-starter/email/notification-emails'
 import { dispatchTrackedEmail } from '@b2b-saas-starter/email/tracked'
 import { deliveryRetryDelayMs } from '@b2b-saas-starter/capabilities/email-delivery/delivery-transitions'
 import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
@@ -98,7 +98,8 @@ export const processNotificationEmailMessage = Effect.fn('NotificationEmail.proc
           { title: copy.title },
           { locale }
         ),
-        element: notificationEmailFor(kind, {
+        element: NotificationEmail({
+          kind,
           kindLabel,
           title: copy.title,
           message: copy.message,

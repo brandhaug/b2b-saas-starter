@@ -54,14 +54,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         expect((yield* latestInvitationEmailHistory('invite-1'))?.id).toBe(
           'invitation-history'
         )
+        yield* Effect.gen(function* () {
+          expect(yield* listInvitationEmailHistory()).toEqual([])
+          expect(yield* latestInvitationEmailHistory('invite-1')).toBeNull()
+        }).pipe(Effect.provide(otherLayer))
       }).pipe(Effect.provide(ownLayer))
-    )
-
-    it.effect('does not expose another workspace history', () =>
-      Effect.gen(function* () {
-        expect(yield* listInvitationEmailHistory()).toEqual([])
-        expect(yield* latestInvitationEmailHistory('invite-1')).toBeNull()
-      }).pipe(Effect.provide(otherLayer))
     )
   }
 )

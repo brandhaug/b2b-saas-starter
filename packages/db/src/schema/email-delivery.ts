@@ -1,8 +1,8 @@
-import { type UserId, type WorkspaceId } from '../ids.ts'
+import { type UserId } from '../ids.ts'
 import { index, integer, sqliteTable, text } from 'drizzle-orm/sqlite-core'
 import { emailPurposes, emailDeliveryStatuses } from '../enums.ts'
 import { user } from './auth.ts'
-import { workspaces } from './workspaces.ts'
+import { workspaceRefNullable } from './workspaces.ts'
 
 /** Sanitized delivery evidence. Never stores message contents or credentials. */
 export const emailDeliveries = sqliteTable(
@@ -15,11 +15,7 @@ export const emailDeliveries = sqliteTable(
     userId: text('user_id')
       .$type<UserId>()
       .references(() => user.id, { onDelete: 'cascade' }),
-    workspaceId: text('workspace_id')
-      .$type<WorkspaceId>()
-      .references(() => workspaces.id, {
-        onDelete: 'cascade'
-      }),
+    workspaceId: workspaceRefNullable(),
     status: text('status', { enum: emailDeliveryStatuses }).notNull(),
     providerMessageId: text('provider_message_id'),
     lastEventId: text('last_event_id'),

@@ -1,3 +1,4 @@
+import { activeConversationAttempt } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation'
 import { useRef } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useServerAction } from '@/hooks/use-server-action'
@@ -99,7 +100,7 @@ export function ConversationDetail({
     readonly key: string
   } | null>(null)
   const latest = state.history?.items.at(-1)?.attempts.at(-1)
-  const active = latest?.status === 'Accepted' || latest?.status === 'Running'
+  const active = latest !== undefined && activeConversationAttempt(latest)
   const blocked = pending || state.connection === 'denied'
   async function perform<A>(
     call: () => Promise<ConversationResult<A>>

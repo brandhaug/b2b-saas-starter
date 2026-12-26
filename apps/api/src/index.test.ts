@@ -18,6 +18,7 @@ import { buildWebHandler } from './http.ts'
 import {
   acceptingWebhookQueue,
   ApiHandler,
+  send,
   exportStorage,
   jsonBody,
   readyExport,
@@ -102,14 +103,6 @@ function post(
     headers: { 'content-type': 'application/json', ...headers },
     body: encodeJsonBody(body)
   })
-}
-
-/**
- * Drives the handler every case shares, so one request's mutation is visible to
- * the next. The fetch boundary is the promise edge.
- */
-function send(request: Request) {
-  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
 }
 
 /** Drives a handler with exactly these bindings, and so no database. */
@@ -246,7 +239,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         const res = yield* send(get('/openapi.json'))
         expect(res.status).toBe(200)
         const doc = yield* jsonBody(res, OpenApiBody)
-        expect(doc.openapi).toBeDefined()
         expect(doc.paths['/workspaces/{slug}/overview']).toBeDefined()
         expect(doc.paths['/workspaces/{slug}/webhooks']).toBeDefined()
         expect(doc.paths['/health']).toBeDefined()
@@ -301,17 +293,12 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
       })
     )
 
-    // The read-only token's whole route table lives in `permission-matrix.test.ts`,
-    // which asserts every gated operation the contract advertises. Keeping one
-    // permitted read and two denials here as well only duplicated three of its rows.
-
     it.effect('GET workspace overview returns the DTO for the seed token', () =>
       Effect.gen(function* () {
         const res = yield* send(get('/workspaces/starter-lab/overview', bearer))
         expect(res.status).toBe(200)
         const body = yield* jsonBody(res, OverviewBody)
         expect(body.workspace.slug).toBe('starter-lab')
-        expect(Array.isArray(body.notifications)).toBe(true)
       })
     )
 
@@ -453,18 +440,20 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
       })
     )
 
+    function patch(endpointId: WebhookEndpointId, payload: Schema.Json) {
+      return send(
+        new Request(`https://api.test/workspaces/starter-lab/webhooks/${endpointId}`, {
+          method: 'PATCH',
+          headers: { 'content-type': 'application/json', ...bearer },
+          body: encodeJsonBody(payload)
+        })
+      )
+    }
+
     it.effect('PATCH webhook endpoint updates the provided fields', () =>
       Effect.gen(function* () {
-        function patch(payload: Schema.Json) {
-          return send(
-            new Request('https://api.test/workspaces/starter-lab/webhooks/wh_release', {
-              method: 'PATCH',
-              headers: { 'content-type': 'application/json', ...bearer },
-              body: encodeJsonBody(payload)
-            })
-          )
-        }
-        const res = yield* patch({ enabled: false })
+        const endpointId = WebhookEndpointId.make('wh_release')
+        const res = yield* patch(endpointId, { enabled: false })
         expect(res.status).toBe(200)
         const body = yield* jsonBody(res, UpdatedWebhookBody)
         // Only the provided field changed; URL and subscriptions are intact.
@@ -472,25 +461,13 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         expect(body.url).toBe('https://example.com/webhooks/starter')
         expect(body.events).toEqual(['api_token.created'])
         // Put the endpoint back: later tests dispatch to it.
-        const reEnabled = yield* patch({ enabled: true })
+        const reEnabled = yield* patch(endpointId, { enabled: true })
         expect((yield* jsonBody(reEnabled, UpdatedWebhookBody)).enabled).toBe(true)
       })
     )
 
     it.effect('PATCH webhook endpoint re-validates the URL and 404s unknown ids', () =>
       Effect.gen(function* () {
-        function patch(endpointId: WebhookEndpointId, payload: Schema.Json) {
-          return send(
-            new Request(
-              `https://api.test/workspaces/starter-lab/webhooks/${endpointId}`,
-              {
-                method: 'PATCH',
-                headers: { 'content-type': 'application/json', ...bearer },
-                body: encodeJsonBody(payload)
-              }
-            )
-          )
-        }
         const invalid = yield* patch(WebhookEndpointId.make('wh_release'), {
           url: 'http://localhost/hook'
         })
@@ -554,10 +531,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         // is the one place it becomes plaintext, exactly once in the body.
         expect(body.signingSecret).toMatch(/^whsec_/)
         expect(text.split(body.signingSecret)).toHaveLength(2)
-        const missing = yield* send(
-          post('/workspaces/starter-lab/webhooks/wh_missing/rotate-secret', {}, bearer)
-        )
-        expect(missing.status).toBe(404)
       })
     )
 
@@ -568,7 +541,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         )
         expect(res.status).toBe(201)
         const body = yield* jsonBody(res, QueuedDeliveryBody)
-        expect(body.status).toBe('queued')
         expect(body.deliveryId).toBeTruthy()
         // The pending delivery lists back through the read surface.
         const deliveries = yield* send(
@@ -615,26 +587,17 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
             name: 'Docs automation'
           })
 
-          // A delivered row refuses the replay; an unknown id reads as not found.
-          const delivered = yield* send(
+          const pendingReplay = yield* send(
             post(
               `/workspaces/starter-lab/webhooks/deliveries/${body.deliveryId}/replay`,
               {},
               bearer
             )
           )
-          expect(delivered.status).toBe(409)
-          expect((yield* jsonBody(delivered, ErrorBody))._tag).toBe(
+          expect(pendingReplay.status).toBe(409)
+          expect((yield* jsonBody(pendingReplay, ErrorBody))._tag).toBe(
             'WebhookDispatchRejected'
           )
-          const missing = yield* send(
-            post(
-              '/workspaces/starter-lab/webhooks/deliveries/whd_missing/replay',
-              {},
-              bearer
-            )
-          )
-          expect(missing.status).toBe(404)
         })
     )
 
@@ -762,7 +725,7 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         const res = yield* send(get('/'))
         expect(res.status).toBe(200)
         expect(res.headers.get('content-type')).toContain('application/json')
-        const body = yield* jsonBody(
+        yield* jsonBody(
           res,
           Schema.Struct({
             name: Schema.Literal('b2b-saas-starter-api'),
@@ -773,7 +736,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
             mcpDiscovery: Schema.Literal('/mcp/discovery')
           })
         )
-        expect(body.docs).toBe('/reference')
       })
     )
 

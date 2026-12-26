@@ -70,7 +70,7 @@
         "password_reset_preview": "Your password was reset",
         "password_changed_preview": "Your password was changed",
         "password_reset_heading": "Your password was reset",
-        "password_reset_via": "reset through the link we emailed you",
+        "password_reset_via": "reset",
         "password_changed_via": "changed from your account settings",
         "backup_codes_preview": "Your two-factor recovery codes were replaced",
         "backup_codes_heading": "Recovery codes replaced",

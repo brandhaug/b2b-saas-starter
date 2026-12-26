@@ -8,25 +8,9 @@ export type RateLimitBindingSpec = {
   readonly period: 10 | 60
 }
 
-/**
- * The rate-limit buckets each worker's code names. The app shims
- * (`apps/api/src/env.ts`, `apps/web/src/lib/rate-limit.ts`,
- * `apps/web/src/worker-env.d.ts`) derive their env types and resolvers from
- * these unions, so a bucket added here fails their build until its row below
- * (and the contract's bucket union) exists — the buckets cannot drift between
- * infra and the apps the way hand-spelled names could.
- */
 export type ApiRateLimitBucket = 'rest_read' | 'rest_write' | 'assistant' | 'mcp'
 export type WebRateLimitBucket = 'auth_read' | 'auth_write' | 'auth_sign_in'
 
-/**
- * Bucket → binding name: the ONE place each rate-limit binding name is
- * spelled — the union types below are derived from these records, not written
- * out again. The specs below bind these names into Alchemy's worker envs,
- * and the app shims resolve their env
- * through them, so renaming a binding is one row here and the whole chain
- * moves together.
- */
 export const apiRateLimitBindingNames = {
   rest_read: 'RATE_LIMITER_REST',
   rest_write: 'RATE_LIMITER_REST_WRITE',
@@ -63,13 +47,6 @@ const webRateLimitTuning = {
   auth_sign_in: { namespaceId: '2003', limit: 5, period: 60 }
 } satisfies Record<WebRateLimitBucket, Omit<RateLimitBindingSpec, 'name'>>
 
-/**
- * Joins the name and tuning tables into the specs Alchemy binds, and
- * the per-bucket budgets the app shims install as their in-memory fallback
- * limits. One cast, contained: `Object.fromEntries` widens the key, while the
- * `Record<Bucket, _>` return type owns exhaustiveness.
- */
-/** What `rateLimitSpecs` joins a name table and a tuning table into. */
 type RateLimitTable<Bucket extends string> = {
   readonly specs: Array<RateLimitBindingSpec>
   readonly fallbackLimits: Record<Bucket, number>
@@ -153,9 +130,7 @@ export const notificationEmailQueueName = 'b2b-saas-starter-notification-emails'
 // No application Worker receives a producer binding.
 //
 // No dead-letter queue: nothing consumed one, so exhausted events sat in it
-// unread. Twelve attempts a minute apart is the whole recovery budget, and
-// `queue_exhausted` (apps/background/src/monitoring.ts) is what tells an
-// operator that a delivery event gave up.
+// unread. After 13 attempts, queue_exhausted alerts the operator.
 export const emailEventsQueueName = 'b2b-saas-starter-email-events'
 export const emailEventsConsumerSettings: QueueConsumerSettings = {
   batchSize: 10,
@@ -196,36 +171,13 @@ export function retentionTargetKey(
   return `${kind}:${deployment}:${database}`
 }
 
-/**
- * Binding key names: the env-facing half of a queue binding. The physical
- * queue names above are single-sourced already; these keys are the other
- * half a rename could desynchronize between Alchemy and application handlers,
- * so both read them from this record. `as const` keeps each value a
- * literal type so the per-worker binding-name unions below can derive from
- * them instead of re-spelling the strings.
- */
 export const queueBindingKeys = {
   webhookQueue: 'WEBHOOK_QUEUE',
   billingQueue: 'BILLING_QUEUE',
   notificationEmailQueue: 'NOTIFICATION_EMAIL_QUEUE',
   workspaceExportQueue: 'WORKSPACE_EXPORT_QUEUE'
-} as const satisfies Record<QueueBindingKey, string>
+} as const
 
-/** The queue bindings a worker's env may carry, by role. */
-export type QueueBindingKey =
-  | 'webhookQueue'
-  | 'billingQueue'
-  | 'notificationEmailQueue'
-  | 'workspaceExportQueue'
-
-/**
- * The binding names that are neither queues nor rate limits: the D1 database
- * every worker shares, the Workers AI binding the assistant surfaces read,
- * the Cloudflare Email send binding, and the workspace-export R2 bucket
- * (ADR 0055). `alchemy.run.ts` spells these values inline while the
- * per-worker records below read them from here, so the exported unions have
- * a single home per name.
- */
 const resourceBindingNames = {
   assistantConversations: 'ASSISTANT_CONVERSATIONS',
   database: 'DB',
@@ -234,62 +186,30 @@ const resourceBindingNames = {
   workspaceExportBucket: 'WORKSPACE_EXPORT_BUCKET'
 } as const
 
-/**
- * Per-worker binding-name records: the env-type-facing mirror of the `env`
- * blocks `alchemy.run.ts` binds. Values come only from the records above and
- * `queueBindingKeys` — never re-spelled — so a rename there moves the
- * exported `…BindingName` unions, and the worker env types keyed by them
- * (`apps/api/src/env.ts`, `apps/background/src/queue-consumer.ts`,
- * `apps/web/src/worker-env.d.ts`), in one edit. A row added here grows its
- * union, and that env type then fails its typecheck until a binding-type
- * row exists — the keys can no longer drift from the deploy silently. A row
- * says the key EXISTS when the deploy binds it, never that it is present:
- * the env types keep every key optional, because a provider-gated binding
- * (EMAIL, the workspace-export pair) is deliberately absent while its
- * provider is unset. The API worker carries no EMAIL row on purpose — it
- * wires no email dispatcher (apps/api/AGENTS.md), so the binding alchemy
- * spreads into its env simply has no reader there.
- */
-const apiBindingNames = {
+// These records describe possible keys. Provider-gated bindings remain optional.
+// Only web and background send email. Background has no Workers AI binding.
+const sharedBindings = {
   assistantConversations: resourceBindingNames.assistantConversations,
   database: resourceBindingNames.database,
-  workersAi: resourceBindingNames.workersAi,
   webhookQueue: queueBindingKeys.webhookQueue,
   notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
   workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
   workspaceExportBucket: resourceBindingNames.workspaceExportBucket
 } as const
-
+const apiBindingNames = {
+  ...sharedBindings,
+  workersAi: resourceBindingNames.workersAi
+} as const
 const backgroundBindingNames = {
-  assistantConversations: resourceBindingNames.assistantConversations,
-  database: resourceBindingNames.database,
-  webhookQueue: queueBindingKeys.webhookQueue,
+  ...sharedBindings,
   billingQueue: queueBindingKeys.billingQueue,
-  notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
-  workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
-  workspaceExportBucket: resourceBindingNames.workspaceExportBucket,
   email: resourceBindingNames.email
 } as const
-
 const webBindingNames = {
-  assistantConversations: resourceBindingNames.assistantConversations,
-  database: resourceBindingNames.database,
-  workersAi: resourceBindingNames.workersAi,
-  webhookQueue: queueBindingKeys.webhookQueue,
-  billingQueue: queueBindingKeys.billingQueue,
-  notificationEmailQueue: queueBindingKeys.notificationEmailQueue,
-  workspaceExportQueue: queueBindingKeys.workspaceExportQueue,
-  workspaceExportBucket: resourceBindingNames.workspaceExportBucket,
-  email: resourceBindingNames.email
+  ...backgroundBindingNames,
+  workersAi: resourceBindingNames.workersAi
 } as const
 
-/**
- * Every binding name each worker's env may carry. Rate limits join through
- * their own name unions, so a bucket added to a rate-limit name record is
- * picked up without a second row here. Import these into the worker env
- * types as `Partial<Record<…>>`-style keys — never as a claim that any key
- * is present (see the records above).
- */
 export type ApiBindingName =
   | ApiRateLimitBindingName
   | (typeof apiBindingNames)[keyof typeof apiBindingNames]
@@ -340,8 +260,7 @@ export const webhookConsumerSettings: QueueConsumerSettings = {
   retryDelay: 30
 }
 
-// Dead-letter consumer: records terminal `dead_lettered` delivery rows, so a
-// single low-concurrency attempt is enough.
+// Serialize terminal delivery updates. The dead-letter consumer gets one retry.
 export const webhookDlqConsumerSettings: QueueConsumerSettings = {
   batchSize: 25,
   maxConcurrency: 1,
@@ -376,7 +295,26 @@ export const productionStage = 'prod'
 
 export const stageNamePattern = /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/
 
-/** `pr-<number>` stages are the ephemeral per-pull-request previews (ADR 0065). */
+export function providerEnvForStage<A>(
+  stage: string,
+  env: Readonly<Record<string, A>>
+) {
+  if (isPreviewStage(stage)) {
+    // Keep deployment identity, never production credentials or production auth policy.
+    const { SERVICE_VERSION, GIT_COMMIT_SHA } = env
+    return {
+      ENVIRONMENT: 'preview',
+      ...(SERVICE_VERSION !== undefined && { SERVICE_VERSION }),
+      ...(GIT_COMMIT_SHA !== undefined && { GIT_COMMIT_SHA })
+    }
+  }
+  if (stage === productionStage) {
+    return { ENVIRONMENT: 'production', ...env }
+  }
+  return env
+}
+
+/** `pr-<number>` stages are ephemeral per-pull-request previews (ADR 0065). */
 export function isPreviewStage(stage: string): boolean {
   return /^pr-\d+$/.test(stage)
 }
@@ -478,8 +416,7 @@ export const WORKSPACE_EXPORT_RETENTION_DAYS = 7
 
 // One export per invocation: an export reads every table of a workspace and
 // builds the archive in memory, so concurrency buys nothing and a batch of
-// twenty-five would only multiply the memory footprint. Three attempts, a
-// minute apart; the consumer marks the export failed on the last one.
+// twenty-five would multiply memory use. The fourth attempt settles failure.
 export const workspaceExportConsumerSettings: QueueConsumerSettings = {
   batchSize: 1,
   maxConcurrency: 1,
@@ -498,6 +435,3 @@ export const notificationEmailConsumerSettings: QueueConsumerSettings = {
   maxRetries: 100,
   maxWaitTimeMs: 5000
 }
-
-export const ASSISTANT_CONVERSATION_CLASS = 'WorkspaceAssistantConversation'
-export const ASSISTANT_CONVERSATION_BINDING = 'ASSISTANT_CONVERSATIONS'

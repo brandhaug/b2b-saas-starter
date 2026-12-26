@@ -26,7 +26,7 @@ uses `STRIPE_PRICE_ID_ENTERPRISE` and `STRIPE_PRICE_ID_ENTERPRISE_ANNUAL` for
 operator-created subscriptions and is never self-serve. Internally,
 `BillingOptions.priceIds` holds monthly prices and `annualPriceIds` holds yearly
 prices, both keyed by catalog plan ID. Monthly Team plus the secret key enables
-billing; annual configuration is optional. Keep every subscribed price configured
+billing. Annual checkout requires both monthly and annual Team prices. Portal recovery only requires the secret key and a verified customer. Keep every subscribed price configured
 so reconciliation can still recognize it, including archived prices.
 
 Use distinct licensed, per-unit prices with interval count one and no quantity
@@ -115,11 +115,12 @@ pnpm run billing:operator -- retry \
   --execute
 ```
 
-The message carries `reason: "operator_retry"` and the supplied operator ID.
-The background consumer records `billing.sync_retry_requested` in the audit
-log before calling the billing capability. A missing operator ID is rejected by
-the CLI, and a malformed queue message is acknowledged without a provider
-call.
+Each published retry carries the operator ID and a new `operatorRequestId`.
+After reconciliation, the consumer records `billing.sync_retry_requested` once
+per request ID, including on dead-letter recovery. Redelivery uses the same
+ID. Running the CLI again starts a distinct request. The CLI rejects blank
+workspace or operator IDs. The consumer acknowledges retries missing either
+operator identity or request ID without a provider call.
 
 ## Supply positive provider evidence
 
@@ -170,9 +171,9 @@ Treat the provider as authoritative only after the synchronization workflow has
 verified the current subscription. A completed Checkout Session is not enough
 to grant paid access when the first payment is incomplete. For a subscription
 that has previously paid, the first failed renewal starts a seven-day grace
-deadline; subsequent retries do not move it. `unpaid` and `canceled` states
-end paid access immediately. A verified successful payment restores the plan,
-subject to any independent administrative suspension.
+deadline even when Stripe reports `active`. Subsequent retries do not move it.
+A verified settlement clears that failure. Check for `unpaid`, `paused`, effective
+cancellation or an administrative suspension if access remains restricted.
 
 Operator-created trials grant access through the verified trial end. A trial
 that does not convert returns to Starter immediately and does not receive
@@ -187,9 +188,12 @@ Starter limits, ask an owner/admin to select the resources that remain active;
 the execution and webhook-dispatch authorization boundaries must enforce the
 selection, including for existing credentials and queued work.
 
-Stripe quantity follows every current workspace member (owners and admins
-included; pending invitations excluded). Membership changes update quantity
-immediately and apply proration to the next invoice.
+Team quantity counts current members including owners and admins. Pending invitations
+do not count. Membership changes queue a quantity update with proration on the
+next invoice. Enterprise has flat pricing and retains the quantity set by the operator.
+
+An open checkout without a subscription leaves the event delayed for scheduled
+repair. An applied event can still leave a separate checkout claim unresolved.
 
 The primary billing queue retries provider failures six times with its
 configured queue backoff. After the retry budget is exhausted, Cloudflare delivers the message

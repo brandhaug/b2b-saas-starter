@@ -14,7 +14,11 @@ import { WebhookQueueMessage } from '@b2b-saas-starter/capabilities/developer-pl
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { type NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
-import { currentTraceId, TRACE_HEADER } from '@b2b-saas-starter/logger'
+import {
+  annotateWideEvent,
+  currentTraceId,
+  TRACE_HEADER
+} from '@b2b-saas-starter/logger'
 import { DateTime, Effect, Result, Schema, type Scope } from 'effect'
 import { HttpBody, HttpClient } from 'effect/http'
 
@@ -80,7 +84,7 @@ export const processWebhookMessage = Effect.fn('WebhookConsumer.process')(functi
       workspaceId: message.workspaceId
     })
   ) {
-    yield* Effect.annotateLogsScoped({
+    yield* annotateWideEvent({
       outcome: 'skipped',
       skipReason: 'delivery_settled'
     })
@@ -105,7 +109,7 @@ export const processWebhookMessage = Effect.fn('WebhookConsumer.process')(functi
       failureReason: 'Endpoint is disabled or no longer available',
       payload: message.payload
     })
-    yield* Effect.annotateLogsScoped({
+    yield* annotateWideEvent({
       outcome: 'skipped',
       skipReason: 'not_dispatchable'
     })
@@ -140,7 +144,7 @@ export const processWebhookMessage = Effect.fn('WebhookConsumer.process')(functi
           failureReason: 'workspace_suspended',
           payload: trustedMessage.payload
         })
-        yield* Effect.annotateLogsScoped({
+        yield* annotateWideEvent({
           outcome: 'skipped',
           skipReason: 'workspace_suspended'
         })
@@ -157,16 +161,16 @@ export const processWebhookMessage = Effect.fn('WebhookConsumer.process')(functi
   if (!urlCheck.valid) {
     // Never-dispatched terminal row: resolves this message's delivery id and
     // records the payload, so the row stays replayable once the URL is fixed.
-    yield* completeWebhookTerminalObservation({
+    const completed = yield* completeWebhookTerminalObservation({
       message: trustedMessage,
       endpointUrl: target.url,
       attempts,
       status: 'failed_permanent',
       failureReason: `Destination refused: ${urlCheck.reason}`
     })
-    yield* Effect.annotateLogsScoped({
-      outcome: 'failed_permanent',
-      skipReason: `invalid_url: ${urlCheck.reason}`
+    yield* annotateWideEvent({
+      outcome: completed.status,
+      skipReason: 'invalid_url'
     })
     return 'ack' satisfies DeliveryOutcome
   }
@@ -245,7 +249,7 @@ export const processWebhookMessage = Effect.fn('WebhookConsumer.process')(functi
     requestHeaders,
     responseBody
   })
-  yield* Effect.annotateLogsScoped({ outcome: recorded.status, responseStatus })
+  yield* annotateWideEvent({ outcome: recorded.status, responseStatus })
   return recorded.outcome satisfies DeliveryOutcome
 })
 
@@ -255,7 +259,7 @@ function deliverWebhook(
 ): Effect.Effect<DeliveryOutcome, never, HttpClient.HttpClient> {
   // The one boundary decode per delivery: the trace continuation and the
   // consumer read the same result. endpointId/eventType land on the wide event
-  // via `Effect.annotateLogsScoped` inside the scope; the entry's metadata
+  // via `annotateWideEvent` inside the scope; the entry's metadata
   // carries the attempt count.
   const delivery = readDelivery(WebhookQueueMessage, envelope)
   return consumerInvocation(env, {
@@ -298,30 +302,24 @@ export const processDeadLetterMessage = Effect.fn('WebhookConsumer.deadLetter')(
     // The same row id the message's attempts resolved on the primary queue —
     // the exhausted row goes terminal in place instead of forking a second
     // row, and its recorded payload keeps it replayable.
-    yield* completeWebhookTerminalObservation({
+    const completed = yield* completeWebhookTerminalObservation({
       message,
       attempts: delivery.attempts,
       status: 'dead_lettered',
       failureReason: 'Queue retries exhausted',
       endpointUrl: null
     })
-    yield* Effect.annotateLogsScoped({ outcome: 'dead_lettered' })
+    yield* annotateWideEvent({ outcome: completed.status })
   }
 )
 
-/**
- * Dead-letter consumer entry: wraps `processDeadLetterMessage` with the real
- * capabilities layer and a wide event so operators can see (and replay)
- * exhausted deliveries.
- *
- * DLQ durability: the terminal `dead_lettered` row — and the audit event
- * batched with it — is the only durable evidence that a message gave up, so
- * the write's one failure channel folds into a bounded retry instead of an
- * ack: a one-off D1 blip must not erase the evidence forever. The bound is
- * the DLQ consumer's own `maxRetries`; past it the message is acknowledged
- * anyway with the loss on the wide event. Loop safety stands either way —
- * this handler never throws, so a DLQ message can never crash the batch.
- */
+function terminalWriteOutcome(attempts: number): DeliveryOutcome {
+  if (finalQueueAttempt(attempts, webhookDlqConsumerSettings)) {
+    return 'ack'
+  }
+  return 'retry'
+}
+
 function recordDeadLetter(
   envelope: QueueEnvelope,
   env: Env
@@ -336,14 +334,14 @@ function recordDeadLetter(
       Effect.catchTag(
         'CapabilityUnavailable',
         (): Effect.Effect<DeliveryOutcome, never, Scope.Scope> => {
-          if (!finalQueueAttempt(delivery.attempts, webhookDlqConsumerSettings)) {
-            return Effect.annotateLogsScoped({
+          if (terminalWriteOutcome(delivery.attempts) === 'retry') {
+            return annotateWideEvent({
               outcome: 'retry',
               skipReason: 'terminal_write_failed'
             }).pipe(Effect.as<'retry'>('retry'))
           }
-          return Effect.annotateLogsScoped({
-            outcome: 'dead_lettered',
+          return annotateWideEvent({
+            outcome: 'unrecovered',
             skipReason: 'terminal_write_failed'
           }).pipe(Effect.as<'ack'>('ack'))
         }
@@ -352,13 +350,13 @@ function recordDeadLetter(
   return consumerInvocation(env, {
     event: 'webhook_dead_letter',
     delivery,
-    onFailure: 'ack',
+    onFailure: terminalWriteOutcome,
     program
   })
 }
 
 function annotateMessageFields(message: WebhookQueueMessage) {
-  return Effect.annotateLogsScoped({
+  return annotateWideEvent({
     endpointId: message.endpointId,
     workspaceId: message.workspaceId,
     eventType: message.eventType

@@ -1,3 +1,4 @@
+import type * as CapabilitiesModule from '../capabilities'
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect, Layer } from 'effect'
@@ -34,6 +35,7 @@ const roles: ReadonlyArray<'owner' | 'admin'> = ['owner', 'admin']
 
 // The real permission guard runs; only the session read and the deployment's
 // base URL are fixed here.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async () => {
   const effect = await import('effect')
   function session() {
@@ -48,6 +50,7 @@ vi.mock('./auth', async () => {
   }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The Worker runtime supplies this virtual module at deployment.
 vi.mock('cloudflare:workers', async (importOriginal) => {
   const original = await importOriginal<{ readonly env: object }>()
   return {
@@ -56,7 +59,9 @@ vi.mock('cloudflare:workers', async (importOriginal) => {
   }
 })
 
-vi.mock('../capabilities', () => ({
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
+vi.mock('../capabilities', async (importOriginal) => ({
+  ...(await importOriginal<typeof CapabilitiesModule>()),
   runWorkspaceCapabilities: async (_slug: string, effect: Effect.Effect<unknown>) => {
     const ids = await import('@b2b-saas-starter/db/ids')
     const context = {
@@ -111,32 +116,55 @@ vi.mock('../capabilities', () => ({
         })
       }
     })
+    const selection = {
+      apiTokenIds: [ids.ApiTokenId.make('token_private')],
+      webhookEndpointIds: [ids.WebhookEndpointId.make('hook_private')]
+    }
     const resources = Layer.mock(ResourceEntitlements, {
-      getSelection: Effect.succeed({ apiTokenIds: [], webhookEndpointIds: [] }),
+      getSelection: Effect.succeed(selection),
       summarize: ({
         resource
       }: {
         readonly resource: 'api_token' | 'webhook_endpoint'
-      }) =>
-        Effect.succeed({
+      }) => {
+        const selected =
+          resource === 'api_token'
+            ? selection.apiTokenIds
+            : selection.webhookEndpointIds
+        return Effect.succeed({
           resource,
           limit: resource === 'api_token' ? 2 : 1,
-          used: 0,
-          eligibleIds: [],
-          selectedIds: [],
-          activeIds: [],
+          used: 3,
+          eligibleIds: selected,
+          selectedIds: selected,
+          activeIds: selected,
           paused: false
         })
+      }
     })
     const tokens = Layer.mock(ApiTokenRegistry, { list: Effect.succeed([]) })
     const webhooks = Layer.mock(WebhookEndpoints, { list: Effect.succeed([]) })
     const membership = Layer.mock(WorkspaceMembership, {
-      listMembers: Effect.succeed(seedMembers)
+      countMembers: (workspaceIds) =>
+        Effect.succeed(
+          new Map(
+            workspaceIds.map((id) => [
+              id,
+              id === context.workspace.id ? seedMembers.length : 0
+            ])
+          )
+        )
     })
     const feed = Layer.mock(NotificationFeed, { unreadCount: Effect.succeed(0) })
     const authentication = Layer.mock(StrongAuthentication, {
-      require: () => Effect.void,
-      requireRecent: () => Effect.void
+      status: () =>
+        Effect.succeed({
+          qualified: true,
+          recent: true,
+          recovering: false,
+          hasFactors: true,
+          passwordVerified: true
+        })
     })
     const suspension = Layer.mock(WorkspaceSuspensionService, {
       requireAllowed: (_workspaceId, operation) =>
@@ -187,6 +215,17 @@ describe('billing loader recovery controls', () => {
     suspensionOperations.length = 0
   })
 
+  it('shows members restriction counts without disclosing resource identifiers', async () => {
+    state.role = 'member'
+    const payload = await loadWorkspaceBillingHandler({ workspaceSlug: 'starter-lab' })
+    expect(payload.resourceSelection).toBeNull()
+    expect(payload.resourceEntitlements).toEqual({
+      apiTokens: { used: 3, limit: 2, activeCount: 1 },
+      webhookEndpoints: { used: 3, limit: 1, activeCount: 1 }
+    })
+    expect(JSON.stringify(payload)).not.toMatch(/token_private|hook_private/)
+  })
+
   it('reconciles the verified workspace on checkout return', async () => {
     await expect(
       reconcileCheckoutReturnHandler({ workspaceSlug: 'starter-lab' })
@@ -210,6 +249,10 @@ describe('billing loader recovery controls', () => {
       state.role = role
       const payload = await loadWorkspaceBillingHandler({
         workspaceSlug: 'starter-lab'
+      })
+      expect(payload.resourceSelection).toEqual({
+        apiTokenIds: ['token_private'],
+        webhookEndpointIds: ['hook_private']
       })
       expect(payload.pricingUnavailable).toBe(true)
       expect(payload.plans).toEqual([])

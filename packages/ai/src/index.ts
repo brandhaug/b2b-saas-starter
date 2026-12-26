@@ -7,18 +7,7 @@ import { MockAssistantModel } from './mock.ts'
 import { selectModel, type ProviderEnv } from './provider-selection.ts'
 export { isAssistantConfigured, type ProviderEnv } from './provider-selection.ts'
 
-// The starter assistant on Effect's provider-agnostic `LanguageModel`
-// (ADR 0008). This module holds the contract — the prompt/reply
-// schemas and the `AssistantService` tag — plus the one `ask` implementation
-// and the stateless layer composition. Provider selection lives in provider-selection.ts. The providers themselves are
-// `LanguageModel` adapters, one module each: `workers-ai.ts` (the Cloudflare
-// binding), `openai.ts` (any OpenAI-compatible chat endpoint), and `mock.ts`
-// (the honest no-provider model), all sharing the text-only acceptance
-// policy in `text-model.ts`. Which model answers is a layer decision, never
-// a branch inside the behavior: each adapter is wrapped in `Model.make`,
-// which stamps `ProviderName` and `ModelName` beside the model it provides,
-// so the reply's `provider` / `modelId` fields come from the same context as
-// the model that answered.
+// Stateless assistant contract and layer composition (ADR 0008).
 
 // The provider factories stay part of the package's surface: a deployment
 // wires a custom combination the env selector does not know about.

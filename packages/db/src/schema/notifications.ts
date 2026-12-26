@@ -1,5 +1,5 @@
 import { type UserId } from '../ids.ts'
-import { index, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
+import { index, integer, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core'
 import { notificationKinds, notificationChannels } from '../enums.ts'
 import { user } from './auth.ts'
 import { workspaceRefNullable } from './workspaces.ts'
@@ -26,6 +26,12 @@ export const notifications = sqliteTable(
       'event',
       Schema.NullOr(Schema.Record(Schema.String, Schema.Json))
     ),
+    emailEligible: integer('email_eligible', { mode: 'boolean' })
+      .default(true)
+      .notNull(),
+    accountLevel: integer('account_level', { mode: 'boolean' })
+      .default(false)
+      .notNull(),
     readAt: text('read_at'),
     createdAt: isoCreatedAt()
   },

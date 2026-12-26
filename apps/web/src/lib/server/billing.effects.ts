@@ -1,7 +1,8 @@
+import { billingResourceUsage } from '@/lib/billing-resource-usage'
 import { narrowedFrom } from '@b2b-saas-starter/failure/narrowing'
 import { requireEmailVerification } from '@b2b-saas-starter/env/server'
 import { UnverifiedEmailError } from '../capability-error'
-import { type PurchaseIntent } from '../purchase-intent'
+import { purchaseReturnSearch, type PurchaseIntent } from '../purchase-intent'
 import {
   Billing,
   type BillingInterface,
@@ -28,7 +29,6 @@ import {
 } from '@b2b-saas-starter/capabilities/workspace-context'
 import { workspacePage, type WorkspacePageFrame } from './page-frame'
 import {
-  type PortalInput,
   type StartCheckoutInput,
   type WorkspaceBillingInput,
   type WorkspaceBillingPayload,
@@ -63,17 +63,21 @@ const billingPayload: WorkspacePageFrame<WorkspaceBillingPayload> = workspacePag
       Effect.map(
         Effect.all(
           {
-            members: Effect.flatMap(
-              WorkspaceMembership,
-              (membership) => membership.listMembers
+            memberCount: Effect.flatMap(WorkspaceMembership, (membership) =>
+              membership
+                .countMembers([ctx.workspace.id])
+                .pipe(Effect.map((counts) => counts.get(ctx.workspace.id) ?? 0))
             ),
             stripeConfigured: billing.configured,
             synchronization: billing.synchronizationStatus,
             lifecycle: billing.lifecycleStatus,
             plans: displayedPlansOrUnavailable(billing),
-            resourceSelection: Effect.flatMap(
-              ResourceEntitlements,
-              (resources) => resources.getSelection
+            resourceSelection: whenPermitted(
+              { apiToken: ['list'], webhook: ['list'] },
+              Effect.flatMap(
+                ResourceEntitlements,
+                (resources) => resources.getSelection
+              )
             ),
             apiTokenEntitlements: Effect.flatMap(ResourceEntitlements, (resources) =>
               resources.summarize({ resource: 'api_token' })
@@ -101,7 +105,7 @@ const billingPayload: WorkspacePageFrame<WorkspaceBillingPayload> = workspacePag
             plans: segments.plans ?? [],
             pricingUnavailable: segments.plans === null,
             currentPlanId: plan.id,
-            seatUsage: seatUsage(plan, segments.members.length),
+            seatUsage: seatUsage(plan, segments.memberCount),
             stripeConfigured: segments.stripeConfigured,
             synchronization: segments.synchronization,
             lifecycle: segments.lifecycle,
@@ -121,8 +125,8 @@ const billingPayload: WorkspacePageFrame<WorkspaceBillingPayload> = workspacePag
                 return [{ id, url }]
               }) ?? [],
             resourceEntitlements: {
-              apiTokens: segments.apiTokenEntitlements,
-              webhookEndpoints: segments.webhookEntitlements
+              apiTokens: billingResourceUsage(segments.apiTokenEntitlements),
+              webhookEndpoints: billingResourceUsage(segments.webhookEntitlements)
             }
           }
         }
@@ -183,7 +187,7 @@ export async function loadPublicPricingHandler(): Promise<PublicPricingPayload> 
 /**
  * The upgrade action below the session and permission gates. Redirect URLs
  * are composed server-side from the configured base URL — the client names
- * only its slug and the plan — so a crafted success/cancel URL cannot turn
+ * only its slug, plan and interval — so a crafted success/cancel URL cannot turn
  * the checkout handoff into an open redirect.
  */
 export async function startCheckoutHandler(
@@ -212,7 +216,7 @@ export async function startCheckoutHandler(
         planId: input.planId,
         interval: input.interval,
         successUrl: `${backTo}?checkout=success`,
-        cancelUrl: `${backTo}?checkout=canceled${purchase ? `&purchase=${purchase.planId}` : ''}`
+        cancelUrl: `${backTo}?checkout=canceled${purchase ? `&${purchaseReturnSearch(purchase)}` : ''}`
       })
     }),
     WorkspaceCaller.user(session.user.id)
@@ -226,7 +230,7 @@ export async function startCheckoutHandler(
  * payment method, and cancellation.
  */
 export async function startPortalSessionHandler(
-  input: PortalInput
+  input: WorkspaceBillingInput
 ): Promise<{ url: string }> {
   const session = await requireRequestSession()
   const base = cloudflareEnv.BETTER_AUTH_URL.replace(/\/$/, '')

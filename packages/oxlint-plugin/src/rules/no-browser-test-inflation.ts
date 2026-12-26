@@ -1,7 +1,8 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
 import {
+  definitionOf,
+  memberName,
   getPropertyName,
-  getStringValue,
   staticPropertyKey,
   unwrapExpression
 } from '../internal/ast.ts'
@@ -30,10 +31,7 @@ export default defineRule({
         if (target?.type !== 'Identifier') {
           return
         }
-        const reference = context.sourceCode
-          .getScope(target)
-          .references.find((candidate) => candidate.identifier === target)
-        const definition = reference?.resolved?.defs[0]
+        const definition = definitionOf(context.sourceCode, target)
         if (
           definition?.type !== 'ImportBinding' ||
           definition.parent?.type !== 'ImportDeclaration' ||
@@ -68,13 +66,6 @@ export default defineRule({
     }
   }
 })
-
-function memberName(node: ESTree.MemberExpression): string | undefined {
-  if (node.computed) {
-    return getStringValue(node.property)
-  }
-  return getPropertyName(node.property)
-}
 
 function hasInflation(node: ESTree.Node | undefined): boolean {
   const options = unwrapExpression(node)

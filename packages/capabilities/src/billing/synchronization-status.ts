@@ -38,8 +38,6 @@ export const initialSynchronizationStatus: BillingSynchronizationStatus =
 export type SynchronizationStatusEvent =
   | {
       readonly kind: 'commit'
-      /** Whether the committed projection came from a verified provider read. */
-      readonly verified: boolean
       /** Whether the stored seat quantity matches the desired quantity. */
       readonly seatsAligned: boolean
     }
@@ -49,26 +47,19 @@ export type SynchronizationStatusEvent =
       readonly conflict: boolean
     }
   | { readonly kind: 'checkout_claim_opened' }
-  /** A configured provider that no synchronization pass has read yet. */
-  | { readonly kind: 'provider_unread' }
   /** The provider verified the workspace has no customer and no open checkout. */
   | { readonly kind: 'customer_absence_verified' }
 
 /**
- * The sole classification of a synchronization outcome into the stored
- * status. A commit is `current` only when the provider read was verified and
- * seats have converged; any drift stays `pending`. Failures split into
- * retryable `delayed` and operator-facing `conflict`. An open checkout
- * claim (born, or holding its provider session) leaves the workspace
- * `pending` its subscription linkage, and an unread configured provider is
- * `pending` its first verified read. Verified customer absence has nothing
- * left to synchronize, so it is `current`.
+ * Only verified provider reads reach commit. Seat drift and open checkout
+ * claims stay pending. Verified customer absence settles the workspace.
+ * Retryable failures are delayed and conflicts need operator attention.
  */
 export function nextSynchronizationStatus(
   event: SynchronizationStatusEvent
 ): BillingSynchronizationStatus {
   if (event.kind === 'commit') {
-    if (event.verified && event.seatsAligned) {
+    if (event.seatsAligned) {
       return 'current'
     }
     return 'pending'

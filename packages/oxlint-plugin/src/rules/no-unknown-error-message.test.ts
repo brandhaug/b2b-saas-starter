@@ -5,8 +5,8 @@ const rule = createRuleHarness('starter/no-unknown-error-message')
 
 describe('starter/no-unknown-error-message', () => {
   rule.valid(
-    'allows the sanctioned helper, whose parameter is not failure-named',
-    `export function causeMessage(thrown: unknown, fallback: string): string {
+    'allows a helper, whose parameter is not failure-named',
+    `export function description(thrown: unknown, fallback: string): string {
   if (thrown instanceof Error && thrown.message.length > 0) return thrown.message
   return fallback
 }`
@@ -19,6 +19,14 @@ describe('starter/no-unknown-error-message', () => {
 )`
   )
 
+  rule.valid(
+    'allows a data-first tagged handler',
+    "Effect.catchTag(program,'RateLimited',error => Effect.succeed(error.message))"
+  )
+  rule.invalid(
+    'does not exempt the fallback handler',
+    "Effect.catchTag('RateLimited',handle,error => Effect.succeed(error.message))"
+  )
   rule.valid(
     'allows a message read on a catchTags handler parameter',
     `const recovered = effect.pipe(

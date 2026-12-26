@@ -2,7 +2,7 @@
 
 How users join a workspace and what happens at each step.
 
-Canonical: /en/docs/governance/members-invitations
+Canonical: /docs/governance/members-invitations
 Source: apps/web/content/docs/governance/members-invitations.mdx
 Language: en
 

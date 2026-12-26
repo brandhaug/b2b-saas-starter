@@ -72,9 +72,16 @@ describe('assistant Markdown boundary', () => {
     const ids = Array.from(container.querySelectorAll('[id]'), (element) => element.id)
     expect(ids.length).toBeGreaterThan(0)
     expect(new Set(ids).size).toBe(ids.length)
-    for (const link of container.querySelectorAll('a[href^="#"]')) {
-      const id = link.getAttribute('href')?.slice(1)
-      expect(ids).toContain(id)
+    expect(container.children).toHaveLength(2)
+    for (const answer of container.children) {
+      const references = answer.querySelectorAll('sup a[href^="#"]')
+      const returns = answer.querySelectorAll('li a[href^="#"]')
+      expect(references).toHaveLength(1)
+      expect(returns).toHaveLength(1)
+      expect(references[0]?.getAttribute('href')).toBe(
+        `#${answer.querySelector('li[id]')?.id}`
+      )
+      expect(returns[0]?.getAttribute('href')).toBe(`#${references[0]?.id}`)
     }
   })
 })

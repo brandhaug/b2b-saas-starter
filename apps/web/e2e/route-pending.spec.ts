@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { Deferred, Effect } from 'effect'
 import { expect, test } from '@playwright/test'
 
@@ -15,9 +16,7 @@ test('a slow page read shows the route skeleton until the page arrives', async (
 }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.goto('/')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
 
   const release = Deferred.makeUnsafe<boolean>()
   await page.route(serverFn, async (route) => {

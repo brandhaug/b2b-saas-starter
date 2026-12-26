@@ -102,6 +102,15 @@ describe('WorkspaceMembersPage seat prompt', () => {
     )
     fireEvent.click(screen.getByRole('button', { name: 'Invite a member' }))
     expect(screen.getByLabelText('Email addresses')).not.toBeNull()
+    screen.getByRole('radio', { name: 'owner' })
+  })
+
+  it('only offers admin and member invitations to admins', async () => {
+    await renderPage({ ...withinLimit, viewer: { role: 'admin' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Invite a member' }))
+    screen.getByRole('radio', { name: 'admin' })
+    screen.getByRole('radio', { name: 'member' })
+    expect(screen.queryByRole('radio', { name: 'owner' })).toBeNull()
   })
 
   it('prompts an upgrade when members pass the plan’s included seats', async () => {
@@ -126,6 +135,7 @@ describe('WorkspaceMembersPage seat prompt', () => {
 
 const actor = vi.hoisted(() => ({ userId: 'usr_dev' }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('@/lib/server/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   requireRequestSession: async () => fixtureSession(actor)

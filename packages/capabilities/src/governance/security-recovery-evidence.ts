@@ -151,21 +151,3 @@ const appendSecurityEvidence = Effect.fn('SecurityEvidence.record')(function* (
   }
   return 'gap'
 })
-
-/** Run the live mutation first, then persist evidence only when it matched. */
-export const revokeWithEvidence = Effect.fn('SecurityEvidence.revoke')(function* <E, R>(
-  revoke: Effect.Effect<boolean, E, R>,
-  input: SecurityEvidenceInput,
-  sink: SecurityEvidenceSink | undefined
-): Effect.fn.Return<
-  { readonly revoked: boolean; readonly evidence: EvidenceOutcome | 'not_needed' },
-  E,
-  R
-> {
-  const revoked = yield* revoke
-  if (!revoked) {
-    return { revoked: false, evidence: 'not_needed' }
-  }
-  const evidence = yield* recordSecurityEvidence(input, sink)
-  return { revoked: true, evidence }
-})

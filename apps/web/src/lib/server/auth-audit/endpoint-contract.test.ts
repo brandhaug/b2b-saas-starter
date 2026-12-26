@@ -65,7 +65,7 @@ describe('installed Better Auth endpoint contract', () => {
     expect(endpoint.options.body.parse({ sessionToken: 'token' })).toEqual({
       sessionToken: 'token'
     })
-    expect(exchangeRow(exchange)?.targetFrom).toEqual(['session-token'])
+    expect(exchangeRow(exchange)?.targetFrom).toBe('session-token')
     expect(
       recoveryEvidence(exchange, {
         actorUserId: UserId.make('admin'),

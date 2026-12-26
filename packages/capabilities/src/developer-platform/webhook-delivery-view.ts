@@ -1,4 +1,5 @@
-import { Option, Result, Schema } from 'effect'
+import { hashSha256 } from '../crypto.ts'
+import { Effect, Option, Result, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import { type GlobalWebhookDelivery } from './webhook-delivery-admin.ts'
 import { type ListPageInput, type Page } from '../internal/keyset-cursor.ts'
@@ -89,20 +90,27 @@ export type ListGlobalDeliveriesInput = ListPageInput & {
   readonly view?: DeliveryView | undefined
 }
 
-export function deliveryView(
+export type BoundDeliveryView = DeliveryView & { readonly identity: string }
+
+export const deliveryView = Effect.fn('WebhookDeliveryAdmin.bindView')(function* (
   input: ListGlobalDeliveriesInput | undefined
-): DeliveryView {
+): Effect.fn.Return<BoundDeliveryView> {
   const view = input?.view ?? { match: 'all', filters: [], sorts: [] }
-  let sorts = view.sorts
+  // The first direction wins. Repeating a long URL can exhaust the cursor limit.
+  let sorts = view.sorts.filter(
+    (sort, index, all) => all.findIndex((item) => item.field === sort.field) === index
+  )
   if (sorts.length === 0) {
     sorts = [{ field: 'lastAttemptAt', direction: 'desc' }]
   }
-  return {
-    ...view,
+  const normalized = {
+    match: view.match,
     filters: view.filters.filter(isActiveTableFilter),
     sorts
   }
-}
+  // Bound the view component even when all 32 filter values use multibyte text.
+  return { ...normalized, identity: yield* hashSha256(encodeView(normalized)) }
+})
 
 /**
  * The sortable projection of a field, which cursors carry: numbers padded so
@@ -133,7 +141,7 @@ const encodeView = Schema.encodeSync(Schema.fromJsonString(DeliveryView))
 
 export function deliveryViewCursor(
   cursor: string | undefined,
-  view: DeliveryView
+  view: BoundDeliveryView
 ): Cursor | null | undefined {
   if (cursor === undefined) {
     return undefined
@@ -150,18 +158,15 @@ export function deliveryViewCursor(
     return null
   }
   const position = result.value
-  if (
-    position.view === encodeView(view) &&
-    position.values.length === view.sorts.length
-  ) {
+  if (position.view === view.identity && position.values.length === view.sorts.length) {
     return position
   }
   return null
 }
 
-function positionOf(row: GlobalWebhookDelivery, view: DeliveryView): Cursor {
+function positionOf(row: GlobalWebhookDelivery, view: BoundDeliveryView): Cursor {
   return {
-    view: encodeView(view),
+    view: view.identity,
     values: view.sorts.map((sort) => deliveryViewValue(row, sort.field)),
     id: row.id
   }
@@ -170,7 +175,7 @@ function positionOf(row: GlobalWebhookDelivery, view: DeliveryView): Cursor {
 export function cutDeliveryViewPage(
   rows: ReadonlyArray<GlobalWebhookDelivery>,
   limit: number,
-  view: DeliveryView
+  view: BoundDeliveryView
 ): Page<GlobalWebhookDelivery> {
   const items = rows.slice(0, limit)
   const last = items.at(-1)

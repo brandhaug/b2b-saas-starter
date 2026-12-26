@@ -17,8 +17,6 @@ const createdToken: RevealedApiToken = {
   token: 'bsk_live_secret_value'
 }
 
-// The form's own `createToken` port, handed in as a prop. A real function of
-// the declared shape, so the module under test is the one that ships.
 const createToken = vi.fn<CreateApiToken>()
 
 function renderForm() {
@@ -49,8 +47,13 @@ describe('ApiTokenForm', () => {
       target: { value: 'CI token' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Create token' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Show API token' }))
+    await screen.findByText('bsk_live_secret_value')
     fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-    await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(2))
+    await screen.findByRole('button', { name: 'Create token' })
+    expect(screen.getByText('bsk_live_secret_value')).not.toBeNull()
+    expect(screen.getByLabelText('Token name')).toHaveProperty('value', '')
+    expect(onCreated).toHaveBeenCalledTimes(2)
     expect(createToken).toHaveBeenCalledTimes(1)
   })
 

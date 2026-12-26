@@ -1,4 +1,5 @@
-import { Effect } from 'effect'
+import { SsoConnections } from '../governance/workspace-sso-connections.ts'
+import { Effect, Option } from 'effect'
 import { expect, layer } from '@effect/vitest'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
 import { NotificationFeed } from '../notifications/notification-feed.ts'
@@ -10,7 +11,11 @@ import {
 } from '../developer-platform/api-token-registry.ts'
 import { WorkspaceMembership } from '../governance/workspace-membership.ts'
 import { demoMemberIdentity, demoUserIdentity, seedMembers } from '../seed-identity.ts'
-import { seedAuditEvents, seedNotifications } from '../seed-fixture.ts'
+import {
+  seedAuditEvents,
+  seedNotifications,
+  seedSsoConnections
+} from '../seed-fixture.ts'
 import {
   liveWorkspaceContext,
   WorkspaceCaller,
@@ -40,6 +45,17 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
       )
     )
 
+    it.effect('retains the example connection’s OIDC endpoints', () =>
+      Effect.gen(function* () {
+        const sso = yield* SsoConnections
+        for (const connection of seedSsoConnections) {
+          const result = yield* sso.describe({ providerId: connection.id })
+          expect(Option.getOrNull(result)?.oidc).toEqual(connection.oidc)
+        }
+      }).pipe(
+        Effect.provide(liveWorkspaceContext('starter-lab', WorkspaceCaller.system))
+      )
+    )
     it.effect('the documented tokens verify with their own scopes', () =>
       Effect.gen(function* () {
         const tokens = yield* ApiTokenRegistry

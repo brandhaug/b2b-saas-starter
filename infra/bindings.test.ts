@@ -1,15 +1,11 @@
 import { describe, expect, it } from 'vite-plus/test'
 import {
   isPreviewStage,
-  billingDeadLetterQueueName,
+  providerEnvForStage,
   billingConsumerSettings,
   billingReconciliationCron,
-  billingQueueName,
-  notificationEmailQueueName,
   productionStage,
   stageResourceNames,
-  webhookDeadLetterQueueName,
-  webhookQueueName,
   workersDevUrl
 } from './bindings.ts'
 
@@ -17,11 +13,13 @@ describe('stageResourceNames', () => {
   it('keeps the historical production names for the prod stage', () => {
     const names = stageResourceNames(productionStage)
     expect(names.database).toBe('b2b-saas-starter')
-    expect(names.webhookQueue).toBe(webhookQueueName)
-    expect(names.webhookDeadLetterQueue).toBe(webhookDeadLetterQueueName)
-    expect(names.billingQueue).toBe(billingQueueName)
-    expect(names.billingDeadLetterQueue).toBe(billingDeadLetterQueueName)
-    expect(names.notificationEmailQueue).toBe(notificationEmailQueueName)
+    expect(names.webhookQueue).toBe('b2b-saas-starter-webhooks')
+    expect(names.webhookDeadLetterQueue).toBe('b2b-saas-starter-webhooks-dlq')
+    expect(names.billingQueue).toBe('b2b-saas-starter-billing')
+    expect(names.billingDeadLetterQueue).toBe('b2b-saas-starter-billing-dlq')
+    expect(names.notificationEmailQueue).toBe('b2b-saas-starter-notification-emails')
+    expect(names.emailEventsQueue).toBe('b2b-saas-starter-email-events')
+    expect(names.workspaceExportQueue).toBe('b2b-saas-starter-workspace-exports')
     expect(names.worker('web')).toBe('b2b-saas-starter-web')
     expect(names.worker('api')).toBe('b2b-saas-starter-api')
     expect(names.worker('background')).toBe('b2b-saas-starter-background')
@@ -45,19 +43,24 @@ describe('stageResourceNames', () => {
     const prod = stageResourceNames(productionStage)
     const preview = stageResourceNames('pr-7')
     const dev = stageResourceNames('dev_martin')
-    const all = [prod, preview, dev].flatMap((names) => [
+    const stages = [prod, preview, dev]
+    const all = stages.flatMap((names) => [
       names.database,
       names.webhookQueue,
       names.webhookDeadLetterQueue,
       names.billingQueue,
       names.billingDeadLetterQueue,
       names.notificationEmailQueue,
-      names.workspaceExportBucket,
+      names.workspaceExportQueue,
+      names.emailEventsQueue,
       names.worker('web'),
       names.worker('api'),
       names.worker('background')
     ])
     expect(new Set(all).size).toBe(all.length)
+    expect(new Set(stages.map((names) => names.workspaceExportBucket)).size).toBe(
+      stages.length
+    )
   })
 
   it('rejects stage names Alchemy would not accept', () => {
@@ -85,7 +88,7 @@ function cronIntervalSeconds(cron: string): number {
 }
 
 describe('billing recovery bindings', () => {
-  it('reconciles more often than the seat-sync consumer can exhaust its retries', () => {
+  it('reconciles before the queue fallback delay budget expires', () => {
     // Reconciliation is the repair pass for a seat sync that never converged.
     // It has to come round again before the consumer has finished giving up,
     // or a workspace waits out the whole retry ladder with a stale seat count.
@@ -93,6 +96,22 @@ describe('billing recovery bindings', () => {
       billingConsumerSettings.maxRetries * (billingConsumerSettings.retryDelay ?? 0)
     expect(cronIntervalSeconds(billingReconciliationCron)).toBeLessThan(ladderSeconds)
   })
+})
+
+it('forces preview identity and omits providers inherited from a production shell', () => {
+  const env = {
+    ENVIRONMENT: 'production',
+    SERVICE_VERSION: 'test',
+    GIT_COMMIT_SHA: 'abc',
+    STRIPE_SECRET_KEY: 'private'
+  }
+  expect(providerEnvForStage('pr-17', env)).toEqual({
+    ENVIRONMENT: 'preview',
+    SERVICE_VERSION: 'test',
+    GIT_COMMIT_SHA: 'abc'
+  })
+  expect(providerEnvForStage('prod', {})).toEqual({ ENVIRONMENT: 'production' })
+  expect(providerEnvForStage('dev', env)).toEqual(env)
 })
 
 describe('isPreviewStage', () => {

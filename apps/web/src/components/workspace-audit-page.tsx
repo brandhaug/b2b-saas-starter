@@ -132,7 +132,6 @@ export function WorkspaceAuditPage({
   readonly workspaceSlug: string
   readonly data: WorkspaceAuditPayload
   readonly applySearch: ApplyWorkspaceAuditSearch
-  /** The signed-in user's Better Auth system role, for the shell's admin link. */
   readonly systemRole?: string | null
 }) {
   const { events, nextCursor, filters, members } = data
@@ -182,11 +181,7 @@ export function WorkspaceAuditPage({
     applySearch(compact({ ...searchFilters, cursor: nextCursor }))
   }
 
-  const hasFilters =
-    filters.actorUserId !== undefined ||
-    filters.eventType !== undefined ||
-    filters.since !== undefined ||
-    filters.until !== undefined
+  const hasFilters = legacyFilters.length > 0
 
   return (
     <WorkspaceShell
@@ -216,11 +211,8 @@ export function WorkspaceAuditPage({
             <TableViewControls
               fields={viewFields}
               view={view}
+              onClearAll={() => applySearch({})}
               onChange={(next) => {
-                if (next.filters.length === 0 && next.sorts.length === 0) {
-                  applySearch({})
-                  return
-                }
                 applySearch(
                   compact({
                     ...auditSearchFromFilters(filters),

@@ -1,19 +1,11 @@
 import { describe } from 'vite-plus/test'
-import { lintConfig } from '../../../lint.config.ts'
-import { createRuleHarness } from './harness.ts'
+import { rootPolicy } from './root-policy.ts'
 
 // Failure modes: glob/order changes exempt services, exclude new files, or
 // reject legitimate browser, auth, SDK, CLI and test/setup execution boundaries.
 describe('root runtime boundary policy', () => {
   for (const rule of ['effect/noRunPromise', 'starter/no-runtime-execution']) {
-    const overrides = (lintConfig.overrides ?? []).flatMap((override) => {
-      const severity = override.rules?.[rule]
-      if (severity !== 'off' && severity !== 'error') {
-        return []
-      }
-      return [{ files: override.files, rules: { [rule]: severity } }]
-    })
-    const { valid, invalid } = createRuleHarness(rule, {}, overrides)
+    const { valid, invalid } = rootPolicy(rule)
     let call = `import { ManagedRuntime } from 'effect'; ManagedRuntime.make(layer)`
     if (rule === 'effect/noRunPromise') {
       call = `import { Effect } from 'effect'; Effect.runPromise(program)`
@@ -47,14 +39,7 @@ describe('root runtime boundary policy', () => {
   }
 
   const rule = 'starter/no-run-promise-in-tests'
-  const overrides = (lintConfig.overrides ?? []).flatMap((override) => {
-    const severity = override.rules?.[rule]
-    if (severity !== 'off' && severity !== 'error') {
-      return []
-    }
-    return [{ files: override.files, rules: { [rule]: severity } }]
-  })
-  const { valid, invalid } = createRuleHarness(rule, {}, overrides)
+  const { valid, invalid } = rootPolicy(rule)
   const call = `import { Effect } from 'effect'; Effect.runPromise(program)`
   for (const filename of [
     'packages/capabilities/src/operation.test.ts',

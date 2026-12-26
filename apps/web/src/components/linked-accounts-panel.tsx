@@ -3,20 +3,10 @@ import { unwrapAuthResult, type AuthResult } from '@/lib/auth-result'
 import { authClient } from '@/lib/auth-client'
 import { loginMethodLabel } from '@/components/auth/social-provider-labels'
 import { useAuthClientAction, useAuthClientRows } from '@/hooks/use-auth-client-rows'
-import { Button } from '@/components/ui/button'
 import { ActionFeedback } from '@/components/page/action-feedback'
 import { formatCalendarDate } from '@/lib/format-date'
 import { m } from '@b2b-saas-starter/i18n/messages'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogTrigger
-} from '@/components/ui/alert-dialog'
+import { AccountRowConfirmation } from '@/components/account-row-confirmation'
 import { ContentPending } from '@/components/content-pending'
 
 /**
@@ -102,40 +92,18 @@ export function LinkedAccountsPanel({
                   </p>
                 </div>
                 {canUnlink ? (
-                  <AlertDialog>
-                    <AlertDialogTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          disabled={act.pending}
-                          aria-label={m.unlink_named({ name: row.methodLabel })}
-                        />
-                      }
-                    >
-                      {m.unlink_action()}
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogTitle>
-                        {m.unlink_named({ name: row.methodLabel })}?
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {m.provider_unlinked_description()}
-                      </AlertDialogDescription>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
-                        <AlertDialogAction
-                          disabled={act.pending}
-                          onClick={() =>
-                            act.run(() =>
-                              authClient.unlinkAccount({ accountId: row.accountId })
-                            )
-                          }
-                        >
-                          {m.unlink_action()}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                  <AccountRowConfirmation
+                    name={m.unlink_named({ name: row.methodLabel })}
+                    trigger={m.unlink_action()}
+                    description={m.provider_unlinked_description()}
+                    confirm={m.unlink_action()}
+                    pending={act.pending}
+                    onConfirm={() =>
+                      act.run(() =>
+                        authClient.unlinkAccount({ accountId: row.accountId })
+                      )
+                    }
+                  />
                 ) : (
                   <p className="text-xs text-muted-foreground">
                     {m.add_sign_in_method_before_removing()}

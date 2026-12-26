@@ -70,7 +70,7 @@
         "password_reset_preview": "Passordet ditt ble tilbakestilt",
         "password_changed_preview": "Passordet ditt ble endret",
         "password_reset_heading": "Passordet ditt ble tilbakestilt",
-        "password_reset_via": "tilbakestilt via lenken vi sendte deg",
+        "password_reset_via": "tilbakestilt",
         "password_changed_via": "endret fra kontoinnstillingene dine",
         "backup_codes_preview": "Gjenopprettingskodene for tofaktorautentisering er erstattet",
         "backup_codes_heading": "Gjenopprettingskoder erstattet",

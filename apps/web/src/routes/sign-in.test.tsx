@@ -1,3 +1,4 @@
+import { authClientDouble as fake } from '@/test/fake-auth-client'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
@@ -8,7 +9,6 @@ import {
   localD1UnavailableMessage,
   signInFailed
 } from '@/lib/auth-error-copy'
-import { authClientDouble as fake } from '@/test/fake-auth-client'
 import { type SendMagicLink } from '@/components/auth/auth-client-ports'
 import { SignInPage } from '@/components/auth/sign-in-page'
 
@@ -17,10 +17,6 @@ import { SignInPage } from '@/components/auth/sign-in-page'
 // the shared per-file instance is bound without re-typing the module. The
 // router is real, so the redirect assertions read the resulting location
 // instead of asking whether a `history.push` double was called.
-vi.mock('@/lib/auth-client', async () => {
-  const { authClientDouble: double } = await import('@/test/fake-auth-client')
-  return { authClient: double }
-})
 
 const signIn = fake.signIn.email
 const signInPasskey = fake.signIn.passkey
@@ -306,10 +302,7 @@ describe('SignInPage', () => {
     // target is exactly what this assertion needs, so `location` is replaced
     // with a double whose `assign` records the target.
     const origin = window.location.origin
-    Object.defineProperty(window, 'location', {
-      value: { assign, href: `${origin}/sign-in`, origin },
-      writable: true
-    })
+    vi.stubGlobal('location', { assign, href: `${origin}/sign-in`, origin })
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
     await waitFor(() => expect(assign).toHaveBeenCalledTimes(1))
     expect(assign).toHaveBeenCalledWith('https://login.acme.com/authorize?state=x')

@@ -13,37 +13,57 @@ import {
 import { and, eq } from 'drizzle-orm'
 import { passwordTOTPCanPair, recoveryExpiresAt } from './assurance.ts'
 import { isLocale } from '@b2b-saas-starter/i18n/locale'
-import { hasCodeBody, hasIdBody, hasUserIdBody } from './endpoint-body.ts'
+import { hasCodeBody, hasIdBody } from './endpoint-body.ts'
 import { type AuthConfigInterface } from './ports.ts'
 import { consumeTotpCode } from './totp-replay.ts'
 
-const emptyProof = {
-  passwordVerifiedAt: null,
-  strongAuthAt: null,
-  strongAuthMethod: null,
-  strongAuthCredentialId: null,
-  recoveryUntil: null
-}
 const emptyStrongProof = {
   strongAuthAt: null,
   strongAuthMethod: null,
   strongAuthCredentialId: null
 }
+const emptyProof = {
+  ...emptyStrongProof,
+  passwordVerifiedAt: null,
+  recoveryUntil: null
+}
+
+const assurancePaths = new Set([
+  '/verify-password',
+  '/two-factor/enable',
+  '/two-factor/disable',
+  '/two-factor/verify-totp',
+  '/two-factor/verify-backup-code',
+  '/passkey/delete-passkey'
+])
 
 /** Better Auth dispatch creates a fresh context for every API call, including
  * server calls without a Request. Never key ceremony evidence by user or cookie.
  * The verified callback and database hook share that call's context. */
-function pluginUserId(id: string | undefined): UserId | undefined {
-  if (id === undefined) {
-    return undefined
-  }
-  return UserId.make(id)
-}
-
 export function makeAssuranceHooks(options: AuthConfigInterface) {
   const verifiedPasskeys = new WeakMap<GenericEndpointContext['context'], string>()
   const recoveryEnrollments = new WeakMap<GenericEndpointContext['context'], string>()
   const db = options.db
+
+  async function clearTotpProof(userId: UserId) {
+    await db
+      .update(schema.session)
+      .set(emptyStrongProof)
+      .where(
+        and(
+          eq(schema.session.userId, userId),
+          eq(schema.session.strongAuthMethod, 'totp')
+        )
+      )
+  }
+
+  async function revokeAndDeleteSession(sessionId: string, now: Date) {
+    await db
+      .update(assistantSessionAuthority)
+      .set({ revokedAt: now })
+      .where(eq(assistantSessionAuthority.sessionId, sessionId))
+    await db.delete(schema.session).where(eq(schema.session.id, sessionId))
+  }
 
   async function invalidatePassword(userId: UserId) {
     await db
@@ -208,33 +228,26 @@ export function makeAssuranceHooks(options: AuthConfigInterface) {
       if (!result || isAPIError(result)) {
         return
       }
-      await revokeRetainedAssistantSessions(db, ctx)
-      // The plugin's sessions carry plain-string ids: brand them once here.
       const current = ctx.context.session
-      const target = ctx.context.newSession ?? current
-      const currentUserId = pluginUserId(current?.user.id)
-      const targetUserId = pluginUserId(target?.user.id)
-      let invalidationUser = currentUserId
-      if (ctx.path === '/admin/revoke-user-sessions' && hasUserIdBody(body)) {
-        invalidationUser = UserId.make(body.userId)
-      }
+      let invalidationUser = await revokeRetainedAssistantSessions(db, ctx)
       if (
-        invalidationUser !== undefined &&
-        (ctx.path === '/revoke-sessions' ||
-          ctx.path === '/revoke-other-sessions' ||
-          ctx.path === '/admin/revoke-user-sessions' ||
-          [
-            '/oauth2/consent',
-            '/oauth2/update-consent',
-            '/oauth2/delete-consent'
-          ].includes(ctx.path))
+        current &&
+        [
+          '/oauth2/consent',
+          '/oauth2/update-consent',
+          '/oauth2/delete-consent'
+        ].includes(ctx.path)
       ) {
+        invalidationUser = UserId.make(current.user.id)
+      }
+      if (invalidationUser !== undefined) {
         await options.invalidateAssistantAuthority?.({ userId: invalidationUser })
       }
-      if (!target || targetUserId === undefined) {
+      const target = ctx.context.newSession ?? current
+      if (!target || !assurancePaths.has(ctx.path)) {
         return
       }
-      const userId = targetUserId
+      const userId = UserId.make(target.user.id)
       const sessionId = target.session.id
       const [session] = await db
         .select()
@@ -262,15 +275,7 @@ export function makeAssuranceHooks(options: AuthConfigInterface) {
               .where(eq(schema.twoFactor.userId, userId))
           }
           // Re-enabling replaces the secret in the same factor row.
-          await db
-            .update(schema.session)
-            .set(emptyStrongProof)
-            .where(
-              and(
-                eq(schema.session.userId, userId),
-                eq(schema.session.strongAuthMethod, 'totp')
-              )
-            )
+          await clearTotpProof(userId)
           await db
             .update(schema.session)
             .set({ passwordVerifiedAt: now })
@@ -278,15 +283,7 @@ export function makeAssuranceHooks(options: AuthConfigInterface) {
           break
         }
         case '/two-factor/disable': {
-          await db
-            .update(schema.session)
-            .set(emptyStrongProof)
-            .where(
-              and(
-                eq(schema.session.userId, userId),
-                eq(schema.session.strongAuthMethod, 'totp')
-              )
-            )
+          await clearTotpProof(userId)
           break
         }
         case '/two-factor/verify-totp': {
@@ -315,11 +312,7 @@ export function makeAssuranceHooks(options: AuthConfigInterface) {
             // The plugin can create a session before its after-hook runs. A
             // refused ceremony must not leave that new session usable.
             if (ctx.context.newSession && sessionId !== current?.session.id) {
-              await db
-                .update(assistantSessionAuthority)
-                .set({ revokedAt: now })
-                .where(eq(assistantSessionAuthority.sessionId, sessionId))
-              await db.delete(schema.session).where(eq(schema.session.id, sessionId))
+              await revokeAndDeleteSession(sessionId, now)
             }
             throw new APIError('FORBIDDEN', {
               code: 'INVALID_CODE',
@@ -359,11 +352,7 @@ export function makeAssuranceHooks(options: AuthConfigInterface) {
               locale
             })
           } catch (error) {
-            await db
-              .update(assistantSessionAuthority)
-              .set({ revokedAt: now })
-              .where(eq(assistantSessionAuthority.sessionId, sessionId))
-            await db.delete(schema.session).where(eq(schema.session.id, sessionId))
+            await revokeAndDeleteSession(sessionId, now)
             throw error
           }
           const restored = await db

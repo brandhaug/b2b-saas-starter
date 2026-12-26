@@ -29,6 +29,7 @@ const evidence = vi.hoisted(() => ({
   hasFactors: false,
   passwordVerified: false
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('../capabilities', () => ({
   runCapabilities: <A, E>(
     effect: Effect.Effect<A, E, StrongAuthentication | AccountLifecycle>
@@ -62,10 +63,13 @@ vi.mock('../capabilities', () => ({
       )
     )
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./account-binding', () => ({ webAccountLifecycleBinding: {} }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Capture evidence without posting to the configured remote sink.
 vi.mock('./security-evidence-sink', () => ({
   makeSecurityEvidenceSink: () => undefined
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', () => ({
   requireRequestSession: async () => {
     let impersonatedBy = null
@@ -216,34 +220,31 @@ describe('privileged authentication HTTP boundary', () => {
   })
 
   it('requires fresh password evidence for sensitive changes without enrolled factors', async () => {
-    for (const path of [
-      '/change-password',
-      '/set-password',
-      '/unlink-account',
-      '/link-social',
-      '/two-factor/enable',
-      '/passkey/generate-register-options'
-    ]) {
-      const response = await request(path)
+    const actions = [
+      ['/change-password', 'POST'],
+      ['/set-password', 'POST'],
+      ['/unlink-account', 'POST'],
+      ['/link-social', 'POST'],
+      ['/two-factor/enable', 'POST'],
+      ['/passkey/generate-register-options', 'GET']
+    ] satisfies Array<[string, 'GET' | 'POST']>
+    for (const [path, method] of actions) {
+      const response = await request(path, method)
       expect(response?.status).toBe(403)
     }
     evidence.passwordVerified = true
+    expect(await request('/passkey/generate-register-options', 'GET')).toBeNull()
     evidence.recent = true
-    for (const path of [
-      '/change-password',
-      '/set-password',
-      '/unlink-account',
-      '/link-social',
-      '/two-factor/enable',
-      '/passkey/generate-register-options'
-    ]) {
-      expect(await request(path)).toBeNull()
+    for (const [path, method] of actions) {
+      expect(await request(path, method)).toBeNull()
     }
+    evidence.passwordVerified = false
+    const options = await request('/passkey/generate-register-options', 'GET')
+    expect(options?.status).toBe(403)
   })
 
   it('keeps factor management behind the enrolled factor and rejects impersonation', async () => {
     evidence.passwordVerified = true
-    evidence.recent = true
     evidence.hasFactors = true
     evidence.recent = false
     expect(await request('/change-password')).toEqual(
@@ -287,12 +288,12 @@ describe('account deletion capability boundary', () => {
     'systemAdmin' | 'owner' | 'workspaceAdmin'
   >)('requires strong proof before deleting a %s account', async (privilege) => {
     deletion[privilege] = true
+    evidence.recent = true
     await expect(
       deleteAccountHandler({ password: 'valid-password' })
     ).rejects.toMatchObject({ _tag: 'StrongAuthenticationRequired' })
     expect(deletion.executed).toBe(false)
     evidence.qualified = true
-    evidence.recent = true
     const result = await deleteAccountHandler({ password: 'valid-password' })
     expect(result.canDelete).toBe(true)
     expect(deletion.executed).toBe(true)

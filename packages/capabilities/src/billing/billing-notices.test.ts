@@ -22,41 +22,42 @@ function failedSubscription(
 }
 
 describe('lifecycleNotices', () => {
-  it('keeps the failure notice truthful and suppresses future access for unpaid', () => {
-    const notices = lifecycleNotices(
-      null,
-      failedSubscription({ status: 'unpaid' }),
-      now
-    )
+  const restricted: ReadonlyArray<[string, Partial<SubscriptionState>]> = [
+    ['unpaid', { status: 'unpaid' }],
+    ['paused', { status: 'paused' }],
+    [
+      'expired cancellation',
+      { cancelAtPeriodEnd: true, currentPeriodEnd: '2026-09-06T00:00:00.000Z' }
+    ]
+  ]
 
+  it.each(restricted)('does not promise future access for %s', (_, overrides) => {
+    const notices = lifecycleNotices(null, failedSubscription(overrides), now)
     expect(notices).toHaveLength(1)
     expect(notices[0]?.message).toContain('Paid access has ended')
   })
 
-  it('does not promise future access for paused subscriptions', () => {
-    const notices = lifecycleNotices(
-      null,
-      failedSubscription({ status: 'paused' }),
-      now
-    )
-
-    expect(notices).toHaveLength(1)
-    expect(notices[0]?.message).toContain('Paid access has ended')
-  })
-
-  it('does not promise future access after cancellation has expired', () => {
-    const notices = lifecycleNotices(
-      null,
-      failedSubscription({
-        cancelAtPeriodEnd: true,
-        currentPeriodEnd: '2026-09-06T00:00:00.000Z'
-      }),
-      now
-    )
-
-    expect(notices).toHaveLength(1)
-    expect(notices[0]?.message).toContain('Paid access has ended')
-  })
+  it.each(restricted)(
+    'reports payment recovery without granting access for %s',
+    (_, overrides) => {
+      const settled = failedSubscription({
+        status: 'active',
+        ...overrides,
+        firstFailedAt: null,
+        graceEndsAt: null,
+        lastPaymentAt: now,
+        paymentVerified: true
+      })
+      const notices = lifecycleNotices(failedSubscription(), settled, now)
+      expect(notices).toMatchObject([
+        {
+          type: 'payment_recovered',
+          message:
+            'Payment succeeded. Paid access remains unavailable. Open Billing to review your subscription.'
+        }
+      ])
+    }
+  )
 
   it('warns about an actually active renewal grace period', () => {
     const notices = lifecycleNotices(null, failedSubscription(), now)

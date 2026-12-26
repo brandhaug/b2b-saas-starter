@@ -2,7 +2,7 @@
 
 Effect HttpApi exposed by the API Worker, generated OpenAPI, and the error model.
 
-Canonical: /en/docs/capability-interfaces/rest-api
+Canonical: /docs/capability-interfaces/rest-api
 Source: apps/web/content/docs/capability-interfaces/rest-api.mdx
 Language: en
 

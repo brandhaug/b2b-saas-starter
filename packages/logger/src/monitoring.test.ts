@@ -30,9 +30,24 @@ describe('operator telemetry boundary', () => {
     await withCronMonitor('drill', () => Promise.resolve(), identity)
     await captureOperationalSnapshot({ failures: 0 }, identity)
     await captureMonitoringSignal('queue_exhausted', { attempts: 3 }, identity)
-    for (const [line] of [...output.mock.calls, ...errors.mock.calls]) {
-      expect(JSON.parse(String(line))).toMatchObject(identity)
-    }
+    expect(output.mock.calls.map(([line]) => decodeJsonLine(String(line)))).toEqual([
+      {
+        ...identity,
+        event: 'cron.check_in',
+        monitorSlug: 'drill',
+        status: 'in_progress'
+      },
+      { ...identity, event: 'cron.check_in', monitorSlug: 'drill', status: 'ok' },
+      { ...identity, event: 'operations.snapshot', values: { failures: 0 } }
+    ])
+    expect(errors.mock.calls.map(([line]) => decodeJsonLine(String(line)))).toEqual([
+      {
+        ...identity,
+        event: 'operations.failure',
+        signal: 'queue_exhausted',
+        evidence: { attempts: 3 }
+      }
+    ])
   })
 
   it('sends failed and recovered completion check-ins while preserving the job failure', async () => {

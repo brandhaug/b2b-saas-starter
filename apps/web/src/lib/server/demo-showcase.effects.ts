@@ -6,7 +6,10 @@ import { DEMO_WORKSPACE_SLUG } from '@/lib/demo-workspace'
 import { Effect } from 'effect'
 
 import { runWorkspaceCapabilities } from '../capabilities'
-import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
+import {
+  WorkspaceContext,
+  WorkspaceCaller
+} from '@b2b-saas-starter/capabilities/workspace-context'
 import { type DemoShowcase } from './demo-showcase'
 
 /**
@@ -14,28 +17,18 @@ import { type DemoShowcase } from './demo-showcase'
  * broadcast notifications and aggregate counts only. The /demo preview uses
  * separate static fixtures and never selects these runtime adapters.
  */
-
-/**
- * The `/` landing numbers. `null` when the showcase workspace does not exist
- * in the backing store: the landing page must never 404 over its demo strip,
- * so a missing workspace degrades to "no numbers" rather than an error.
- *
- * The counts are chosen to prove breadth, not to editorialize the seed
- * workspace's state: `memberCount` and `notificationCount` are live reads,
- * while `roleCount` and `auditEventTypeCount` count the vocabulary the
- * starter enforces (the role tuple RBAC gates on, the audit taxonomy every
- * recorded event validates against) — numbers that grow with the product
- * instead of narrating a demo workspace's unread mail.
- */
 export function loadDemoShowcase(): Promise<DemoShowcase | null> {
   return runWorkspaceCapabilities(
     DEMO_WORKSPACE_SLUG,
     Effect.all(
       {
         overview: workspaceOverview,
-        memberCount: Effect.flatMap(WorkspaceMembership, (membership) =>
-          Effect.map(membership.listMembers, (members) => members.length)
-        )
+        memberCount: Effect.gen(function* () {
+          const { workspace } = yield* WorkspaceContext
+          const membership = yield* WorkspaceMembership
+          const counts = yield* membership.countMembers([workspace.id])
+          return counts.get(workspace.id) ?? 0
+        })
       },
       { concurrency: 'unbounded' }
     ),

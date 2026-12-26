@@ -73,6 +73,7 @@ export const retrievePaymentEvidence = Effect.fn('Stripe.retrievePaymentEvidence
         }
         const result = yield* readStripeObject(
           secretKey,
+          'invoice.list',
           `invoices?subscription=${encodeURIComponent(subscription.id)}&status=paid&limit=100${after}`,
           InvoiceList
         )
@@ -102,6 +103,7 @@ export const retrievePaymentEvidence = Effect.fn('Stripe.retrievePaymentEvidence
           }
           return yield* readStripeObject(
             secretKey,
+            'invoice.retrieve',
             `invoices/${encodeURIComponent(subscription.latest_invoice)}`,
             Invoice
           )
@@ -164,7 +166,8 @@ export const retrievePaymentEvidence = Effect.fn('Stripe.retrievePaymentEvidence
       !currentInvoicePaid &&
       firstFailedAt === null &&
       current !== null &&
-      (subscription.status === 'past_due' ||
+      (subscription.status === 'active' ||
+        subscription.status === 'past_due' ||
         subscription.status === 'incomplete' ||
         subscription.status === 'unpaid')
     ) {
@@ -184,6 +187,7 @@ export const retrievePaymentEvidence = Effect.fn('Stripe.retrievePaymentEvidence
           }
           const failures: typeof FailureList.Type = yield* readStripeObject(
             secretKey,
+            'event.list',
             `events?type=invoice.payment_failed&created[gte]=${since}&limit=100${after}`,
             FailureList
           )

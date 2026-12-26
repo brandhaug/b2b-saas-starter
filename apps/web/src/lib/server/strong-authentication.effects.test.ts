@@ -1,10 +1,17 @@
-// oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
-import '@/test/seeded-worker-env'
-import { UserId } from '@b2b-saas-starter/db/ids'
+import { executeSql } from '@/test/seeded-worker-env'
+import { actor } from '@/test/handler-session'
+import { runWorkspaceCapabilities } from '../capabilities'
+import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
+import { demoUserIdentity } from '@b2b-saas-starter/capabilities/seed-identity'
+import {
+  loadWorkspaceSuspensionHandler,
+  workspaceSuspensionGate
+} from './workspace-suspension.effects'
+import { loadWorkspaceDashboardHandler } from './workspace-dashboard.effects'
+
 import { describe, expect, it, vi } from 'vite-plus/test'
 
 import { runWebRequestScope } from '@/lib/observability'
-import { strongAuthenticationStatusFor } from './strong-authentication.effects'
 
 // The memo slots hang off the ambient request, which Vitest does not provide;
 // only the lookup is replaced, so the real scope and the real slots stay in
@@ -13,57 +20,50 @@ const ambient: { request: Request | undefined } = vi.hoisted(() => ({
   request: undefined
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply request state outside the TanStack server runtime.
 vi.mock('@/lib/request-context', () => ({ currentRequest: () => ambient.request }))
 
-/**
- * The evidence read is three D1 selects on the Live adapter, and one
- * navigation asks for it twice: the workspace subtree's gate in `beforeLoad`
- * and the page's own permission check. One promise per (request, session) is
- * the proof that the second caller joined the first read instead of starting
- * another — the read itself lives inside the memoized thunk, so a shared
- * promise is a single visit to the store.
- */
-describe('strongAuthenticationStatusFor', () => {
-  it('reads the evidence once per request, per session', async () => {
+describe('strong authentication evidence', () => {
+  it('shares the subtree and dashboard read for one request and session only', async () => {
+    await executeSql(
+      "INSERT INTO session (id, token, userId, expiresAt, createdAt, updatedAt, strongAuthAt, strongAuthMethod, strongAuthCredentialId) VALUES ('ses_usr_demo', 'tok_usr_demo', 'usr_demo', unixepoch()+3600, unixepoch(), unixepoch(), unixepoch(), 'totp', 'verified')"
+    )
+    await executeSql(
+      "INSERT INTO two_factor (id,secret,backupCodes,userId,createdAt,updatedAt) VALUES ('verified','fixture','[]','usr_demo',unixepoch(),unixepoch())"
+    )
+    const input = { workspaceSlug: 'starter-lab' }
     const request = new Request('http://localhost/workspaces/starter-lab')
     ambient.request = request
-
-    await runWebRequestScope({ request, handlerType: 'router' }, async () => {
-      const gate = strongAuthenticationStatusFor({
-        userId: UserId.make('usr_demo'),
-        sessionId: 'ses_1'
-      })
-      const page = strongAuthenticationStatusFor({
-        userId: UserId.make('usr_demo'),
-        sessionId: 'ses_1'
-      })
-      expect(page).toBe(gate)
-      // A second device is a second session, and its own evidence.
-      const otherDevice = strongAuthenticationStatusFor({
-        userId: UserId.make('usr_demo'),
-        sessionId: 'ses_2'
-      })
-      expect(otherDevice).not.toBe(gate)
-      await Promise.all([gate, page, otherDevice])
-      return new Response(null, { status: 204 })
-    })
-  })
-
-  it('reads again in the next request, so a verification is never masked', async () => {
-    const reads: Array<Promise<unknown>> = []
-    for (const path of ['/workspaces/starter-lab', '/workspaces/starter-lab/audit']) {
-      const request = new Request(`http://localhost${path}`)
-      ambient.request = request
+    try {
       await runWebRequestScope({ request, handlerType: 'router' }, async () => {
-        const read = strongAuthenticationStatusFor({
-          userId: UserId.make('usr_demo'),
-          sessionId: 'ses_1'
-        })
-        reads.push(read)
-        await read
+        const gate = await loadWorkspaceSuspensionHandler(input)
+        expect(gate.strongAuthenticationRequired).toBe(false)
+        // A changed factor makes a second D1 read distinguishable from the gate's snapshot.
+        await executeSql("DELETE FROM two_factor WHERE id='verified'")
+        const page = await loadWorkspaceDashboardHandler(input)
+        expect(page.viewer?.role).toBe('owner')
+        const other = await runWorkspaceCapabilities(
+          input.workspaceSlug,
+          workspaceSuspensionGate('another_session'),
+          WorkspaceCaller.user(demoUserIdentity.id)
+        )
+        expect(other.strongAuthenticationRequired).toBe(true)
+        actor.userId = 'usr_ops'
+        const admin = await loadWorkspaceSuspensionHandler(input)
+        expect(admin.strongAuthenticationRequired).toBe(true)
         return new Response(null, { status: 204 })
       })
+    } finally {
+      actor.userId = 'usr_demo'
     }
-    expect(reads[0]).not.toBe(reads[1])
+
+    const next = new Request(request.url)
+    ambient.request = next
+    await runWebRequestScope({ request: next, handlerType: 'serverFn' }, async () => {
+      await expect(loadWorkspaceDashboardHandler(input)).rejects.toMatchObject({
+        code: 'strong_authentication_required'
+      })
+      return new Response(null, { status: 204 })
+    })
   })
 })

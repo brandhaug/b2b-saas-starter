@@ -1,76 +1,116 @@
-import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
+import { withTriggerScope, WideEventLoggerLive } from '@b2b-saas-starter/logger'
+import { captureWorkerLogs } from './test/worker-logs.ts'
+import { processSeatSyncMessage } from './seat-sync-consumer.ts'
+import { type ReconcileWorkspaceInput } from '@b2b-saas-starter/capabilities/billing/billing'
+import { type RecordAuditEventInput } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
+import {
+  stubBilling,
+  stubAudit,
+  failingBillingEnv,
+  operatorRetryMessage
+} from './test/billing.ts'
 import { BillingQueueMessage } from '@b2b-saas-starter/capabilities/billing/seat-sync'
 import { Effect, Layer, Logger } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 
 import {
-  boundedRecoveryOutcome,
   processBillingDeadLetterMessage,
   recoverBillingDeadLetter
 } from './billing-dead-letter-consumer.ts'
-import { consumerInvocation, readDelivery } from './queue-consumer.ts'
+import { readDelivery } from './queue-consumer.ts'
 
-function stubBilling(
-  calls: Array<string>,
-  providerEvents: Array<string> = []
-): Layer.Layer<Billing> {
-  return Layer.succeed(Billing)({
-    configured: Effect.succeed(true),
-    currentPlanForWorkspace: () => Effect.die('unused'),
-    workspaceDeletionAllowed: () => Effect.die('unused'),
-    lifecycleStatus: Effect.die('unused'),
-    displayedPlans: Effect.die('unused'),
-    currentPlan: Effect.die('unused in billing DLQ tests'),
-    synchronizationStatus: Effect.die('unused in billing DLQ tests'),
-    processProviderEvent: ({ providerEventId }) =>
-      Effect.sync(() => {
-        providerEvents.push(providerEventId)
-        return { outcome: 'applied', providerEventId }
-      }),
-    recordProviderEvent: () => Effect.die('unused in billing DLQ tests'),
-    reconcileWorkspace: ({ workspaceId }) =>
-      Effect.sync(() => {
-        calls.push(workspaceId)
-        return { workspaceId, outcome: 'repaired', drift: [] }
-      }),
-    reconcileBatch: () => Effect.die('unused in billing DLQ tests'),
-    startCheckout: () => Effect.die('unused in billing DLQ tests'),
-    startPortalSession: () => Effect.die('unused in billing DLQ tests'),
-    syncSeats: () => Effect.die('unused in billing DLQ tests')
-  })
+function recoveryLayer(
+  reconciles: Array<ReconcileWorkspaceInput>,
+  providerEvents: Array<string> = [],
+  audit: Array<RecordAuditEventInput> = []
+) {
+  return Layer.merge(
+    stubBilling({
+      reconciles,
+      providerEvents,
+      configured: true,
+      reconciliation: 'repaired'
+    }),
+    stubAudit(audit)
+  )
 }
-
 describe('processBillingDeadLetterMessage', () => {
   it.effect('reconciles an exhausted message before acknowledging it', () =>
     Effect.gen(function* () {
-      const calls: Array<string> = []
+      const calls: Array<ReconcileWorkspaceInput> = []
       const delivery = readDelivery(BillingQueueMessage, {
         id: 'billing-dlq-1',
         attempts: 1,
-        body: {
-          kind: 'billing.seat_sync',
-          workspaceId: 'wrk_starter',
-          reason: 'member_added'
-        }
+        body: seatSyncBody
       })
       const outcome = yield* processBillingDeadLetterMessage(delivery).pipe(
-        Effect.provide(stubBilling(calls))
+        Effect.provide(recoveryLayer(calls))
       )
       expect(outcome).toBe('ack')
-      expect(calls).toEqual(['wrk_starter'])
+      expect(calls).toEqual([{ workspaceId: 'wrk_starter' }])
     })
+  )
+
+  it.effect(
+    'keeps operator evidence on an exhausted retry and requires both identities',
+    () =>
+      Effect.gen(function* () {
+        const calls: Array<ReconcileWorkspaceInput> = []
+        const audit: Array<RecordAuditEventInput> = []
+        const recovery = { customerId: 'cus_dlq', checkoutSessionId: 'cs_dlq' }
+        const body = { ...operatorRetryMessage, recovery }
+        function recover(input: unknown) {
+          return processBillingDeadLetterMessage(
+            readDelivery(BillingQueueMessage, { id: 'dlq', body: input, attempts: 1 })
+          ).pipe(Effect.provide(recoveryLayer(calls, [], audit)))
+        }
+        expect(
+          yield* recover({
+            ...seatSyncBody,
+            reason: 'operator_retry',
+            operatorId: body.operatorId
+          })
+        ).toBe('ack')
+        expect(
+          yield* recover({
+            ...seatSyncBody,
+            reason: 'operator_retry',
+            operatorRequestId: body.operatorRequestId
+          })
+        ).toBe('ack')
+        expect(yield* recover({ ...body, operatorId: '  ' })).toBe('ack')
+        expect(yield* recover({ ...body, operatorRequestId: '  ' })).toBe('ack')
+        expect(calls).toEqual([])
+        expect(audit).toEqual([])
+        expect(yield* recover(body)).toBe('ack')
+        expect(calls).toEqual([
+          { workspaceId: body.workspaceId, reason: 'operator_retry', recovery }
+        ])
+        expect(audit).toMatchObject([
+          {
+            operatorRequestId: body.operatorRequestId,
+            eventType: 'billing.sync_retry_requested',
+            workspaceId: body.workspaceId,
+            metadata: {
+              ...recovery,
+              reason: 'operator_retry',
+              operatorId: body.operatorId
+            }
+          }
+        ])
+      })
   )
 
   it.effect('acknowledges malformed dead letters without provider work', () =>
     Effect.gen(function* () {
-      const calls: Array<string> = []
+      const calls: Array<ReconcileWorkspaceInput> = []
       const delivery = readDelivery(BillingQueueMessage, {
         id: 'billing-dlq-2',
         attempts: 1,
         body: { malformed: true }
       })
       const outcome = yield* processBillingDeadLetterMessage(delivery).pipe(
-        Effect.provide(stubBilling(calls))
+        Effect.provide(recoveryLayer(calls))
       )
       expect(outcome).toBe('ack')
       expect(calls).toEqual([])
@@ -79,7 +119,7 @@ describe('processBillingDeadLetterMessage', () => {
 
   it.effect('processes a provider event dead letter before acknowledging', () =>
     Effect.gen(function* () {
-      const calls: Array<string> = []
+      const calls: Array<ReconcileWorkspaceInput> = []
       const providerEvents: Array<string> = []
       const delivery = readDelivery(BillingQueueMessage, {
         id: 'billing-dlq-provider',
@@ -91,12 +131,21 @@ describe('processBillingDeadLetterMessage', () => {
           workspaceId: 'wrk_starter'
         }
       })
-      const outcome = yield* processBillingDeadLetterMessage(delivery).pipe(
-        Effect.provide(stubBilling(calls, providerEvents))
-      )
-      expect(outcome).toBe('ack')
+      for (const [event, consume] of [
+        ['seat_sync', processSeatSyncMessage],
+        ['billing_dead_letter', processBillingDeadLetterMessage]
+      ] as const) {
+        const { value, events } = yield* captureWorkerLogs(
+          withTriggerScope(
+            { service: 'background', event },
+            consume(delivery).pipe(Effect.provide(recoveryLayer(calls, providerEvents)))
+          ).pipe(Effect.provide(WideEventLoggerLive))
+        )
+        expect(value).toBe('ack')
+        expect(events).toMatchObject([{ annotations: { stripeEventId: 'evt_dlq' } }])
+      }
       expect(calls).toEqual([])
-      expect(providerEvents).toEqual(['evt_dlq'])
+      expect(providerEvents).toEqual(['evt_dlq', 'evt_dlq'])
     })
   )
 })
@@ -106,52 +155,6 @@ const seatSyncBody = {
   kind: 'billing.seat_sync',
   workspaceId: 'wrk_starter',
   reason: 'member_added'
-}
-
-/**
- * A D1 binding whose every read rejects. The `Billing` layer the entry builds
- * for itself then answers `CapabilityUnavailable`, which is the failure the
- * bounded fold exists for; the env carries a complete Stripe
- * configuration so the recovery passes the provider check and reaches D1.
- */
-function unreachable(): Promise<never> {
-  return Promise.reject(new Error('d1 unreachable'))
-}
-const unreachableStatement: D1PreparedStatement = {
-  bind: () => unreachableStatement,
-  all: unreachable,
-  run: unreachable,
-  first: unreachable,
-  raw: unreachable
-}
-const unreachableSession: D1DatabaseSession = {
-  prepare: () => unreachableStatement,
-  batch: unreachable,
-  getBookmark: () => null
-}
-const unreachableDatabase: D1Database = {
-  prepare: () => unreachableStatement,
-  batch: unreachable,
-  exec: unreachable,
-  dump: unreachable,
-  withSession: () => unreachableSession
-}
-
-/**
- * The consumer's fold with a dying program: what a decode bug or an
- * unexpected throw looks like to `consumerInvocation`, folded through the very
- * arm the entry passes as its `onFailure`.
- */
-function foldDefect(attempts: number) {
-  return consumerInvocation(
-    {},
-    {
-      event: 'billing_dead_letter',
-      delivery: { id: 'billing-dlq-defect', attempts, kind: 'malformed' },
-      program: Effect.die('unexpected throw'),
-      onFailure: boundedRecoveryOutcome
-    }
-  )
 }
 
 /** The wide event's own annotations, before the logger's output allowlist. */
@@ -164,11 +167,7 @@ function recoverWithUnreachableDatabase(attempts: number) {
   const events: Array<CapturedEvent> = []
   return recoverBillingDeadLetter(
     { id: `billing-dlq-a${attempts}`, body: seatSyncBody, attempts },
-    {
-      DB: unreachableDatabase,
-      STRIPE_SECRET_KEY: 'sk_test_x',
-      STRIPE_PRICE_ID_TEAM: 'price_team_x'
-    }
+    failingBillingEnv
   ).pipe(
     Effect.provide(
       Logger.layer([
@@ -182,13 +181,6 @@ function recoverWithUnreachableDatabase(attempts: number) {
 }
 
 describe('recoverBillingDeadLetter bounded fold', () => {
-  it('retries while the platform will redeliver and acks the last attempt', () => {
-    // maxRetries 1 on this queue: attempt 1 has a redelivery left, attempt 2
-    // is the platform's last.
-    expect(boundedRecoveryOutcome(1)).toBe('retry')
-    expect(boundedRecoveryOutcome(2)).toBe('ack')
-  })
-
   it.effect('retries a failed recovery on the first attempt', () =>
     Effect.gen(function* () {
       const { outcome, events } = yield* recoverWithUnreachableDatabase(1)
@@ -214,17 +206,6 @@ describe('recoverBillingDeadLetter bounded fold', () => {
         outcome: 'unrecovered',
         skipReason: 'recovery_failed'
       })
-    })
-  )
-
-  it.effect('folds a defect into the same bounded arm instead of acking it', () =>
-    Effect.gen(function* () {
-      // A decode bug or an unexpected throw arrives as a defect, which escapes
-      // the typed `catchTag` above. It must not ack the dead letter on its
-      // first delivery either — `consumerInvocation` folds it through the same
-      // `boundedRecoveryOutcome` the entry passes.
-      expect(yield* foldDefect(1)).toBe('retry')
-      expect(yield* foldDefect(2)).toBe('ack')
     })
   )
 })

@@ -18,8 +18,6 @@ const WebhooksRouteError = workspaceRouteError({
   failedDescription: m.webhooks_load_failed
 })
 
-// The auth gate lives on the /workspaces layout route (workspaces.tsx);
-// `context.session` arrives from there. The page's own read permission
 // (`webhook:list`) is a hard gate inside the loader.
 function webhooksQuery(actorId: string, workspaceSlug: string) {
   return pageQueryOptions(['workspace-webhooks', actorId, workspaceSlug], () =>
@@ -40,14 +38,6 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/webhooks')({
   })
 })
 
-/**
- * The route's thin wrapper: reads the params and loader data the router
- * resolved, and hands them to the page. Keeping the two apart is what lets the
- * page be rendered from a test with plain props — no route tree, no loader.
- * The page itself lives in `components/workspace-webhooks-page.tsx` — a page
- * exported from the route file would pin its import graph into the route tree
- * every page preloads.
- */
 function WorkspaceWebhooksRoute() {
   const { workspaceSlug } = Route.useParams()
   const { data } = useSuspenseQuery(

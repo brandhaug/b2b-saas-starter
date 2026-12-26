@@ -36,10 +36,22 @@ const bindings = {
     annualPriceIds: { team: 'price_team_annual', enterprise: 'price_enterprise_annual' }
   }
 }
+const seedAdmin = Effect.gen(function* () {
+  const db = yield* Database
+  yield* db
+    .insert(workspaceMembers)
+    .values({
+      id: 'mem_lifecycle_admin',
+      workspaceId,
+      userId: UserId.make('usr_audited'),
+      role: 'admin'
+    })
+    .onConflictDoNothing()
+})
+
 function providerFixture() {
   let snapshot: LifecycleSnapshot = initialSnapshot
   const seats: Array<string | null> = []
-  let unavailable = false
   let archived = false
   let interval: 'month' | 'year' = 'month'
   function price() {
@@ -99,9 +111,6 @@ function providerFixture() {
           data: { object: invoice(false) }
         })
       }
-      if (unavailable) {
-        return Promise.resolve(Response.json({}, { status: 503 }))
-      }
       if (url.pathname === '/v1/customers/cus_lifecycle') {
         return Promise.resolve(
           Response.json({ id: 'cus_lifecycle', metadata: { workspaceId } })
@@ -124,7 +133,7 @@ function providerFixture() {
                   data: [
                     {
                       ...testItem,
-                      quantity: 0,
+                      quantity: 1,
                       current_period_end: Date.parse(snapshot.currentPeriodEnd) / 1000,
                       price: {
                         ...price(),
@@ -184,9 +193,6 @@ function providerFixture() {
     },
     set: (next: LifecycleSnapshot) => {
       snapshot = next
-    },
-    outage: (value: boolean) => {
-      unavailable = value
     }
   }
 }
@@ -209,12 +215,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
           .update(workspaces)
           .set({ metadata: '{"suspended":true}' })
           .where(eq(workspaces.id, workspaceId))
-        yield* db.insert(workspaceMembers).values({
-          id: 'mem_lifecycle_admin',
-          workspaceId,
-          userId: UserId.make('usr_audited'),
-          role: 'admin'
-        })
+        yield* seedAdmin
         yield* db.insert(workspaceMembers).values({
           id: 'mem_lifecycle_member',
           workspaceId,
@@ -248,12 +249,25 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
                       reason: 'scheduled_reconciliation'
                     })
                   } else {
+                    const previousWrites = fixture.seats.length
                     yield* billing.processProviderEvent({
                       workspaceId,
                       providerEventId,
                       eventType: 'customer.subscription.updated',
                       subscription: { customerId: 'cus_lifecycle' }
                     })
+                    if (providerEventId === 'operator_enterprise') {
+                      expect(fixture.seats).toHaveLength(previousWrites)
+                      const [row] = yield* db
+                        .select()
+                        .from(workspaceSubscriptions)
+                        .where(eq(workspaceSubscriptions.workspaceId, workspaceId))
+                        .pipe(Effect.orDie)
+                      expect(row?.seatQuantity).toBe(1)
+                      expect((yield* billing.synchronizationStatus).status).toBe(
+                        'current'
+                      )
+                    }
                   }
                 })
               ),
@@ -312,6 +326,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
     () =>
       Effect.gen(function* () {
         const db = yield* Database
+        yield* seedAdmin
         const d1 = yield* RawD1
         const fixture = providerFixture()
         const paying: LifecycleSnapshot = {
@@ -478,6 +493,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
       Effect.gen(function* () {
         const db = yield* Database
         const fixture = providerFixture()
+        yield* seedAdmin
         fixture.interval('year')
         const paying: LifecycleSnapshot = {
           ...initialSnapshot,
@@ -541,7 +557,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
             fixture.set({
               ...paying,
               currentInvoicePaid: false,
-              status: 'past_due',
+              status: 'active',
               currentPeriodEnd: '2028-09-01T00:00:00.000Z',
               payment: { ...paying.payment, firstFailedAt: paying.currentPeriodEnd }
             })
@@ -553,7 +569,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('Live lifecycle', (it) => {
             yield* TestClock.setTime(Date.parse('2027-09-08T00:00:00.000Z'))
             yield* billing.reconcileWorkspace({ workspaceId })
             expect((yield* billing.currentPlan).id).toBe('starter')
-            expect((yield* billing.lifecycleStatus).planId).toBe('team')
+            expect(yield* billing.lifecycleStatus).toMatchObject({
+              planId: 'team',
+              status: 'active'
+            })
           }),
           undefined,
           bindings

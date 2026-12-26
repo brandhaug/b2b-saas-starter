@@ -1,9 +1,10 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { DateTime, Effect, Result } from 'effect'
+import { DateTime, Effect } from 'effect'
 import { type AssistantCredentialReference } from '@b2b-saas-starter/authz/assistant-access-token'
 import { expect } from '@effect/vitest'
 import {
   AssistantAuthority,
+  type AssistantAuthorityDenied,
   type AssistantAuthorityState,
   type AssistantAuthorityInput
 } from './assistant-authority.ts'
@@ -48,7 +49,6 @@ export const authorityState: AssistantAuthorityState = {
     },
     actorType: 'user'
   },
-  banned: false,
   suspended: false,
   currentSession: sessionProof,
   retainedSession: { ...sessionProof, revokedAt: null },
@@ -74,19 +74,19 @@ export function assistantAuthorityContractCases() {
     readonly name: string
     readonly state: AssistantAuthorityState | null
     readonly input: AssistantAuthorityInput
-    readonly allowed: boolean
+    readonly denial: AssistantAuthorityDenied['reason'] | null
   }> = [
     {
       name: 'refuses execution accepted in the future',
       state: authorityState,
       input: { ...observe, mode: 'run', acceptedAt: 1000, deadline: 2000 },
-      allowed: false
+      denial: 'credential_expired'
     },
     {
       name: 'refuses execution at its deadline',
       state: authorityState,
       input: { ...observe, mode: 'run', acceptedAt: -1000, deadline: 0 },
-      allowed: false
+      denial: 'credential_expired'
     },
     {
       name: 'refuses work accepted after its credential expired',
@@ -98,7 +98,7 @@ export function assistantAuthorityContractCases() {
         acceptedAt: -1000,
         deadline: 1000
       },
-      allowed: false
+      denial: 'credential_expired'
     },
     {
       name: 'refuses OAuth credentials for a different resource',
@@ -110,7 +110,7 @@ export function assistantAuthorityContractCases() {
           resource: 'https://other.example/assistant'
         }
       },
-      allowed: false
+      denial: 'not_found'
     },
     {
       name: 'refuses OAuth credentials for a different workspace',
@@ -122,7 +122,7 @@ export function assistantAuthorityContractCases() {
           workspaceId: WorkspaceId.make('other-workspace')
         }
       },
-      allowed: false
+      denial: 'not_found'
     },
     {
       name: 'withholds transcripts during an active account recovery window',
@@ -131,38 +131,55 @@ export function assistantAuthorityContractCases() {
         currentSession: { ...sessionProof, recoveryUntil: date(1000) }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'authorizes the current creator and workspace',
       state: authorityState,
       input: observe,
-      allowed: true
+      denial: null
     },
     {
       name: 'withholds another creator from a valid member',
       state: authorityState,
       input: { ...observe, creatorUserId: UserId.make('other') },
-      allowed: false
+      denial: 'not_found'
     },
     {
       name: 'withholds unknown persisted transcript requirements',
       state: authorityState,
       input: { ...observe, requiredPermissions: ['unknown:read'] },
-      allowed: false
+      denial: 'not_found'
     },
     {
       name: 'withholds restricted evidence from a member',
       state: authorityState,
       input: { ...observe, requiredPermissions: ['webhook:list'] },
-      allowed: false
+      denial: 'not_found'
     },
-    { name: 'refuses removed membership', state: null, input: observe, allowed: false },
+    {
+      name: 'refuses removed membership',
+      state: null,
+      input: observe,
+      denial: 'not_found'
+    },
+    {
+      name: 'refuses banned users',
+      state: {
+        ...authorityState,
+        context: {
+          ...authorityState.context,
+          actor: { ...authorityState.context.actor, banned: true }
+        }
+      },
+      input: observe,
+      denial: 'policy_denied'
+    },
     {
       name: 'refuses suspended workspaces',
       state: { ...authorityState, suspended: true },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'refuses a changed consent version',
@@ -174,7 +191,7 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: false
+      denial: 'scope_required'
     },
     {
       name: 'refuses removed operation scope',
@@ -183,7 +200,7 @@ export function assistantAuthorityContractCases() {
         grant: { binding: 'consent_authority:0', scopes: ['assistant:read'] }
       },
       input: { ...observe, operation: 'write' },
-      allowed: false
+      denial: 'scope_required'
     },
     {
       name: 'closes naturally expired observations',
@@ -193,7 +210,7 @@ export function assistantAuthorityContractCases() {
         retainedSession: { ...expiredProof, revokedAt: null }
       },
       input: { ...observe, credential: { ...authorityCredential, expiresAt: -1 } },
-      allowed: false
+      denial: 'credential_expired'
     },
     {
       name: 'keeps valid OAuth observation after natural browser session expiry',
@@ -203,7 +220,7 @@ export function assistantAuthorityContractCases() {
         retainedSession: { ...expiredProof, revokedAt: null }
       },
       input: observe,
-      allowed: true
+      denial: null
     },
     {
       name: 'refuses browser observation after natural browser session expiry',
@@ -221,7 +238,7 @@ export function assistantAuthorityContractCases() {
           expiresAt: authorityCredential.expiresAt
         }
       },
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'refuses valid OAuth observation after explicit expired-session revocation',
@@ -231,19 +248,19 @@ export function assistantAuthorityContractCases() {
         retainedSession: { ...expiredProof, revokedAt: date(-1) }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'refuses OAuth observation with missing retained session proof',
       state: { ...authorityState, retainedSession: null },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'refuses OAuth observation when an unexpired browser session disappeared',
       state: { ...authorityState, currentSession: null },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'requires current privileged assurance after natural browser expiry',
@@ -257,7 +274,7 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'uses retained current privileged assurance for a valid OAuth credential',
@@ -278,7 +295,7 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: true
+      denial: null
     },
     {
       name: 'refuses stale retained privileged assurance for a valid OAuth credential',
@@ -299,7 +316,7 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'refuses removed current factor despite retained privileged assurance',
@@ -319,7 +336,7 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'continues accepted work after natural credential and session expiry',
@@ -335,7 +352,7 @@ export function assistantAuthorityContractCases() {
         acceptedAt: -1000,
         deadline: 1000
       },
-      allowed: true
+      denial: null
     },
     {
       name: 'interrupts accepted work after explicit session revocation',
@@ -351,13 +368,13 @@ export function assistantAuthorityContractCases() {
         acceptedAt: -1000,
         deadline: 1000
       },
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'fails closed if retained revocation evidence is unavailable',
       state: { ...authorityState, retainedSession: null },
       input: { ...observe, mode: 'run', acceptedAt: -1000, deadline: 1000 },
-      allowed: false
+      denial: 'policy_denied'
     },
     {
       name: 'rechecks strong assurance after promotion',
@@ -369,19 +386,23 @@ export function assistantAuthorityContractCases() {
         }
       },
       input: observe,
-      allowed: false
+      denial: 'policy_denied'
     }
   ]
   return scenarios.map((scenario) => ({
     name: scenario.name,
     state: scenario.state,
-    input: scenario.input,
-    allowed: scenario.allowed,
     assert: Effect.gen(function* () {
       const authority = yield* AssistantAuthority
-      // The case literals are checked against the public contract below.
-      const result = yield* Effect.result(authority.authorize(scenario.input))
-      expect(Result.isSuccess(result)).toBe(scenario.allowed)
+      const authorization = authority.authorize(scenario.input)
+      if (scenario.denial === null) {
+        yield* authorization
+        return
+      }
+      expect(yield* authorization.pipe(Effect.flip)).toMatchObject({
+        _tag: 'AssistantAuthorityDenied',
+        reason: scenario.denial
+      })
     })
   }))
 }

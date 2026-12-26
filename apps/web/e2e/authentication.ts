@@ -1,4 +1,5 @@
 /* oxlint-disable effect/noNodeBuiltinImport -- Playwright runs this credential fixture in Node, outside application runtimes. */
+import { waitForHydration } from './hydration'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -132,9 +133,7 @@ export async function signInWithPassword(
   await page.waitForURL((url) => url.pathname === redirect)
   await page.locator('html[data-authenticated="true"]').waitFor()
   if (redirect === '/account') {
-    await page
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
+    await waitForHydration(page)
   }
 }
 
@@ -144,9 +143,7 @@ export async function verifyWithPasskey(page: Page, redirect: string): Promise<v
   await page.getByRole('button', { name: 'Verify with a passkey', exact: true }).click()
   await page.waitForURL((url) => url.pathname === redirect)
   await page.locator('html[data-authenticated="true"]').waitFor()
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
 }
 
 export async function signInAsOwner(

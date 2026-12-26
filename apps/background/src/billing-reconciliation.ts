@@ -1,3 +1,4 @@
+import { annotateWideEvent, withTriggerScope } from '@b2b-saas-starter/logger'
 import { Billing } from '@b2b-saas-starter/capabilities/billing/billing'
 import {
   billingConfigured,
@@ -11,47 +12,32 @@ import { type Env } from './queue-consumer.ts'
 
 const RECONCILIATION_LIMIT = 25
 
-/**
- * Runs one bounded provider reconciliation pass. Stripe is an optional
- * provider: with no secret configured this returns successfully without
- * constructing a provider client or claiming any synchronization work.
- * Results are folded into one wide event so drift and terminal conflicts are
- * visible to operators while one workspace result cannot hide another.
- */
-/** Effect form used by the scheduled handler's existing invocation scope. */
 export function reconcileBillingEffect(env: Env, scheduledTime: number) {
   const options = billingOptionsFromEnv(env)
   if (options === undefined || !billingConfigured(options)) {
     return Effect.void
   }
-  const program = Effect.gen(function* () {
-    yield* Effect.annotateLogsScoped({
-      scheduledTime,
-      limit: RECONCILIATION_LIMIT
-    })
-    const billing = yield* Billing
-    const results = yield* billing.reconcileBatch({ limit: RECONCILIATION_LIMIT })
-    const drifted = results.filter((result) => result.drift.length > 0)
-    const terminal = results.filter((result) => result.outcome === 'conflict')
-    yield* Effect.annotateLogsScoped({
-      outcome: 'completed',
-      workspaces: results.length,
-      drifted: drifted.length,
-      terminal: terminal.length
-    })
-    if (drifted.length > 0) {
-      yield* Effect.annotateLogsScoped({
-        driftWorkspaces: drifted.map((result) => result.workspaceId)
+  return withTriggerScope(
+    {
+      service: 'background',
+      event: 'billing_reconciliation',
+      env,
+      metadata: { scheduledTime }
+    },
+    Effect.gen(function* () {
+      const billing = yield* Billing
+      const results = yield* billing.reconcileBatch({ limit: RECONCILIATION_LIMIT })
+      yield* annotateWideEvent({
+        outcome: 'completed',
+        count: results.length,
+        billingDriftCount: results.filter((result) => result.drift.length > 0).length,
+        billingConflictCount: results.filter((result) => result.outcome === 'conflict')
+          .length,
+        billingDelayedCount: results.filter((result) => result.outcome === 'delayed')
+          .length
       })
-    }
-    if (terminal.length > 0) {
-      yield* Effect.annotateLogsScoped({
-        terminalWorkspaces: terminal.map((result) => result.workspaceId)
-      })
-    }
-  })
-  return program.pipe(
-    Effect.provide(selectCapabilitiesLayer(billingCapabilitiesEnv(env, options))),
-    Effect.scoped
+    }).pipe(
+      Effect.provide(selectCapabilitiesLayer(billingCapabilitiesEnv(env, options)))
+    )
   )
 }

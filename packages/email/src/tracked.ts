@@ -30,7 +30,7 @@ export const dispatchTrackedEmail = Effect.fn('Email.dispatchTracked')(function*
       if (error._tag === 'EmailSendError') {
         return failedOutcome(error)
       }
-      return { status: 'failed', reason: 'provider_rejected' }
+      return { status: 'failed', reason: 'render_failed' }
     }
   )
 })
@@ -47,7 +47,7 @@ function failedOutcome(error: EmailSendError): SendOutcome {
       return { status: 'temporary_failure', reason: 'transport_unavailable' }
     }
     case 'ambiguous': {
-      return { status: 'ambiguous', reason: 'timeout' }
+      return { status: 'ambiguous', reason: 'acceptance_unknown' }
     }
   }
 }

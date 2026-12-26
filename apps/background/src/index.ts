@@ -12,7 +12,7 @@ import {
 import { handleStripeRequest } from './stripe-endpoint.ts'
 import { consumeBatch, runInvocation, type Env } from './queue-consumer.ts'
 import { queueConsumerFor } from './queue-routing.ts'
-import { scheduledRun, skipUnknownCron } from './scheduled-routing.ts'
+import { scheduledRun, unknownCronEvent } from './scheduled-routing.ts'
 
 /**
  * A batch from an unrecognized queue. Acking through the webhook consumer
@@ -47,8 +47,6 @@ function ackUnroutableBatch(env: Env, batch: MessageBatch<unknown>): Promise<voi
 }
 
 export default {
-  // Pure platform adapter: routing, signature checks, and Stripe processing
-  // live in `stripe-endpoint.ts`, the same way queue logic stays out of here.
   // oxlint-disable-next-line effect/noAsyncFunction -- the Workers fetch handler contract is a plain async function; this is the platform adapter boundary
   async fetch(request: Request, env: Env): Promise<Response> {
     enforceSecureEndpoints(env)
@@ -62,11 +60,6 @@ export default {
     return handleStripeRequest(request, env)
   },
 
-  // Queue message bodies are untyped at runtime; every consumer decodes the
-  // envelope at its own boundary. All queues share one batch loop
-  // (`consumeBatch`); dead letters ack, unless the terminal-row write itself
-  // just failed — that one failure folds into a bounded retry so the
-  // `dead_lettered` evidence is not lost to a store blip.
   queue(batch: MessageBatch<unknown>, env: Env): Promise<void> {
     enforceSecureEndpoints(env)
     const consume = queueConsumerFor(batch.queue)
@@ -76,11 +69,6 @@ export default {
     return consumeBatch(env, batch, (message) => consume(message, env))
   },
 
-  // The digest and billing-reconciliation cron triggers are declared in
-  // `infra/bindings.ts`. Their work is selected by the platform cron string,
-  // so the digest remains daily while the bounded billing repair pass runs
-  // every minute (at most 25 workspaces per pass). Each failure rejects so the failed invocation is
-  // visible to the worker's existing observability.
   scheduled(controller: ScheduledController, env: Env): Promise<void> {
     enforceSecureEndpoints(env)
     if (isMaintenanceMode(env.MAINTENANCE_MODE)) {
@@ -89,13 +77,15 @@ export default {
     }
     const run = scheduledRun(controller.cron, env, controller.scheduledTime)
     if (run === undefined) {
-      return skipUnknownCron(env, controller)
+      // Checking in under a different schedule would hide a misconfigured trigger.
+      return runInvocation(env, unknownCronEvent(env, controller))
     }
     return withCronMonitor(
       run.monitorSlug,
       () =>
         runInvocation(
           env,
+          // Let independent jobs finish before rejecting the tick for any typed failure.
           Effect.all(run.effects, { concurrency: 'unbounded', mode: 'result' }).pipe(
             Effect.flatMap((results) => {
               const failed = results.find(Result.isFailure)

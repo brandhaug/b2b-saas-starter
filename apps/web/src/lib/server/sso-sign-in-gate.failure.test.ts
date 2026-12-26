@@ -14,6 +14,7 @@ import { describe, expect, it, vi } from 'vite-plus/test'
  * - a persistent failure disables require-SSO for every domain with no
  *   operational signal to alert on.
  */
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The Worker runtime supplies this virtual module at deployment.
 vi.mock('cloudflare:workers', async (importOriginal) => {
   const original = await importOriginal<{ readonly env: object }>()
   function unavailable() {
@@ -37,13 +38,12 @@ vi.mock('cloudflare:workers', async (importOriginal) => {
 
 const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-const { enforceSsoRequired, refuseDisabledConnection } =
-  await import('./sso-sign-in-gate')
+const { enforceSsoRequired, prepareSsoSignIn } = await import('./sso-sign-in-gate')
 
 const decodeLine = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 
 /** The gates are Effects; the assertions are promise ones. */
-function run(gate: Effect.Effect<Response | null>) {
+function run<A>(gate: Effect.Effect<A>) {
   let facts = {}
   // oxlint-disable-next-line starter/no-run-promise-in-tests -- the deliberate promise boundary the auth catchall itself crosses
   return Effect.runPromise(
@@ -96,14 +96,17 @@ describe('an unavailable SSO resolution', () => {
 
   it('fails closed for the SSO sign-in: an unreadable connection never starts the IdP flow', async () => {
     const { response } = await run(
-      refuseDisabledConnection(
-        signInRequest('/sign-in/sso', { email: 'someone@acme.test' }),
-        { method: 'POST', pathname: '/api/auth/sign-in/sso' }
-      )
+      prepareSsoSignIn(signInRequest('/sign-in/sso', { email: 'someone@acme.test' }), {
+        method: 'POST',
+        pathname: '/api/auth/sign-in/sso'
+      })
     )
 
-    expect(response?.status).toBe(503)
-    await expect(response?.json()).resolves.toMatchObject({
+    if (!(response instanceof Response)) {
+      throw new TypeError('Expected a refusal')
+    }
+    expect(response.status).toBe(503)
+    await expect(response.json()).resolves.toMatchObject({
       code: 'sso_connection_unavailable'
     })
   })

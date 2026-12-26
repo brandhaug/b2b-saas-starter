@@ -28,7 +28,6 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { formatByteSize } from '@b2b-saas-starter/i18n/format'
 
-/** Requesting an export, as a port — same shape as `RevokeApiToken`. */
 export type RequestWorkspaceExport = (input: {
   readonly data: { readonly workspaceSlug: string }
 }) => Promise<WorkspaceExport>

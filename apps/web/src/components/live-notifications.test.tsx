@@ -1,3 +1,8 @@
+import { UserId } from '@b2b-saas-starter/db/ids'
+import { Button } from '@/components/ui/button'
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { deferred } from '@/test/deferred'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
@@ -39,6 +44,7 @@ const allUnread: ReadonlyArray<NotificationPreview> = [
 function renderCard(cardFallback: ReadonlyArray<NotificationPreview>) {
   return renderWithRouter(
     <LiveNotifications
+      actorUserId={UserId.make('usr_demo')}
       workspaceSlug="starter-lab"
       fallback={cardFallback}
       listNotifications={listNotifications}
@@ -54,12 +60,72 @@ describe('LiveNotifications', () => {
   })
 
   it('renders fallback notifications while a refresh is in flight', async () => {
-    listNotifications.mockReturnValue(new Promise(() => {}))
+    const started = deferred<undefined>()
+    const refresh = deferred<ReadonlyArray<NotificationPreview>>()
+    listNotifications.mockImplementation(() => {
+      started.resolve(undefined)
+      return refresh.promise
+    })
     await renderCard(fallback)
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh notifications' }))
+    await started.promise
     screen.getByText('Webhook delivered')
     screen.getByText('Catalog refreshed')
     // Only the unread notification gets the "New" badge.
     expect(screen.getAllByText('New')).toHaveLength(1)
+    refresh.resolve([])
+    await waitFor(() => expect(screen.queryByText('Webhook delivered')).toBeNull())
+  })
+
+  it('shows only the next actor’s feed in the same workspace', async () => {
+    function SwitchActor() {
+      const [switched, setSwitched] = useState(false)
+      return (
+        <>
+          <Button type="button" onClick={() => setSwitched(true)}>
+            Switch actor
+          </Button>
+          <LiveNotifications
+            actorUserId={UserId.make(switched ? 'usr_dev' : 'usr_demo')}
+            workspaceSlug="starter-lab"
+            fallback={switched ? fallback.slice(1) : fallback.slice(0, 1)}
+            listNotifications={listNotifications}
+          />
+        </>
+      )
+    }
+    await renderWithRouter(<SwitchActor />)
+    screen.getByText('Webhook delivered')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch actor' }))
+    screen.getByText('Catalog refreshed')
+    expect(screen.queryByText('Webhook delivered')).toBeNull()
+  })
+
+  it('reports only the notifications actually changed and refreshes the feed', async () => {
+    const success = vi.spyOn(toast, 'success')
+    markRead.mockResolvedValue(0)
+    listNotifications.mockResolvedValue([])
+    await renderCard(fallback)
+    fireEvent.click(screen.getByRole('button', { name: /Mark all read/ }))
+    await waitFor(() => expect(screen.queryByText('Webhook delivered')).toBeNull())
+    expect(success).toHaveBeenCalledWith('0 notifications marked as read.')
+    success.mockRestore()
+  })
+
+  it('shows a bulk failure above the list even if the only unread row is off-page', async () => {
+    markRead.mockRejectedValue(new Error('Write refused'))
+    await renderCard([
+      ...Array.from({ length: 50 }, (_, index) => ({
+        ...fallback[1]!,
+        id: String(index)
+      })),
+      fallback[0]!
+    ])
+    expect(screen.queryByText('Webhook delivered')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Mark all read/ }))
+    const error = await screen.findByRole('alert')
+    expect(error.textContent).toContain('Could not mark the notification read.')
+    expect(error.closest('[role="listitem"]')).toBeNull()
   })
 
   it('filters read notifications without changing their read state', async () => {

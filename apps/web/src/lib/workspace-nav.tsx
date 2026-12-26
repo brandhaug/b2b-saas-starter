@@ -135,14 +135,6 @@ export function workspaceNav(): ReadonlyArray<WorkspaceNavRow> {
   ]
 }
 
-/**
- * The user-level rows that close the sidebar under their own "You" label.
- * They live in the same table as the workspace rows (`SHELL_NAV` below) so
- * the sidebar renders every row — grouping included — from data, never from
- * links appended after the group loop. Exported because the command palette
- * generates its Account and System admin entries from the same rows, so the
- * two surfaces cannot drift on label, target, or the admin gate.
- */
 export function youNav(): ReadonlyArray<YouNavRow> {
   return [
     {
@@ -170,12 +162,7 @@ export function youNav(): ReadonlyArray<YouNavRow> {
   ]
 }
 
-/**
- * The sidebar's one nav table: the workspace rows in table order, closed by
- * the user-level rows. The command palette generates its workspace entries
- * from `WORKSPACE_NAV` and its user-level entries from `YOU_NAV`, so both
- * surfaces read the same tables.
- */
+/** The sidebar and command palette share these request-localized rows. */
 export function shellNav(): ReadonlyArray<ShellNavRow> {
   return [...workspaceNav(), ...youNav()]
 }

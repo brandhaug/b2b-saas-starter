@@ -19,30 +19,10 @@ import { describe, expect, it } from '@effect/vitest'
 
 import { permitted, requireWorkspacePermission } from './authorize'
 
-// The enforcement point reads the session through the Effect-shaped gate, so
-// the mock answers on the error channel too: `session.expired` drives the
-// expiry case below.
-const session = vi.hoisted(() => ({ expired: false }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply a signed-in owner outside the browser cookie jar.
 vi.mock('./auth', async () => {
-  const effect = await import('effect')
-  const { UiError } = await import('@/lib/ui-error')
-  const { fixtureSession: makeSession } = await import('@/test/fixture-session')
-  class TestUnauthorizedError extends UiError {
-    readonly _tag = 'UnauthorizedError'
-    constructor() {
-      super('unauthorized', {}, 'Your session has expired. Sign in again and retry.')
-      this.name = 'UnauthorizedError'
-    }
-  }
-  return {
-    UnauthorizedError: TestUnauthorizedError,
-    requireRequestSession: async () => makeSession({ userId: 'usr_owner' }),
-    requireRequestSessionEffect: effect.Effect.suspend(() =>
-      session.expired
-        ? effect.Effect.fail(new TestUnauthorizedError())
-        : effect.Effect.succeed(makeSession({ userId: 'usr_owner' }))
-    )
-  }
+  const { fixtureAuthModule } = await import('@/test/fixture-session')
+  return fixtureAuthModule({}, { userId: 'usr_owner' })
 })
 
 const workspace: Workspace = {

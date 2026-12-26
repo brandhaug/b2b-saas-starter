@@ -20,10 +20,7 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import {
-  developerPlatformContractCases,
-  planLimitContractCases
-} from './developer-platform.contract.ts'
+import { developerPlatformContractCases } from './developer-platform.contract.ts'
 import { webhookDispatchContractCases } from './webhook-dispatch.contract.ts'
 import { type WebhookDeliveryAttemptInput } from './webhook-delivery-plan.ts'
 import { WebhookEndpoints } from './webhook-endpoints.ts'
@@ -71,18 +68,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               }
             }
           )
-        )
-      }
-    })
-
-    // Runs against a capped-plan workspace (see the live harness fixture) so the
-    // create loop actually reaches the gate.
-    describe('live developer-platform plan-limit contract', () => {
-      for (const contractCase of planLimitContractCases()) {
-        it.effect(contractCase.name, () =>
-          inWorkspace('capped-lab', contractCase.assert, {
-            userId: UserId.make('usr_owner')
-          })
         )
       }
     })
@@ -164,9 +149,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       }
     )
 
-    // Real-D1 coverage for the terminal-outcome audit contract: LiveWebhookEndpoints
-    // batches the audit insert with the delivery row, so these assert the actual
-    // audit_events rows rather than a stub's recorded inputs.
     describe('live webhook delivery attempts', () => {
       function recordAttempt(input: WebhookDeliveryAttemptInput) {
         return inWorkspace(

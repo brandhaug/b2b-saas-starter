@@ -85,7 +85,7 @@ export function workspaceSuspensionContractCases() {
             impersonatedBy: UserId.make('usr_other')
           }
         ]) {
-          const result = yield* Effect.exit(
+          const result = yield* Effect.flip(
             suspension.transition({
               workspaceId: WorkspaceId.make('wrk_live'),
               action: 'suspend',
@@ -94,7 +94,7 @@ export function workspaceSuspensionContractCases() {
               customerExplanation: 'Access is temporarily limited.'
             })
           )
-          expect(result._tag).toBe('Failure')
+          expect(result._tag).toBe('WorkspaceSuspensionUnauthorized')
         }
       })
     },
@@ -155,10 +155,10 @@ export function workspaceSuspensionContractCases() {
       name: 'fails closed for an unknown workspace',
       assert: Effect.gen(function* () {
         const suspension = yield* WorkspaceSuspensionService
-        const result = yield* Effect.exit(
+        const result = yield* Effect.flip(
           suspension.requireAllowed(WorkspaceId.make('wrk_missing'), 'product')
         )
-        expect(result._tag).toBe('Failure')
+        expect(result._tag).toBe('WorkspaceSuspended')
       })
     }
   ]

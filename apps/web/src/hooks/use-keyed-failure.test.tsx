@@ -1,30 +1,14 @@
-import { act, renderHook, waitFor } from '@testing-library/react'
+import { deferred } from '@/test/deferred'
+import { act, renderHook } from '@testing-library/react'
 import { describe, expect, it } from 'vite-plus/test'
 import { useKeyedFailure } from './use-keyed-failure'
 import { type ServerActionOutcome } from './use-server-action'
 
-/**
- * The hook's contract is its clear timing, not its wiring: a failure stays
- * pinned to its key while a retry is in flight, disappears when that retry
- * settles successfully, and is replaced when it settles with a failure.
- * Each test drives `runWith` with a deferred promise so every phase is
- * asserted at its own settle point — a hook that cleared on *start* (the
- * behavior this replaces) fails the in-flight assertion.
- */
-
-/** A run whose outcome is decided by the test, at the test's pace. */
 function deferredOutcome<A>() {
-  let settle!: (outcome: ServerActionOutcome<A>) => void
-  const promise = new Promise<ServerActionOutcome<A>>((resolve) => {
-    settle = resolve
-  })
-  return {
-    settle,
-    run: (): Promise<ServerActionOutcome<A>> => promise
-  }
+  const { promise, resolve: settle } = deferred<ServerActionOutcome<A>>()
+  return { settle, run: () => promise }
 }
 
-/** Awaits `runWith` inside act without the void-expression dance. */
 async function settleAct(pending: Promise<void>): Promise<void> {
   await act(async () => {
     await pending
@@ -51,7 +35,7 @@ describe('useKeyedFailure', () => {
 
   it('keeps the previous failure visible while the next run is in flight', async () => {
     const first = deferredOutcome<null>()
-    const second = deferredOutcome<null>()
+    const second = deferredOutcome<number>()
     const { result } = renderHook(() => useKeyedFailure<string>())
 
     let settled = Promise.resolve()
@@ -62,21 +46,28 @@ describe('useKeyedFailure', () => {
     await settleAct(settled)
     expect(result.current.failure).toEqual({ key: 'row-1', message: 'rename failed' })
 
-    // The retry is in flight; the row keeps its failure until it settles.
     let retry = Promise.resolve()
     act(() => {
       retry = result.current.runWith('row-1', second.run)
     })
     expect(result.current.failure).toEqual({ key: 'row-1', message: 'rename failed' })
 
-    second.settle({ ok: true, value: null })
+    second.settle({ ok: true, value: 1 })
     await settleAct(retry)
-    await waitFor(() => expect(result.current.failure).toBeNull())
+    expect(result.current.failure).toBeNull()
   })
 
   it('replaces the failure with the settling run’s own key and message', async () => {
     const run = deferredOutcome<null>()
     const { result } = renderHook(() => useKeyedFailure<string>())
+
+    await act(() =>
+      result.current.runWith('row-1', async () => ({
+        ok: false,
+        message: 'rename failed'
+      }))
+    )
+    expect(result.current.failure).toEqual({ key: 'row-1', message: 'rename failed' })
 
     let settled = Promise.resolve()
     act(() => {
@@ -87,15 +78,20 @@ describe('useKeyedFailure', () => {
     expect(result.current.failure).toEqual({ key: 'row-2', message: 'remove failed' })
   })
 
-  it('clears once a run settles successfully', async () => {
-    const run = deferredOutcome<number>()
+  it('pins the refresh warning to the committed row without repeating the write', async () => {
     const { result } = renderHook(() => useKeyedFailure<string>())
-    let settled = Promise.resolve()
-    act(() => {
-      settled = result.current.runWith('k', run.run)
+    let writes = 0
+    await act(() =>
+      result.current.runWith('row-1', async () => ({
+        ok: true,
+        value: ++writes,
+        refreshError: 'Completed. Reload to see changes.'
+      }))
+    )
+    expect(writes).toBe(1)
+    expect(result.current.failure).toEqual({
+      key: 'row-1',
+      message: 'Completed. Reload to see changes.'
     })
-    run.settle({ ok: true, value: 1 })
-    await settleAct(settled)
-    expect(result.current.failure).toBeNull()
   })
 })

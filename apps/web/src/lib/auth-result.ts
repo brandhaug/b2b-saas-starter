@@ -1,6 +1,6 @@
 import { UiError } from './ui-error'
 import { LocalizedError } from './localized-error'
-import { type AuthErrorPayload, copyForAuthCode } from './auth-error-copy'
+import { type AuthErrorPayload, authErrorCopy } from './auth-error-copy'
 
 /**
  * Better Auth's client resolves with `{ error }` instead of rejecting, so a
@@ -47,11 +47,7 @@ export async function unwrapAuthResult<D>(
         'strong_authentication_required'
       )
     }
-    // Known codes get the table's sentence; everything else gets the
-    // caller's fallback. Never `error.message`: a raw message is whatever
-    // the far end put on the wire — a class name from a proxy 500, a stack
-    // fragment — and the account panels read this string to the visitor.
-    return authFailure(copyForAuthCode(result.error) ?? fallback)
+    return authFailure(authErrorCopy(result.error, fallback))
   }
   return result.data ?? null
 }

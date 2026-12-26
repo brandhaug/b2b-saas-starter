@@ -29,7 +29,11 @@ import {
   type SecurityEvidenceSink
 } from '../governance/security-recovery-evidence.ts'
 import { publishWebhookEventWith, WebhookPublisher } from './webhook-publisher.ts'
-import { WorkspaceContext } from '../workspace-context.ts'
+import { bestEffort } from '../internal/best-effort.ts'
+import {
+  WorkspaceContext,
+  type WorkspaceContextInterface
+} from '../workspace-context.ts'
 import { ResourceEntitlements } from '../billing/resource-entitlements.ts'
 import { hashSha256 } from '../crypto.ts'
 import {
@@ -69,6 +73,29 @@ function toTokenProjection(row: typeof apiTokens.$inferSelect): ApiToken {
     replacedByTokenId: row.replacedByTokenId
   }
 }
+
+const mintTokenRow = Effect.fn('ApiTokenRegistry.mint')(function* (
+  ctx: WorkspaceContextInterface,
+  createdAt: string,
+  input: Pick<ApiToken, 'name' | 'scopes'> & { readonly expiresAt?: string | null }
+) {
+  const token = Redacted.make(mintApiToken())
+  const row = {
+    id: ApiTokenId.make(yield* newCapabilityId('tok')),
+    workspaceId: ctx.workspace.id,
+    name: input.name,
+    tokenPrefix: Redacted.value(token).slice(0, 17),
+    tokenHash: yield* hashSha256(Redacted.value(token)),
+    scopes: input.scopes,
+    expiresAt: input.expiresAt ?? null,
+    replacedByTokenId: null,
+    lastUsedAt: null,
+    revokedAt: null,
+    createdAt,
+    createdByUserId: ctx.actor?.userId ?? null
+  } satisfies typeof apiTokens.$inferSelect
+  return { token, row }
+})
 
 export function LiveApiTokenRegistry(
   securityEvidence?: SecurityEvidenceSink
@@ -143,24 +170,11 @@ export function LiveApiTokenRegistry(
           const admission = yield* prepareResourceAdmission('api_token').pipe(
             Effect.provideService(Billing, billing)
           )
-          const token = mintApiToken()
-          const createdAt = DateTime.formatIso(now)
-          const row = {
-            id: yield* newCapabilityId('tok').pipe(
-              Effect.map((id) => ApiTokenId.make(id))
-            ),
-            workspaceId: ctx.workspace.id,
-            name: valid.name,
-            tokenPrefix: token.slice(0, 17),
-            tokenHash: yield* hashSha256(token),
-            scopes: valid.scopes,
-            expiresAt: valid.expiresAt ?? null,
-            replacedByTokenId: null,
-            lastUsedAt: null,
-            revokedAt: null,
-            createdAt,
-            createdByUserId: ctx.actor?.userId ?? null
-          }
+          const { token, row } = yield* mintTokenRow(
+            ctx,
+            DateTime.formatIso(now),
+            valid
+          )
           // The insert evaluates admission in the same batch as its audit.
           const created = yield* auditedMutation({
             matched: Effect.succeed(true),
@@ -210,7 +224,7 @@ export function LiveApiTokenRegistry(
             eventType: 'api_token.created',
             payload: toTokenProjection(row)
           })
-          return { ...toTokenProjection(row), token: Redacted.make(token) }
+          return { ...toTokenProjection(row), token }
         }),
         replace: Effect.fn('ApiTokenRegistry.replace')(function* (input) {
           const ctx = yield* WorkspaceContext
@@ -231,23 +245,10 @@ export function LiveApiTokenRegistry(
             input,
             DateTime.toEpochMillis(now)
           )
-          const token = mintApiToken()
-          const row = {
-            id: yield* newCapabilityId('tok').pipe(
-              Effect.map((id) => ApiTokenId.make(id))
-            ),
-            workspaceId: ctx.workspace.id,
-            name: source.name,
-            tokenPrefix: token.slice(0, 17),
-            tokenHash: yield* hashSha256(token),
-            scopes: plan.scopes,
-            expiresAt: plan.expiresAt,
-            replacedByTokenId: null,
-            lastUsedAt: null,
-            revokedAt: null,
-            createdAt,
-            createdByUserId: ctx.actor?.userId ?? null
-          }
+          const { token, row } = yield* mintTokenRow(ctx, createdAt, {
+            ...plan,
+            name: source.name
+          })
           // Claim the source and insert its replacement in one batch. The insert
           // derives its mandatory workspace from that claim. If a concurrent revoke
           // or replacement won, the scalar subquery returns NULL, failing NOT NULL
@@ -305,7 +306,7 @@ export function LiveApiTokenRegistry(
           })
           return {
             ...toTokenProjection(row),
-            token: Redacted.make(token),
+            token,
             previousTokenId: source.id,
             previousTokenExpiresAt: plan.previousTokenExpiresAt
           }
@@ -368,9 +369,7 @@ export function LiveApiTokenRegistry(
                 )
                 .limit(1)
             ).pipe(Effect.map((rows) => rows[0]))
-            // An unknown or revoked token is the only failure here, and the API
-            // worker answers it 401. A known token that may not do what it asked
-            // is a separate 403 raised by `requirePermission` at the boundary.
+            // Verification authenticates the token. Route permissions belong to requirePermission.
             const usedAt = yield* DateTime.now
             if (
               !row ||
@@ -378,24 +377,28 @@ export function LiveApiTokenRegistry(
             ) {
               return yield* new AuthorizationDenied({ reason: 'invalid_token' })
             }
-            const workspaceTokens = yield* unavailable(
-              db
-                .select({ token: apiTokens })
-                .from(apiTokens)
-                .where(eq(apiTokens.workspaceId, row.workspace.id))
-            )
-            const byId = new Map(
-              workspaceTokens.map((candidate) => [candidate.token.id, candidate])
-            )
             let leafId = row.token.id
-            let current = row.token
-            while (current.replacedByTokenId !== null) {
-              const replacement = byId.get(current.replacedByTokenId)
-              if (!replacement) {
-                break
+            const successor = row.token.replacedByTokenId
+            if (successor !== null) {
+              // Follow only this workspace's successors. UNION terminates a
+              // malformed cycle without treating an ancestor as a live leaf.
+              const leaf = sql`(with recursive chain(id, successor) as (
+                select id, replaced_by_token_id from api_tokens
+                where workspace_id = ${row.workspace.id} and id = ${successor}
+                union
+                select t.id, t.replaced_by_token_id from api_tokens t
+                join chain c on t.id = c.successor where t.workspace_id = ${row.workspace.id}
+              ) select id from chain where successor is null)`
+              const [current] = yield* unavailable(
+                db
+                  .select({ id: apiTokens.id })
+                  .from(apiTokens)
+                  .where(eq(apiTokens.id, leaf))
+              )
+              if (!current) {
+                return yield* new AuthorizationDenied({ reason: 'invalid_token' })
               }
-              leafId = replacement.token.id
-              current = replacement.token
+              leafId = current.id
             }
             const entitled = yield* entitlements.isActiveForWorkspace({
               workspaceId: row.workspace.id,
@@ -405,21 +408,18 @@ export function LiveApiTokenRegistry(
             if (!entitled) {
               return yield* new AuthorizationDenied({ reason: 'invalid_token' })
             }
-            // Bump `lastUsedAt` at most once per LAST_USED_WRITE_INTERVAL_MS.
-            // The per-request `api_token.used` audit event was removed: it did a
-            // second D1 write per request and flooded the governance log. The
-            // bump is best-effort telemetry — a transient write failure has no
-            // bearing on whether the token authenticates, so it is swallowed
-            // rather than failing an otherwise-valid request with 503.
             if (
               shouldBumpLastUsedAt(row.token.lastUsedAt, DateTime.toEpochMillis(usedAt))
             ) {
-              yield* unavailable(
-                db
-                  .update(apiTokens)
-                  .set({ lastUsedAt: DateTime.formatIso(usedAt) })
-                  .where(eq(apiTokens.id, row.token.id))
-              ).pipe(Effect.ignore)
+              yield* bestEffort(
+                unavailable(
+                  db
+                    .update(apiTokens)
+                    .set({ lastUsedAt: DateTime.formatIso(usedAt) })
+                    .where(eq(apiTokens.id, row.token.id))
+                ),
+                () => ({ apiTokenLastUsed: 'failed' })
+              )
             }
             return {
               id: row.token.id,

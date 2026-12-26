@@ -1,3 +1,5 @@
+import { billingResourceUsage } from '@/lib/billing-resource-usage'
+import { type WorkspaceBillingPayload } from '@/lib/server/billing'
 import { ApiTokenId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import {
   effectivePlanDecision,
@@ -12,8 +14,7 @@ import {
   PLANS,
   planById,
   resourceEntitlement,
-  seatUsage,
-  type ResourceEntitlement
+  seatUsage
 } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { type WorkspaceViewer } from '@/lib/permissions'
 import { deferred } from '@/test/deferred'
@@ -21,6 +22,7 @@ import { renderWithRouter } from '@/test/router-harness'
 import {
   BillingPlans,
   PublicBillingPlans,
+  PlanPrice,
   type BillingPlan,
   type StartCheckout,
   type StartPortalSession,
@@ -34,6 +36,17 @@ import {
  * and hand the returned URL to the browser.
  */
 
+const inventory = {
+  apiTokens: [
+    { id: ApiTokenId.make('tok_1'), name: 'First token' },
+    { id: ApiTokenId.make('tok_2'), name: 'Second token' },
+    { id: ApiTokenId.make('tok_3'), name: 'Third token' }
+  ],
+  webhookEndpoints: [
+    { id: WebhookEndpointId.make('wh_1'), url: 'https://example.test/hook-one' },
+    { id: WebhookEndpointId.make('wh_2'), url: 'https://example.test/hook-two' }
+  ]
+}
 const owner: WorkspaceViewer = { role: 'owner' }
 const member: WorkspaceViewer = { role: 'member' }
 
@@ -71,6 +84,10 @@ function nextSavedSelection(): Promise<Parameters<SelectBillingResources>[0]> {
   return saved.promise
 }
 
+function withAnnualPrice(plan: BillingPlan): BillingPlan {
+  return { ...plan, annualProviderPrice: plan.annualPrice }
+}
+
 function withProviderPrice(plan: BillingPlan): BillingPlan {
   return {
     ...plan,
@@ -93,7 +110,6 @@ async function renderPlans(options?: {
   }>
   readonly plans?: ReadonlyArray<BillingPlan>
   readonly pricingUnavailable?: boolean
-  readonly viewerRole?: WorkspaceViewer['role']
   readonly lifecycleStatus?:
     | 'active'
     | 'trialing'
@@ -103,19 +119,14 @@ async function renderPlans(options?: {
     | 'paused'
     | 'canceled'
   readonly interval?: 'month' | 'year' | null
-  readonly now?: string
   readonly trialEnd?: string | null
   readonly graceEndsAt?: string | null
   readonly subscribedPlanId?: string
-  readonly selectResources?: SelectBillingResources
   readonly resourceSelection?: {
     readonly apiTokenIds: ReadonlyArray<ApiTokenId>
     readonly webhookEndpointIds: ReadonlyArray<WebhookEndpointId>
   } | null
-  readonly resourceEntitlements?: {
-    readonly apiTokens: ResourceEntitlement
-    readonly webhookEndpoints: ResourceEntitlement
-  }
+  readonly resourceEntitlements?: WorkspaceBillingPayload['resourceEntitlements']
   readonly cancelAtPeriodEnd?: boolean
   readonly currentPeriodEnd?: string | null
 }) {
@@ -141,14 +152,14 @@ async function renderPlans(options?: {
             cancelAtPeriodEnd: options?.cancelAtPeriodEnd ?? false,
             currentPeriodEnd: options?.currentPeriodEnd ?? null
           },
-          options?.now ?? '2026-09-23T00:00:00.000Z'
+          '2026-09-23T00:00:00.000Z'
         ),
         interval: options?.interval ?? 'month',
         status: options?.lifecycleStatus ?? 'active',
         planId: options?.subscribedPlanId ?? options?.currentPlanId ?? 'team',
         currentPeriodEnd: options?.currentPeriodEnd ?? null,
         cancelAtPeriodEnd: options?.cancelAtPeriodEnd ?? false,
-        trialEnd: null,
+        trialEnd: options?.trialEnd ?? null,
         graceEndsAt: options?.graceEndsAt ?? null
       }}
       synchronization={{ status: options?.status ?? 'current', lastSyncedAt: null }}
@@ -159,21 +170,25 @@ async function renderPlans(options?: {
       resourceSelection={options?.resourceSelection ?? null}
       resourceEntitlements={
         options?.resourceEntitlements ?? {
-          apiTokens: resourceEntitlement(
-            planById(options?.currentPlanId ?? 'team'),
-            'api_token',
-            (options?.apiTokens ?? []).map(({ id }) => id),
-            options?.resourceSelection ?? undefined
+          apiTokens: billingResourceUsage(
+            resourceEntitlement(
+              planById(options?.currentPlanId ?? 'team'),
+              'api_token',
+              (options?.apiTokens ?? []).map(({ id }) => id),
+              options?.resourceSelection ?? undefined
+            )
           ),
-          webhookEndpoints: resourceEntitlement(
-            planById(options?.currentPlanId ?? 'team'),
-            'webhook_endpoint',
-            (options?.webhookEndpoints ?? []).map(({ id }) => id),
-            options?.resourceSelection ?? undefined
+          webhookEndpoints: billingResourceUsage(
+            resourceEntitlement(
+              planById(options?.currentPlanId ?? 'team'),
+              'webhook_endpoint',
+              (options?.webhookEndpoints ?? []).map(({ id }) => id),
+              options?.resourceSelection ?? undefined
+            )
           )
         }
       }
-      selectBillingResources={options?.selectResources ?? selectResources}
+      selectBillingResources={selectResources}
       startCheckout={checkout}
       startPortalSession={portal}
     />,
@@ -238,17 +253,21 @@ function PollingBillingPlans({
         webhookEndpoints={webhookEndpoints}
         resourceSelection={resourceSelection}
         resourceEntitlements={{
-          apiTokens: resourceEntitlement(
-            planById('starter'),
-            'api_token',
-            apiTokens.map(({ id }) => id),
-            resourceSelection
+          apiTokens: billingResourceUsage(
+            resourceEntitlement(
+              planById('starter'),
+              'api_token',
+              apiTokens.map(({ id }) => id),
+              resourceSelection
+            )
           ),
-          webhookEndpoints: resourceEntitlement(
-            planById('starter'),
-            'webhook_endpoint',
-            webhookEndpoints.map(({ id }) => id),
-            resourceSelection
+          webhookEndpoints: billingResourceUsage(
+            resourceEntitlement(
+              planById('starter'),
+              'webhook_endpoint',
+              webhookEndpoints.map(({ id }) => id),
+              resourceSelection
+            )
           )
         }}
         selectBillingResources={selectResources}
@@ -347,19 +366,41 @@ describe('BillingPlans', () => {
     screen.getByText(/\$12\.00\/seat\/mo/)
   })
 
+  it('uses the supplied token limit and preserves an unlimited webhook selection', async () => {
+    await renderPlans({
+      ...inventory,
+      currentPlanId: 'starter',
+      lifecycleStatus: 'incomplete',
+      resourceSelection: savedSelection,
+      resourceEntitlements: {
+        apiTokens: { used: 3, limit: 1, activeCount: 1 },
+        webhookEndpoints: { used: 2, limit: null, activeCount: 2 }
+      }
+    })
+    expect(
+      screen
+        .getByRole('checkbox', { name: 'Second token' })
+        .getAttribute('aria-checked')
+    ).toBe('false')
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Third token' }))
+    fireEvent.click(
+      screen.getByRole('checkbox', { name: 'https://example.test/hook-two' })
+    )
+    const saved = nextSavedSelection()
+    fireEvent.click(screen.getByRole('button', { name: /save selection/i }))
+    const { data } = await saved
+    expect(data).toEqual({
+      workspaceSlug: 'starter-lab',
+      apiTokenIds: ['tok_1'],
+      webhookEndpointIds: ['wh_1', 'wh_2']
+    })
+  })
+
   it('lets owners select at most two tokens and one webhook after downgrade', async () => {
     await renderPlans({
       currentPlanId: 'starter',
       lifecycleStatus: 'incomplete',
-      apiTokens: [
-        { id: ApiTokenId.make('tok_1'), name: 'First token' },
-        { id: ApiTokenId.make('tok_2'), name: 'Second token' },
-        { id: ApiTokenId.make('tok_3'), name: 'Third token' }
-      ],
-      webhookEndpoints: [
-        { id: WebhookEndpointId.make('wh_1'), url: 'https://example.test/hook-one' },
-        { id: WebhookEndpointId.make('wh_2'), url: 'https://example.test/hook-two' }
-      ]
+      ...inventory
     })
     expect(screen.getByText(/Choose resources to keep active/)).not.toBeNull()
     fireEvent.click(screen.getByRole('checkbox', { name: 'First token' }))
@@ -385,15 +426,7 @@ describe('BillingPlans', () => {
       currentPlanId: 'starter',
       lifecycleStatus: 'incomplete',
       subscribedPlanId: 'team',
-      apiTokens: [
-        { id: ApiTokenId.make('tok_1'), name: 'First token' },
-        { id: ApiTokenId.make('tok_2'), name: 'Second token' },
-        { id: ApiTokenId.make('tok_3'), name: 'Third token' }
-      ],
-      webhookEndpoints: [
-        { id: WebhookEndpointId.make('wh_1'), url: 'https://example.test/hook-one' },
-        { id: WebhookEndpointId.make('wh_2'), url: 'https://example.test/hook-two' }
-      ]
+      ...inventory
     })
     expect(screen.queryByText(/Choose resources to keep active/)).toBeNull()
     expect(screen.getByText(/Some workspace features are restricted/)).not.toBeNull()
@@ -403,6 +436,21 @@ describe('BillingPlans', () => {
     const plans: ReadonlyArray<BillingPlan> = PLANS.map(withProviderPrice)
     await renderPlans({ plans })
     expect(screen.getByText('$12.50/seat/mo')).not.toBeNull()
+  })
+
+  it('links to the selected self-serve interval on public pricing', async () => {
+    await renderWithRouter(
+      <PublicBillingPlans
+        plans={PLANS.map(withProviderPrice).map(withAnnualPrice)}
+        stripeConfigured
+        pricingUnavailable={false}
+      />,
+      { path: '/pricing', destinations: ['/purchase'] }
+    )
+    const link = screen.getByRole('button', { name: 'Continue with Team' })
+    expect(link.getAttribute('href')).toBe('/purchase?plan=team')
+    fireEvent.click(screen.getByRole('button', { name: 'Annual' }))
+    expect(link.getAttribute('href')).toBe('/purchase?plan=team&interval=year')
   })
 
   it('does not show workspace access copy on public pricing', async () => {
@@ -436,19 +484,16 @@ describe('BillingPlans', () => {
         apiTokenIds: [ApiTokenId.make('tok_revoked'), ApiTokenId.make('tok_1')],
         webhookEndpointIds: [WebhookEndpointId.make('wh_revoked')]
       },
-      apiTokens: [
-        { id: ApiTokenId.make('tok_1'), name: 'First token' },
-        { id: ApiTokenId.make('tok_2'), name: 'Second token' },
-        { id: ApiTokenId.make('tok_3'), name: 'Third token' }
-      ],
-      webhookEndpoints: [
-        { id: WebhookEndpointId.make('wh_1'), url: 'https://example.test/hook-one' },
-        { id: WebhookEndpointId.make('wh_2'), url: 'https://example.test/hook-two' }
-      ]
+      ...inventory
     })
-    expect(
-      screen.queryByRole('checkbox', { name: ApiTokenId.make('tok_revoked') })
-    ).toBeNull()
+    const saved = nextSavedSelection()
+    fireEvent.click(screen.getByRole('button', { name: /save selection/i }))
+    const { data } = await saved
+    expect(data).toEqual({
+      workspaceSlug: 'starter-lab',
+      apiTokenIds: ['tok_1'],
+      webhookEndpointIds: []
+    })
     expect(
       screen.getByRole('checkbox', { name: 'First token' }).getAttribute('aria-checked')
     ).toBe('true')
@@ -568,28 +613,17 @@ describe('BillingPlans', () => {
       viewer: member,
       currentPlanId: 'starter',
       subscribedPlanId: 'starter',
+      lifecycleStatus: 'canceled',
       resourceEntitlements: {
         apiTokens: {
-          resource: 'api_token',
-          limit: 2,
           used: 3,
-          eligibleIds: [
-            ApiTokenId.make('tok_1'),
-            ApiTokenId.make('tok_2'),
-            ApiTokenId.make('tok_3')
-          ],
-          selectedIds: [ApiTokenId.make('tok_1'), ApiTokenId.make('tok_2')],
-          activeIds: [ApiTokenId.make('tok_1'), ApiTokenId.make('tok_2')],
-          paused: false
+          limit: 2,
+          activeCount: 2
         },
         webhookEndpoints: {
-          resource: 'webhook_endpoint',
-          limit: 1,
           used: 0,
-          eligibleIds: [],
-          selectedIds: [],
-          activeIds: [],
-          paused: false
+          limit: 1,
+          activeCount: 0
         }
       }
     })
@@ -601,8 +635,10 @@ describe('BillingPlans', () => {
       viewer: member,
       currentPlanId: 'team',
       lifecycleStatus: 'trialing',
+      trialEnd: '2026-10-23T00:00:00.000Z',
       subscribedPlanId: 'team'
     })
+    screen.getByText(/This verified trial ends/)
     expect(screen.queryByText(/Some workspace features are restricted/)).toBeNull()
   })
 })
@@ -613,7 +649,7 @@ it.each(['month', 'year'] satisfies ReadonlyArray<'month' | 'year'>)(
   async (interval) => {
     await renderPlans({
       interval,
-      plans: PLANS.map((plan) => ({ ...plan, annualProviderPrice: plan.annualPrice }))
+      plans: PLANS.map(withAnnualPrice)
     })
     const selected = interval === 'year' ? 'Annual' : 'Monthly'
     const other = interval === 'year' ? 'Monthly' : 'Annual'
@@ -628,10 +664,9 @@ it.each(['month', 'year'] satisfies ReadonlyArray<'month' | 'year'>)(
 )
 
 it('does not substitute an example annual amount when that provider price is unavailable', async () => {
-  await renderPlans({
-    interval: 'year',
-    stripeConfigured: true,
-    plans: PLANS.map(withProviderPrice)
-  })
+  await renderWithRouter(
+    <PlanPrice plan={withProviderPrice(planById('team'))} interval="year" />
+  )
+  screen.getByText(/Plan pricing is temporarily unavailable/)
   expect(screen.queryByText('$144.00/seat/year', { exact: true })).toBeNull()
 })

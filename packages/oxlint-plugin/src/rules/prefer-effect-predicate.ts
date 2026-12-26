@@ -3,37 +3,12 @@ import { getPropertyName, isIdentifier, unwrapExpression } from '../internal/ast
 
 /**
  * Catches hand-written nullish predicates: `(value) => value !== null`, the same
- * shape written as a function declaration, and the inline form inside
- * `.filter(...)`. Effect ships these as `Predicate.isNotNull` and
- * `Predicate.isNotNullable`, which narrow the element type of a filtered array
- * where the hand-written arrow does not.
- *
+ * shape in a function declaration or a filter callback.
  * Only files that import `effect` are checked, so plain modules keep their local
  * comparisons.
  *
  * Ported from oxlint-plugin-executor/rules/prefer-effect-predicate.js (MIT).
  */
-
-/**
- * Which pair to name depends on the operator: `value !== null` is
- * `isNotNull`, `value === null` is `isNull`. Naming the inverted helper sent
- * anyone who followed the message to the wrong one.
- */
-const MESSAGES = {
-  presence:
-    'Avoid hand-written nullish predicates. Use Predicate.isNotNull or Predicate.isNotNullable from effect, which also narrow the filtered type.',
-  absence:
-    'Avoid hand-written nullish predicates. Use Predicate.isNull or Predicate.isNullable from effect, which also narrow the filtered type.'
-} as const
-
-type NullishDirection = keyof typeof MESSAGES
-
-const COMPARISON_DIRECTIONS = new Map<string, NullishDirection>([
-  ['!==', 'presence'],
-  ['!=', 'presence'],
-  ['===', 'absence'],
-  ['==', 'absence']
-])
 
 export default defineRule({
   meta: {
@@ -65,7 +40,10 @@ export default defineRule({
           return
         }
 
-        context.report({ node: init, message: MESSAGES[direction] })
+        context.report({
+          node: init,
+          message: `Avoid hand-written nullish predicates. Use Predicate.${direction} from effect.`
+        })
       },
       FunctionDeclaration(node) {
         if (!hasEffectImport) {
@@ -76,7 +54,10 @@ export default defineRule({
           return
         }
 
-        context.report({ node, message: MESSAGES[direction] })
+        context.report({
+          node,
+          message: `Avoid hand-written nullish predicates. Use Predicate.${direction} from effect.`
+        })
       },
       CallExpression(node) {
         if (!hasEffectImport || !isFilterCall(node)) {
@@ -99,44 +80,52 @@ export default defineRule({
           return
         }
 
-        context.report({ node: predicate, message: MESSAGES[direction] })
+        context.report({
+          node: predicate,
+          message: `Avoid hand-written nullish predicates. Use Predicate.${direction} from effect.`
+        })
       }
     }
   }
 })
 
-function isNullishLiteral(node: ESTree.Node | undefined): boolean {
-  if (node === undefined) {
-    return false
-  }
-  if (node.type === 'Literal' && node.value === null) {
-    return true
-  }
-  return isIdentifier(node, 'undefined')
-}
-
 function nullishComparisonDirection(
-  node: ESTree.Node | null | undefined,
+  node: ESTree.Node | undefined,
   parameterName: string
-): NullishDirection | undefined {
+): string | undefined {
   const expression = unwrapExpression(node)
   if (expression?.type !== 'BinaryExpression') {
     return undefined
   }
-  const direction = COMPARISON_DIRECTIONS.get(expression.operator)
-  if (direction === undefined) {
+  const { operator } = expression
+  if (!['==', '===', '!=', '!=='].includes(operator)) {
     return undefined
   }
-
   const left = unwrapExpression(expression.left)
   const right = unwrapExpression(expression.right)
-  if (isIdentifier(left, parameterName) && isNullishLiteral(right)) {
-    return direction
+  let value
+  if (isIdentifier(left, parameterName)) {
+    value = right
+  } else if (isIdentifier(right, parameterName)) {
+    value = left
+  } else {
+    return undefined
   }
-  if (isIdentifier(right, parameterName) && isNullishLiteral(left)) {
-    return direction
+  let operand
+  if (isIdentifier(value, 'undefined')) {
+    operand = 'Undefined'
+  } else if (value?.type === 'Literal' && value.value === null) {
+    operand = 'Null'
+  } else {
+    return undefined
   }
-  return undefined
+  if (operator.length === 2) {
+    operand = 'Nullish'
+  }
+  if (operator.startsWith('!')) {
+    return `isNot${operand}`
+  }
+  return `is${operand}`
 }
 
 function singleParameterName(
@@ -183,7 +172,7 @@ function predicateResult(
 
 function nullishPredicateDirection(
   node: ESTree.ArrowFunctionExpression | ESTree.Function
-): NullishDirection | undefined {
+): string | undefined {
   const parameterName = singleParameterName(node.params)
   if (parameterName === undefined) {
     return undefined

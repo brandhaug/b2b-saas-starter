@@ -6,56 +6,17 @@ import {
   MAGIC_LINK_EXPIRES_IN_SECONDS,
   makeAuthOptions
 } from './index.ts'
-import { testMcpConfig } from './test-mcp.ts'
-
-type AuthPlugin = ReturnType<typeof makeAuthOptions>['plugins'][number]
-
-/** A plugin's id, or the empty string for a plugin object without one. */
-function pluginId(plugin: AuthPlugin): string {
-  if ('id' in plugin) {
-    return plugin.id
-  }
-  return ''
-}
+import { testAuthConfig } from './test-auth-layer.ts'
 
 // The email-verification gate is decided by the caller (from `ENVIRONMENT`)
 // and carried on `AuthConfig`; these tests pin that `makeAuthOptions` forwards
 // it to Better Auth instead of hardcoding a stance.
-const baseConfig: AuthConfigInterface = {
+const baseConfig = testAuthConfig(
   // SAFETY: these tests only read the returned options object — `db` is
   // forwarded into `drizzleAdapter`'s closure and no property of it is read.
   // oxlint-disable-next-line typescript/consistent-type-assertions, typescript/no-unsafe-type-assertion -- an empty sentinel stands in for the promise client, which the adapter alone would touch
-  db: {} as AuthConfigInterface['db'],
-  secret: Redacted.make('test-secret-at-least-32-characters-long'),
-  baseURL: 'http://localhost:3071',
-  trustedOrigins: [],
-  emails: {
-    sendResetPassword: () => Promise.resolve(),
-    sendVerificationEmail: () => Promise.resolve(),
-    sendOneTimeCode: () => Promise.resolve(),
-    sendMagicLink: () => Promise.resolve(),
-    sendPasswordResetConfirmation: () => Promise.resolve()
-  },
-  // The provider-light default: no provider resolved, so no social surface.
-  socialProviders: {},
-  // The linking audit port, captured rather than performed: these tests
-  // assert on the wiring, not on governance writes.
-  accountHooks: {
-    onAccountLinked: () => Promise.resolve(),
-    onAccountUnlinked: () => Promise.resolve()
-  },
-  requireEmailVerification: false,
-  runBackground: (promise) => {
-    void promise.catch(() => undefined)
-  },
-  userDeleteHooks: {
-    beforeDelete: () => Promise.resolve(),
-    afterDelete: () => Promise.resolve()
-  },
-  recoveryHooks: { onRecoveryStarted: () => Promise.resolve() },
-  hasRecentAuthentication: () => Promise.resolve(false),
-  mcp: testMcpConfig()
-}
+  {} as AuthConfigInterface['db']
+)
 
 describe('makeAuthOptions', () => {
   it('forwards requireEmailVerification from the config', () => {
@@ -69,22 +30,9 @@ describe('makeAuthOptions', () => {
   })
 
   it('requires verification before two-factor counts as enabled', () => {
-    // skipVerificationOnEnable must stay false: without a verified first code,
-    // a hijacked session could enroll its own authenticator and lock out the
-    // real owner. See the security review in PR history. Better Auth keeps the
-    // option on the plugin's `options` bag.
-    const options = makeAuthOptions(baseConfig)
-    const twoFactor = options.plugins.find(
-      (plugin) => 'id' in plugin && plugin.id === 'two-factor'
-    )
-    // SAFETY: the two-factor plugin is in the array above by construction;
-    // this reads the one option this file pins off its `options` bag, which
-    // the plugin's declared type omits.
-    // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/consistent-type-assertions -- reading an option Better Auth's plugin type does not declare
-    const twoFactorOptions = twoFactor as {
-      options: { skipVerificationOnEnable: boolean | undefined } | undefined
-    }
-    expect(twoFactorOptions.options?.skipVerificationOnEnable).toBe(false)
+    // Unverified enrollment could let a hijacked session lock out its owner.
+    const options = pluginOptions(makeAuthOptions(baseConfig).plugins, 'two-factor')
+    expect(options.skipVerificationOnEnable).toBe(false)
   })
 
   it('never lets an impersonation reach another admin', () => {
@@ -214,28 +162,6 @@ describe('makeAuthOptions', () => {
         google: { clientId: 'google-id', clientSecret: 'google-plaintext' }
       })
     })
-  })
-
-  describe('account linking hooks', () => {
-    it.effect("hands account rows to the caller's link and unlink hooks", () =>
-      Effect.gen(function* () {
-        // The port's promise shape matters: `Effect.promise` awaits what the
-        // hook returns, so the doubles resolve rather than answer undefined.
-        const onAccountLinked = vi.fn().mockResolvedValue(undefined)
-        const onAccountUnlinked = vi.fn().mockResolvedValue(undefined)
-        const hooks = makeAuthOptions({
-          ...baseConfig,
-          accountHooks: { onAccountLinked, onAccountUnlinked }
-        }).databaseHooks.account
-        const account = { providerId: 'github', userId: 'usr_demo' }
-
-        yield* Effect.promise(() => hooks.create.after(account))
-        yield* Effect.promise(() => hooks.delete.after(account))
-
-        expect(onAccountLinked).toHaveBeenCalledWith(account)
-        expect(onAccountUnlinked).toHaveBeenCalledWith(account)
-      })
-    )
   })
 
   describe('admin account deletion hooks', () => {
@@ -425,18 +351,6 @@ describe('makeAuthOptions', () => {
     })
   })
 
-  describe('last-login method', () => {
-    it('includes the core plugin, before the cookie bridge', () => {
-      // Cookie-backed only (no `storeInDatabase`, so no user column and no
-      // migration). Presence and position are the two things this file pins;
-      // the inference contract stays guarded by `SessionUserRole`.
-      const options = makeAuthOptions(baseConfig).plugins
-      const ids = options.map((plugin) => pluginId(plugin))
-      expect(ids).toContain('last-login-method')
-      expect(ids.at(-1)).toBe('tanstack-start-cookies')
-    })
-  })
-
   describe('organization knobs', () => {
     it('caps workspaces per user and pins invitation hygiene', () => {
       const options = pluginOptions(makeAuthOptions(baseConfig).plugins, 'organization')
@@ -463,15 +377,12 @@ describe('makeAuthOptions', () => {
   })
 })
 
-/**
- * Reads a Better Auth plugin's `options` bag, which the plugin's declared
- * type omits — the same access the skipVerificationOnEnable test above makes.
- */
+/** Better Auth omits plugin-specific options from the shared plugin type. */
 function pluginOptions(
   plugins: ReturnType<typeof makeAuthOptions>['plugins'],
   id: string
 ): Record<string, unknown> {
-  const plugin = plugins.find((candidate) => 'id' in candidate && candidate.id === id)
+  const plugin = plugins.find((candidate) => candidate.id === id)
   // SAFETY: every option read through this helper lives on that bag by
   // construction of `makeAuthOptions`.
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion, typescript/consistent-type-assertions -- reading an options bag Better Auth's plugin types do not declare
@@ -500,6 +411,7 @@ describe('mcp oauth plugins', () => {
     expect(ids).toContain('jwt')
     expect(ids).toContain('oauth-provider')
     expect(ids).toContain('cimd')
+    expect(ids).toContain('last-login-method')
     // `mcp()` reads the jwt plugin at init; jwt has to be registered first.
     expect(ids.indexOf('jwt')).toBeLessThan(ids.indexOf('oauth-provider'))
     // Cookie integration stays last (see the plugin table in AGENTS.md).

@@ -1,3 +1,4 @@
+import { unwrapAuthResult } from '@/lib/auth-result'
 import { SupportDetails } from '@/components/support-details'
 import { type ComponentProps, type ReactNode, useEffect } from 'react'
 import { Link, useRouter } from '@tanstack/react-router'
@@ -93,7 +94,7 @@ function AuthenticatedWorkspaceShell({
   const router = useRouter()
   const signingOut = useServerAction(
     async () => {
-      await authClient.signOut()
+      await unwrapAuthResult(() => authClient.signOut(), m.auth_sign_out_failed())
       // The remembered workspace is session memory: the next sign-in in this
       // tab may be someone else, and they have no business seeing which
       // workspace the last session had open.

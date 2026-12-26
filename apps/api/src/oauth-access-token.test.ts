@@ -47,7 +47,7 @@ type Signer = {
     overrides?: {
       issuer?: string
       audience?: string | Array<string>
-      expiresIn?: string
+      expiresIn?: string | null
     }
   ) => Promise<string>
 }
@@ -61,14 +61,17 @@ function makeSigner(): Effect.Effect<Signer> {
     const kid = 'test-key'
     return {
       jwks: { keys: [{ ...jwk, kid, alg: 'EdDSA', use: 'sig' }] },
-      sign: (payload, overrides) =>
-        new SignJWT(payload)
+      sign: (payload, overrides) => {
+        const jwt = new SignJWT(payload)
           .setProtectedHeader({ alg: 'EdDSA', kid })
           .setIssuer(overrides?.issuer ?? ISSUER)
           .setAudience(overrides?.audience ?? AUDIENCE)
           .setIssuedAt()
-          .setExpirationTime(overrides?.expiresIn ?? '1h')
-          .sign(privateKey)
+        if (overrides?.expiresIn !== null) {
+          jwt.setExpirationTime(overrides?.expiresIn ?? '1h')
+        }
+        return jwt.sign(privateKey)
+      }
     }
   })
 }
@@ -152,7 +155,7 @@ describe('JWKS verification', () => {
   )
 
   it.effect(
-    'rejects a wrong issuer, a wrong audience, an expired token, and a foreign key',
+    'rejects a wrong issuer, a wrong audience, missing or expired deadlines, and a foreign key',
     () =>
       Effect.gen(function* () {
         const signer = yield* makeSigner()
@@ -160,6 +163,7 @@ describe('JWKS verification', () => {
           Promise.all([
             signer.sign(goodPayload, { issuer: 'https://evil.example/api/auth' }),
             signer.sign(goodPayload, { audience: 'http://localhost:8787/other' }),
+            signer.sign(goodPayload, { expiresIn: null }),
             signer.sign(goodPayload, { expiresIn: '-1h' })
           ])
         )
@@ -174,6 +178,7 @@ describe('JWKS verification', () => {
         expect(reasons).toEqual([
           'access_token_iss_mismatch',
           'access_token_aud_mismatch',
+          'access_token_exp_mismatch',
           'access_token_expired'
         ])
 

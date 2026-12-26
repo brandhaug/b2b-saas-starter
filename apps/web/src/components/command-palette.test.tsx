@@ -4,6 +4,7 @@ import { CommandPaletteProvider, SearchButton } from './command-palette'
 import { renderWithRouter } from '@/test/router-harness'
 
 // This test exercises navigation entries, independent of the content catalog.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply the generated content index outside the Vite build.
 vi.mock('@/lib/docs', () => ({ getAllDocMeta: async () => [] }))
 
 // jsdom has no layout observer; cmdk uses it only to size its list.

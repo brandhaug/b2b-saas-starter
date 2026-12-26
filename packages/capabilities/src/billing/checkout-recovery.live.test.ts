@@ -41,6 +41,28 @@ function syncRow(updatedAt: string): typeof billingSynchronization.$inferInsert 
   }
 }
 
+const seedPendingClaim = Effect.fn('checkoutRecovery.seedPendingClaim')(function* (
+  id: string,
+  ageHours = 0
+) {
+  yield* reset
+  const db = yield* Database
+  const now = yield* DateTime.now
+  const createdAt = DateTime.formatIso(DateTime.add(now, { hours: -ageHours }))
+  yield* db.insert(billingSynchronization).values(syncRow(DateTime.formatIso(now)))
+  yield* db.insert(billingCheckoutClaims).values(
+    baseClaim({
+      id,
+      idempotencyKey: `billing-checkout:${id}`,
+      status: 'pending',
+      stripeSessionId: null,
+      checkoutUrl: null,
+      createdAt,
+      updatedAt: createdAt
+    })
+  )
+  return db
+})
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) => {
   it.effect(
     'uses an operator customer and session hint to recover a pending claim when lists are inconclusive',
@@ -51,21 +73,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) =
         inWorkspace(
           'live-lab',
           Effect.gen(function* () {
-            yield* reset
-            const db = yield* Database
-            const now = DateTime.formatIso(yield* DateTime.now)
-            yield* db.insert(billingSynchronization).values(syncRow(now))
-            yield* db.insert(billingCheckoutClaims).values(
-              baseClaim({
-                id: 'claim_operator',
-                idempotencyKey: 'billing-checkout:claim_operator',
-                status: 'pending',
-                stripeSessionId: null,
-                checkoutUrl: null,
-                createdAt: now,
-                updatedAt: now
-              })
-            )
+            const db = yield* seedPendingClaim('claim_operator')
             fixture.state.recoverySessions.push({
               id: 'cs_operator',
               url: 'https://checkout.stripe.com/c/pay/operator',
@@ -130,21 +138,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) =
         inWorkspace(
           'live-lab',
           Effect.gen(function* () {
-            yield* reset
-            const db = yield* Database
-            const now = DateTime.formatIso(yield* DateTime.now)
-            yield* db.insert(billingSynchronization).values(syncRow(now))
-            yield* db.insert(billingCheckoutClaims).values(
-              baseClaim({
-                id: 'claim_operator',
-                idempotencyKey: 'billing-checkout:claim_operator',
-                status: 'pending',
-                stripeSessionId: null,
-                checkoutUrl: null,
-                createdAt: now,
-                updatedAt: now
-              })
-            )
+            const db = yield* seedPendingClaim('claim_operator')
             fixture.state.recoverySessions.push({
               id: 'cs_foreign_workspace',
               url: 'https://checkout.stripe.com/c/pay/foreign',
@@ -198,21 +192,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) =
       inWorkspace(
         'live-lab',
         Effect.gen(function* () {
-          yield* reset
-          const db = yield* Database
-          const now = DateTime.formatIso(yield* DateTime.now)
-          yield* db.insert(billingSynchronization).values(syncRow(now))
-          yield* db.insert(billingCheckoutClaims).values(
-            baseClaim({
-              id: 'claim_operator',
-              idempotencyKey: 'billing-checkout:claim_operator',
-              status: 'pending',
-              stripeSessionId: null,
-              checkoutUrl: null,
-              createdAt: now,
-              updatedAt: now
-            })
-          )
+          const db = yield* seedPendingClaim('claim_operator')
           fixture.state.recoverySessions.push({
             id: 'cs_foreign_customer',
             url: 'https://checkout.stripe.com/c/pay/foreign-customer',
@@ -269,24 +249,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('checkout recovery', (it) =
         inWorkspace(
           'live-lab',
           Effect.gen(function* () {
-            yield* reset
-            const db = yield* Database
-            const now = yield* DateTime.now
-            const old = DateTime.formatIso(DateTime.add(now, { hours: -24 }))
-            yield* db
-              .insert(billingSynchronization)
-              .values(syncRow(DateTime.formatIso(now)))
-            yield* db.insert(billingCheckoutClaims).values(
-              baseClaim({
-                id: 'claim_old',
-                idempotencyKey: 'billing-checkout:claim_old',
-                status: 'pending',
-                stripeSessionId: null,
-                checkoutUrl: null,
-                createdAt: old,
-                updatedAt: old
-              })
-            )
+            const db = yield* seedPendingClaim('claim_old', 24)
             fixture.state.recoverySessions.push({
               id: 'cs_old',
               url: 'https://checkout.stripe.com/c/pay/old',

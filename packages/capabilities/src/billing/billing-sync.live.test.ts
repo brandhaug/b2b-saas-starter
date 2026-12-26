@@ -1,5 +1,7 @@
 import { UserId, WebhookEndpointId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import {
+  contendForLease,
+  gateStripeRequest,
   testPrice,
   testItem,
   testSubscriptionFields,
@@ -19,8 +21,10 @@ import {
 } from '@b2b-saas-starter/db/schema/developer-platform'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, RawD1 } from '@b2b-saas-starter/db/service'
-import { DateTime, type Context, Effect, Redacted } from 'effect'
+import { DateTime, type Context, Effect, Logger, Redacted } from 'effect'
 import * as TestClock from 'effect/testing/TestClock'
+import { withRequestScope } from '@b2b-saas-starter/logger'
+import { diagnosticAnnotations } from '@b2b-saas-starter/logger/sanitization'
 import { expect, layer } from '@effect/vitest'
 import { vi } from 'vite-plus/test'
 import { and, eq } from 'drizzle-orm'
@@ -365,8 +369,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           expect(messages[0]?.body).toMatchObject({
             workspaceId,
             endpointId: WebhookEndpointId.make('wh_live'),
-            eventType: 'billing.plan_changed',
-            payload: { planId: 'team', previousPlanId: 'starter' }
+            eventType: 'billing.plan_changed'
           })
           expect(messages[0]?.body.payload).toEqual({
             planId: 'team',
@@ -405,34 +408,30 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         )
     )
 
-    // Exercise real concurrent D1 requests and the bounded lease retry schedule.
     it.effect(
       'concurrent duplicate deliveries commit one plan change and one event',
-      () =>
-        withStripe(() =>
-          TestClock.withLive(
-            Effect.gen(function* () {
-              const results = yield* billingRun((billing) =>
-                Effect.all(
-                  [
-                    billing.processProviderEvent(event('evt_concurrent')),
-                    billing.processProviderEvent(event('evt_concurrent'))
-                  ],
-                  { concurrency: 2 }
-                )
-              )
-              expect(results.map((result) => result.outcome).toSorted()).toEqual([
-                'applied',
-                'duplicate'
-              ])
-              const result = yield* stored
-              expect(result.events).toHaveLength(1)
-              expect(
-                result.audits.filter((row) => row.eventType === 'billing.plan_changed')
-              ).toHaveLength(1)
-            })
+      () => {
+        const fixture = stripeFixture()
+        const gate = gateStripeRequest('/v1/customers/cus_sync', fixture.fetch)
+        return Effect.gen(function* () {
+          yield* reset
+          const results = yield* contendForLease(
+            billingRun((billing) =>
+              billing.processProviderEvent(event('evt_concurrent'))
+            ),
+            gate
           )
-        )
+          expect(results.map((result) => result.outcome).toSorted()).toEqual([
+            'applied',
+            'duplicate'
+          ])
+          const result = yield* stored
+          expect(result.events).toHaveLength(1)
+          expect(
+            result.audits.filter((row) => row.eventType === 'billing.plan_changed')
+          ).toHaveLength(1)
+        }).pipe(Effect.provide(wireHttpClient(gate.fetch)))
+      }
     )
 
     it.effect(
@@ -774,6 +773,54 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       )
     )
 
+    it.effect('reports failure evidence outages and preserves the provider error', () =>
+      withStripe(({ state }) =>
+        Effect.gen(function* () {
+          const d1 = yield* RawD1
+          state.unavailable = true
+          const records: Array<unknown> = []
+          const capture = Logger.layer([
+            Logger.map(Logger.formatStructured, (record) =>
+              records.push(diagnosticAnnotations(record.annotations))
+            )
+          ])
+          yield* Effect.acquireUseRelease(
+            Effect.promise(() =>
+              d1
+                .prepare(
+                  "CREATE TRIGGER reject_failure_evidence BEFORE UPDATE OF failure_reason ON billing_synchronization BEGIN SELECT RAISE(ABORT, 'storage unavailable'); END"
+                )
+                .run()
+            ),
+            () =>
+              Effect.gen(function* () {
+                const error = yield* Effect.flip(
+                  withRequestScope(
+                    { service: 'background', event: 'billing.sync' },
+                    billingRun((billing) =>
+                      billing.processProviderEvent(event('evt_evidence_outage'))
+                    )
+                  )
+                ).pipe(Effect.provide(capture))
+                expect(error).toMatchObject({
+                  reason: 'stripe customer.retrieve http:503'
+                })
+                expect(records).toContainEqual(
+                  expect.objectContaining({
+                    billingOutcome: 'failure_recording_failed',
+                    billingFailureReason: 'billing_store_unavailable'
+                  })
+                )
+              }),
+            () =>
+              Effect.promise(() =>
+                d1.prepare('DROP TRIGGER reject_failure_evidence').run()
+              )
+          )
+        })
+      )
+    )
+
     it.effect(
       'preserves verified state during an outage and retains the first unresolved time across retries',
       () =>
@@ -787,6 +834,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               Effect.flip(billing.processProviderEvent(event('evt_outage')))
             )
             const first = yield* stored
+            expect(first.synchronization?.unresolvedSince).toBe(
+              DateTime.formatIso(yield* DateTime.now)
+            )
             yield* TestClock.adjust('16 minutes')
             yield* billingRun((billing) =>
               Effect.flip(billing.processProviderEvent(event('evt_outage')))
@@ -1013,6 +1063,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           yield* billingRun((billing) =>
             billing.processProviderEvent(event('evt_oscillation'))
           )
+          const seatAudits = Effect.map(stored, ({ audits }) =>
+            audits.filter((row) => row.eventType === 'billing.seats_changed')
+          )
+          const baseline = yield* seatAudits
           const db = yield* Database
           yield* db.insert(workspaceMembers).values({
             id: 'mem_sync_joiner',
@@ -1033,11 +1087,15 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
           yield* billingRun((billing) => billing.reconcileWorkspace({ workspaceId }))
           expect(state.seatWrites).toEqual([2, 1, 2])
-          const seatAudits = Effect.map(stored, ({ audits }) =>
-            audits.filter((row) => row.eventType === 'billing.seats_changed')
-          )
           const recorded = yield* seatAudits
-          expect(recorded.length).toBeGreaterThan(0)
+          const changes = recorded.filter(
+            (row) => !baseline.some((previous) => previous.id === row.id)
+          )
+          expect(
+            changes
+              .map((row) => row.metadata.quantity)
+              .toSorted((a, b) => Number(a) - Number(b))
+          ).toEqual([1, 2, 2])
           yield* billingRun((billing) => billing.reconcileWorkspace({ workspaceId }))
           expect(yield* seatAudits).toEqual(recorded)
         })

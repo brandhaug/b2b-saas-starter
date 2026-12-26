@@ -1,6 +1,7 @@
 import { type AssistantCredentialReference } from '@b2b-saas-starter/authz/assistant-access-token'
 import {
   AssistantConversations,
+  type ConversationIdentity,
   type ConversationError
 } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversations'
 import { ConversationNotFound } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation'
@@ -25,7 +26,7 @@ import {
   type ConversationRetryInput
 } from './assistant-conversations'
 
-function credentialFor(session: Session): AssistantCredentialReference {
+export function credentialFor(session: Session): AssistantCredentialReference {
   return {
     kind: 'session',
     userId: session.user.id,
@@ -143,7 +144,13 @@ export async function listConversationsHandler(input: ConversationListInput) {
     WorkspaceCaller.user(session.user.id)
   )
 }
-export async function conversationHistoryHandler(input: ConversationHistoryInput) {
+async function existingConversation<A>(
+  input: ConversationReadInput,
+  run: (
+    conversations: AssistantConversations['Service'],
+    identity: ConversationIdentity
+  ) => Effect.Effect<A, ConversationError>
+) {
   const session = await requireRequestSession()
   const credential = credentialFor(session)
   return runWorkspaceCapabilities(
@@ -151,120 +158,55 @@ export async function conversationHistoryHandler(input: ConversationHistoryInput
     Effect.gen(function* () {
       yield* requireWorkspacePermission({ assistant: ['read'] })
       return yield* outcome(
-        Effect.gen(function* () {
-          const conversations = yield* requireConversationWorkspace(
-            credential,
-            input.conversationId
-          )
-          return yield* conversations.history({
-            credential,
-            conversationId: input.conversationId,
-            cursor: input.cursor
-          })
-        })
+        Effect.flatMap(
+          requireConversationWorkspace(credential, input.conversationId),
+          (conversations) =>
+            run(conversations, { credential, conversationId: input.conversationId })
+        )
       )
     }),
     WorkspaceCaller.user(session.user.id)
   )
 }
-export async function sendConversationHandler(input: ConversationSendInput) {
-  const session = await requireRequestSession()
-  const credential = credentialFor(session)
-  return runWorkspaceCapabilities(
-    input.workspaceSlug,
-    Effect.gen(function* () {
-      yield* requireWorkspacePermission({ assistant: ['read'] })
-      return yield* outcome(
-        Effect.gen(function* () {
-          const conversations = yield* requireConversationWorkspace(
-            credential,
-            input.conversationId
-          )
-          const payload = {
-            credential,
-            conversationId: input.conversationId,
-            idempotencyKey: input.idempotencyKey,
-            question: input.question
-          }
-          if (input.taskId !== undefined) {
-            Object.assign(payload, { taskId: input.taskId })
-          }
-          return yield* conversations.send(payload)
-        })
-      )
-    }),
-    WorkspaceCaller.user(session.user.id)
+
+export function conversationHistoryHandler(input: ConversationHistoryInput) {
+  return existingConversation(input, (conversations, identity) =>
+    conversations.history({ ...identity, cursor: input.cursor })
   )
 }
-export async function retryConversationHandler(input: ConversationRetryInput) {
-  const session = await requireRequestSession()
-  const credential = credentialFor(session)
-  return runWorkspaceCapabilities(
-    input.workspaceSlug,
-    Effect.gen(function* () {
-      yield* requireWorkspacePermission({ assistant: ['read'] })
-      return yield* outcome(
-        Effect.gen(function* () {
-          const conversations = yield* requireConversationWorkspace(
-            credential,
-            input.conversationId
-          )
-          return yield* conversations.retry({
-            credential,
-            conversationId: input.conversationId,
-            attemptId: input.attemptId,
-            idempotencyKey: input.idempotencyKey
-          })
-        })
-      )
-    }),
-    WorkspaceCaller.user(session.user.id)
+
+export function sendConversationHandler(input: ConversationSendInput) {
+  return existingConversation(input, (conversations, identity) => {
+    const payload = {
+      ...identity,
+      idempotencyKey: input.idempotencyKey,
+      question: input.question
+    }
+    if (input.taskId !== undefined) {
+      return conversations.send({ ...payload, taskId: input.taskId })
+    }
+    return conversations.send(payload)
+  })
+}
+
+export function retryConversationHandler(input: ConversationRetryInput) {
+  return existingConversation(input, (conversations, identity) =>
+    conversations.retry({
+      ...identity,
+      idempotencyKey: input.idempotencyKey,
+      attemptId: input.attemptId
+    })
   )
 }
-export async function stopConversationHandler(input: ConversationAttemptInput) {
-  const session = await requireRequestSession()
-  const credential = credentialFor(session)
-  return runWorkspaceCapabilities(
-    input.workspaceSlug,
-    Effect.gen(function* () {
-      yield* requireWorkspacePermission({ assistant: ['read'] })
-      return yield* outcome(
-        Effect.gen(function* () {
-          const conversations = yield* requireConversationWorkspace(
-            credential,
-            input.conversationId
-          )
-          return yield* conversations.stop({
-            credential,
-            conversationId: input.conversationId,
-            attemptId: input.attemptId
-          })
-        })
-      )
-    }),
-    WorkspaceCaller.user(session.user.id)
+
+export function stopConversationHandler(input: ConversationAttemptInput) {
+  return existingConversation(input, (conversations, identity) =>
+    conversations.stop({ ...identity, attemptId: input.attemptId })
   )
 }
-export async function deleteConversationHandler(input: ConversationReadInput) {
-  const session = await requireRequestSession()
-  const credential = credentialFor(session)
-  return runWorkspaceCapabilities(
-    input.workspaceSlug,
-    Effect.gen(function* () {
-      yield* requireWorkspacePermission({ assistant: ['read'] })
-      return yield* outcome(
-        Effect.gen(function* () {
-          const conversations = yield* requireConversationWorkspace(
-            credential,
-            input.conversationId
-          )
-          return yield* conversations.remove({
-            credential,
-            conversationId: input.conversationId
-          })
-        })
-      )
-    }),
-    WorkspaceCaller.user(session.user.id)
+
+export function deleteConversationHandler(input: ConversationReadInput) {
+  return existingConversation(input, (conversations, identity) =>
+    conversations.remove(identity)
   )
 }

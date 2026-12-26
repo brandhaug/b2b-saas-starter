@@ -14,6 +14,10 @@ import {
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { connectionTransition } from '@/lib/assistant-connection-state'
 
+function isTerminalClose(code: number) {
+  return [1008, 4401, 4403, 4404].includes(code)
+}
+
 /** One observing tab. Unmount and reconnect never send Stop or another question. */
 export function useAssistantConversation(
   workspaceSlug: string,
@@ -127,7 +131,7 @@ export function useAssistantConversation(
       maxReconnectionDelay: 15_000,
       reconnectionDelayGrowFactor: 2,
       connectionTimeout: 10_000,
-      shouldReconnectOnClose: (event) => ![1008, 4401, 4403, 4404].includes(event.code)
+      shouldReconnectOnClose: (event) => !isTerminalClose(event.code)
     })
     function onOpen() {
       if (lifetime.state._tag === 'Closed') {
@@ -150,7 +154,7 @@ export function useAssistantConversation(
       if (lifetime.state._tag === 'Closed') {
         return
       }
-      if (event.code === 1008 || [4401, 4403, 4404].includes(event.code)) {
+      if (isTerminalClose(event.code)) {
         deny(m.assistant_conversations_access_lost())
         return
       }

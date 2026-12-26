@@ -1,4 +1,4 @@
-import { type UserId } from '@b2b-saas-starter/db/ids'
+import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 
 import { AccountLifecycle } from './account-lifecycle.ts'
@@ -19,6 +19,7 @@ import { failureTag } from '../internal/failure-tag.ts'
  * destroys them, so the suite covers it against its own rows.
  */
 export type AccountLifecycleContractIds = {
+  readonly workspaceId: WorkspaceId
   /** The workspace's only owner, among several members: blocked. */
   readonly stuckOwner: UserId
   /** A non-owner member of the same workspace: their plan is `leave`. */
@@ -66,19 +67,16 @@ export function accountLifecycleContractCases(
       name: 'refuses the delete of a blocked account and names the workspace',
       assert: Effect.gen(function* () {
         const lifecycle = yield* AccountLifecycle
-        const outcome = yield* Effect.exit(
+        const outcome = yield* Effect.result(
           lifecycle.deleteAccount({ userId: ids.stuckOwner, password: ids.password })
         )
-        expect(failureTag(outcome)).toBe('AccountDeletionBlocked')
-      })
-    },
-    {
-      name: 'a blocked refusal tears nothing down',
-      assert: Effect.gen(function* () {
-        const lifecycle = yield* AccountLifecycle
-        yield* Effect.ignore(
-          lifecycle.deleteAccount({ userId: ids.stuckOwner, password: ids.password })
-        )
+        expect(outcome).toMatchObject({
+          _tag: 'Failure',
+          failure: {
+            _tag: 'AccountDeletionBlocked',
+            workspaces: [{ id: ids.workspaceId }]
+          }
+        })
         const after = yield* lifecycle.planDeletion(ids.stuckOwner)
         // The membership survives, so the user can still go transfer ownership.
         expect(after.steps).toHaveLength(1)
@@ -98,16 +96,7 @@ export function accountLifecycleContractCases(
         // store's own endpoint.
         const after = yield* lifecycle.planDeletion(ids.planner)
         expect(after.steps).toHaveLength(1)
-      })
-    },
-    {
-      name: 'a refused delete records no account.deleted event',
-      assert: Effect.gen(function* () {
-        const lifecycle = yield* AccountLifecycle
         const audit = yield* AuditEventLog
-        yield* Effect.ignore(
-          lifecycle.deleteAccount({ userId: ids.planner, password: ids.wrongPassword })
-        )
         const events = yield* audit.listGlobal
         expect(
           events.some(

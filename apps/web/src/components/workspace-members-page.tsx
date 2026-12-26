@@ -11,18 +11,9 @@ import { WorkspaceCrumb } from '@/components/page/workspace-crumb'
 import { WorkspaceShell } from '@/components/workspace-shell'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { type WorkspaceMembersPayload } from '@/lib/server/workspace-members'
-import { viewerCan } from '@/lib/permissions'
+import { memberRoleTargets, viewerCan } from '@/lib/permissions'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-/**
- * The workspace roster page. Lives beside the route file (not in it) so the
- * route module stays a thin shell the router's code splitting can reduce to
- * `createFileRoute` + lazy segments — an exported page in a route file pins
- * its whole import graph into the route tree every page preloads.
- *
- * Takes its params and payload as props so a test renders it without a route
- * tree.
- */
 export function WorkspaceMembersPage({
   workspaceSlug,
   data,
@@ -31,7 +22,6 @@ export function WorkspaceMembersPage({
 }: {
   readonly workspaceSlug: string
   readonly data: WorkspaceMembersPayload
-  /** The signed-in user's Better Auth system role, for the shell's admin link. */
   readonly systemRole?: string | null
   /** The signed-in user's id — the roster's own-row verb (leave) keys on it. */
   readonly actorUserId: UserId
@@ -51,7 +41,10 @@ export function WorkspaceMembersPage({
         actions={
           viewerCan(viewer, { invitation: ['create'] }) ? (
             <CreateAction action="invite" title={m.form_invite_member()}>
-              <InviteMemberForm workspaceSlug={workspaceSlug} />
+              <InviteMemberForm
+                workspaceSlug={workspaceSlug}
+                roles={memberRoleTargets(viewer)}
+              />
             </CreateAction>
           ) : null
         }

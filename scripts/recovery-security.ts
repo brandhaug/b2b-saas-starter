@@ -1,15 +1,11 @@
-import { execFile } from 'node:child_process'
+import { wranglerD1Execute } from '../packages/db/scripts/wrangler-d1.ts'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { parseArgs, promisify } from 'node:util'
+import { parseArgs } from 'node:util'
 
 import { SecurityEvidenceRecord } from '@b2b-saas-starter/capabilities/governance/security-recovery-evidence'
 import { Schema } from 'effect'
-
-const CONFIG = join(import.meta.dirname, '..', 'packages', 'db', 'wrangler.jsonc')
-
-const execFilePromise = promisify(execFile)
 
 const SecurityEvidenceGap = Schema.Struct({
   evidenceId: Schema.String,
@@ -32,10 +28,6 @@ function sqlString(value: string): string {
   return `'${value.replaceAll("'", "''")}'`
 }
 
-function validTimestamp(value: string): boolean {
-  return Number.isFinite(Date.parse(value))
-}
-
 /**
  * Build idempotent post-restore sanitation statements. Every restore
  * invalidates sessions and OAuth grants and quarantines uncertain outgoing
@@ -51,27 +43,16 @@ export function buildRecoverySecuritySql(
   const coverageStart = Date.parse(bundle.coverageStart)
   const coverageEnd = Date.parse(bundle.coverageEnd)
   if (
-    !validTimestamp(restorePoint) ||
-    !validTimestamp(freezeTime) ||
-    !validTimestamp(bundle.coverageStart) ||
-    !validTimestamp(bundle.coverageEnd) ||
+    !Number.isFinite(restoreMillis) ||
+    !Number.isFinite(freezeMillis) ||
+    !Number.isFinite(coverageStart) ||
+    !Number.isFinite(coverageEnd) ||
     restoreMillis > freezeMillis ||
     coverageStart > coverageEnd ||
     coverageStart > restoreMillis ||
     coverageEnd < freezeMillis
   ) {
     throw new Error('security evidence does not cover the selected restore point')
-  }
-
-  for (const record of bundle.records) {
-    const occurredAt = Date.parse(record.occurredAt)
-    if (
-      !validTimestamp(record.occurredAt) ||
-      occurredAt < coverageStart ||
-      occurredAt > coverageEnd
-    ) {
-      throw new Error(`security evidence record ${record.id} falls outside coverage`)
-    }
   }
 
   const statements: Array<string> = [
@@ -94,6 +75,13 @@ export function buildRecoverySecuritySql(
 
   for (const record of bundle.records) {
     const occurredAt = Date.parse(record.occurredAt)
+    if (
+      !Number.isFinite(occurredAt) ||
+      occurredAt < coverageStart ||
+      occurredAt > coverageEnd
+    ) {
+      throw new Error(`security evidence record ${record.id} falls outside coverage`)
+    }
     if (occurredAt < restoreMillis || occurredAt > freezeMillis) {
       continue
     }
@@ -122,7 +110,7 @@ export function buildRecoverySecuritySql(
     } else if (record.kind === 'assistant_conversation_deleted') {
       if (record.workspaceId !== null && record.creatorUserId !== undefined) {
         statements.push(
-          `INSERT INTO assistant_conversations (id, workspace_id, creator_user_id, created_at, deleted_at) VALUES (${subject}, ${sqlString(record.workspaceId)}, ${sqlString(record.creatorUserId)}, ${sqlString(record.occurredAt)}, ${sqlString(record.occurredAt)}) ON CONFLICT(id) DO UPDATE SET deleted_at = excluded.deleted_at, cleaned_at = NULL, policy_revision = policy_revision + 1`
+          `INSERT INTO assistant_conversations (id, workspace_id, creator_user_id, created_at, deleted_at) VALUES (${subject}, ${sqlString(record.workspaceId)}, ${sqlString(record.creatorUserId)}, ${sqlString(record.occurredAt)}, ${sqlString(record.occurredAt)}) ON CONFLICT(id) DO UPDATE SET deleted_at = excluded.deleted_at, cleaned_at = NULL, policy_revision = policy_revision + 1 WHERE assistant_conversations.deleted_at IS NULL`
         )
       } else {
         throw new Error(
@@ -134,10 +122,10 @@ export function buildRecoverySecuritySql(
         `INSERT INTO workspace_deletion_fences (workspace_id, token, purpose) SELECT id, ${recoveryToken}, 'security_recovery' FROM workspaces WHERE id = ${subject} ON CONFLICT(workspace_id) DO UPDATE SET token = excluded.token, purpose = excluded.purpose`,
         `DELETE FROM workspaces WHERE id = ${subject}`
       )
-    } else if (
-      record.kind === 'workspace_access_removed' &&
-      record.workspaceId !== null
-    ) {
+    } else if (record.kind === 'workspace_access_removed') {
+      if (record.workspaceId === null || record.workspaceId.trim().length === 0) {
+        throw new Error(`workspace access evidence ${record.id} has no workspace`)
+      }
       statements.push(
         `INSERT INTO workspace_deletion_fences (workspace_id, token, purpose) SELECT id, ${recoveryToken}, 'security_recovery' FROM workspaces WHERE id = ${sqlString(record.workspaceId)} ON CONFLICT(workspace_id) DO UPDATE SET token = excluded.token, purpose = excluded.purpose`,
         `DELETE FROM workspace_members WHERE workspaceId = ${sqlString(record.workspaceId)} AND userId = ${subject}`,
@@ -147,8 +135,6 @@ export function buildRecoverySecuritySql(
       statements.push(
         `UPDATE api_tokens SET revoked_at = ${sqlString(record.occurredAt)} WHERE id = ${subject}`
       )
-    } else if (record.kind === 'sessions_revoked') {
-      statements.push(`DELETE FROM session WHERE userId = ${subject}`)
     } else if (record.kind === 'credential_changed') {
       const where = record.subjectId === '*' ? '' : ` WHERE userId = ${subject}`
       const userWhere = record.subjectId === '*' ? '' : ` WHERE id = ${subject}`
@@ -252,17 +238,16 @@ async function apply(options: ApplyOptions): Promise<void> {
     const target = options.local ? 'DB' : options.database
     const targetFlag = options.local ? '--local' : '--remote'
     const persistence = options.local ? [`--persist-to=${options.persistTo}`] : []
-    await execFilePromise('pnpm', [
-      'exec',
-      'wrangler',
-      'd1',
-      'execute',
+    const result = await wranglerD1Execute(
       target,
-      targetFlag,
-      `--config=${CONFIG}`,
-      ...persistence,
-      `--file=${sqlPath}`
-    ])
+      [targetFlag, ...persistence, `--file=${sqlPath}`],
+      false
+    )
+    if (!result.ok) {
+      throw new Error(
+        `wrangler d1 execute failed (exit ${result.code}): ${result.output}`
+      )
+    }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

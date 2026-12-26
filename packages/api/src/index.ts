@@ -140,17 +140,8 @@ export class ApiPrincipal extends Context.Service<ApiPrincipal, ApiPrincipalValu
   '@b2b-saas-starter/api/ApiPrincipal'
 ) {}
 
-/**
- * The one gate every non-public endpoint rides on, declared on the contract
- * rather than hand-composed in each handler: `Authorization: Bearer <token>`
- * is decoded by `HttpApiSecurity.bearer` (so the served OpenAPI carries a
- * `securitySchemes` entry and every gated operation is marked secured), the
- * group's rate-limit bucket is drawn, the token is verified, and the resulting
- * `ApiPrincipal` is provided to the handler.
- *
- * Authorization stays in the handlers: the middleware proves *who* the caller
- * is, `requirePermission` decides *what* they may do. See `apps/api`.
- */
+/** Authenticates workspace API tokens. Private conversations use AssistantBearerAuth.
+ * Handlers apply requirePermission to the authenticated principal. */
 export class BearerAuth extends HttpApiMiddleware.Service<
   BearerAuth,
   {
@@ -169,8 +160,7 @@ export class BearerAuth extends HttpApiMiddleware.Service<
 // HttpApi reads these tuple element types to build each endpoint's error union.
 // Every member is a failure some handler actually constructs: an error no
 // handler can answer with is a documented status no client will ever see.
-const WORKSPACE_ERRORS = [
-  publicProblem(WorkspaceNotFound),
+const PROTECTED_ERRORS = [
   publicProblem(Unauthorized),
   publicProblem(AuthorizationDenied),
   publicProblem(WorkspaceSuspended),
@@ -178,12 +168,9 @@ const WORKSPACE_ERRORS = [
   publicProblem(CapabilityUnavailable)
 ] as const
 
-const PROTECTED_ERRORS = [
-  publicProblem(Unauthorized),
-  publicProblem(AuthorizationDenied),
-  publicProblem(WorkspaceSuspended),
-  publicProblem(RateLimited),
-  publicProblem(CapabilityUnavailable)
+const WORKSPACE_ERRORS = [
+  publicProblem(WorkspaceNotFound),
+  ...PROTECTED_ERRORS
 ] as const
 
 export const SlugParams = Schema.Struct({ slug: Schema.String })

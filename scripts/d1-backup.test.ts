@@ -1,12 +1,21 @@
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { promisify } from 'node:util'
 
 import { afterEach, describe, expect, it } from 'vite-plus/test'
 import { Schema } from 'effect'
+import { listMigrations } from '../packages/db/src/migrations-fs.ts'
 
 import {
   decryptBackup,
@@ -70,8 +79,7 @@ function evidence(
 function completed(objectKey: string, createdAt: string): CompletedBackup {
   return {
     evidence: evidence(objectKey, createdAt),
-    completionKey: `${objectKey}.complete.enc`,
-    lastModified: createdAt
+    completionKey: `${objectKey}.complete.enc`
   }
 }
 
@@ -104,6 +112,7 @@ if (args[0] === 's3' && args[1] === 'cp') {
   process.exit(0)
 }
 if (args[0] === 's3api' && args[1] === 'delete-object') {
+  if (process.env.FAILED_KEY === args[keyAt + 1]) process.exit(7)
   rmSync(join(process.env.FAKE_AWS_STORE, args[keyAt + 1]))
   process.exit(0)
 }
@@ -351,6 +360,97 @@ describe('freshness and prune subprocesses', () => {
     ).rejects.toMatchObject({ code: 1 })
   }, 30_000)
 
+  it('reports unavailable completion objects but leaves invalid records for review', async () => {
+    const { fixture } = await freshnessFixture('2026-08-01T02:00:00.000Z')
+    const marker = join(
+      fixture.store,
+      'd1/test-db/20260801T020000Z.sql.enc.complete.enc'
+    )
+    const env = awsEnvironment(fixture)
+    await writeFile(marker, 'invalid')
+    await expect(
+      run(process.execPath, [SCRIPT, 'prune'], {
+        env: { ...env, BACKUP_ENCRYPTION_KEY: '' }
+      })
+    ).rejects.toMatchObject({ code: 1 })
+    await run(process.execPath, [SCRIPT, 'prune'], { env })
+    expect(await readFile(marker, 'utf8')).toBe('invalid')
+    await rm(marker)
+    // A failed download must stop the scan before another child can write
+    // into the work directory during cleanup.
+    const missing = 'd1/test-db/20260801T020000Z.sql.enc.complete.enc'
+    const next = 'd1/test-db/20260802T020000Z.sql.enc.complete.enc'
+    await writeFile(fixture.log, '')
+    await writeFile(
+      fixture.list,
+      JSON.stringify({ Contents: [{ Key: missing }, { Key: next }] })
+    )
+    await expect(
+      run(process.execPath, [SCRIPT, 'prune'], { env })
+    ).rejects.toMatchObject({ code: 1 })
+    const log = await readFile(fixture.log, 'utf8')
+    const calls = decodeAwsCalls(log.trim().split('\n'))
+    expect(
+      new Set(calls.filter((args) => args[1] === 'cp').map((args) => args[2]))
+    ).toEqual(new Set([`s3://bucket/${missing}`]))
+    expect(calls.some((args) => args[1] === 'delete-object')).toBe(false)
+  }, 30_000)
+
+  it.each(['payload', 'marker'])(
+    'resumes pruning after %s deletion fails',
+    async (failure) => {
+      const { fixture } = await freshnessFixture('2026-08-01T02:00:00.000Z')
+      const env = awsEnvironment(fixture)
+      const old = 'd1/test-db/20260801T010000Z.sql.enc'
+      const current = 'd1/test-db/20260801T020000Z.sql.enc'
+      const marker = `${old}.complete.enc`
+      const other = 'd1/test-db/20260701T020000Z.sql.enc.complete.enc'
+      await put(fixture.store, old, Buffer.from('ciphertext'))
+      await put(
+        fixture.store,
+        marker,
+        encryptBackup(
+          Buffer.from(JSON.stringify(evidence(old, '2026-08-01T01:00:00.000Z'))),
+          KEY
+        )
+      )
+      await put(fixture.store, other, Buffer.from('invalid'))
+      const keys = [marker, current, `${current}.complete.enc`, other]
+      function list(names: Array<string>) {
+        return writeFile(
+          fixture.list,
+          JSON.stringify({ Contents: names.map((Key) => ({ Key })) })
+        )
+      }
+      await list([...keys, old])
+      const failedKey = failure === 'payload' ? old : marker
+      await expect(
+        run(process.execPath, [SCRIPT, 'prune'], {
+          env: { ...env, FAILED_KEY: failedKey }
+        })
+      ).rejects.toMatchObject({ code: 1 })
+      await readFile(join(fixture.store, marker))
+      if (failure === 'marker') {
+        await expect(readFile(join(fixture.store, old))).rejects.toMatchObject({
+          code: 'ENOENT'
+        })
+        await list(keys)
+      } else {
+        await readFile(join(fixture.store, old))
+      }
+      await run(process.execPath, [SCRIPT, 'prune'], { env })
+      const remaining = await readdir(join(fixture.store, 'd1/test-db'))
+      expect(new Set(remaining)).toEqual(
+        new Set(
+          [other, current, `${current}.complete.enc`].map((key) =>
+            key.split('/').at(-1)
+          )
+        )
+      )
+    },
+    30_000
+  )
+
   it('deletes both objects for the oldest completed day', async () => {
     const root = await temporaryDirectory('prune-store-')
     const fixture = await fakeAws(root)
@@ -379,27 +479,74 @@ describe('freshness and prune subprocesses', () => {
     expect(result.stdout).toContain('Deleted 1 expired backup(s)')
     const log = await readFile(fixture.log, 'utf8')
     const calls = decodeAwsCalls(log.trim().split('\n'))
-    expect(
-      calls.filter((args) => args[0] === 's3api' && args[1] === 'delete-object')
-    ).toHaveLength(2)
+    const deleted = calls
+      .filter((args) => args[0] === 's3api' && args[1] === 'delete-object')
+      .map((args) => args[args.indexOf('--key') + 1])
+    expect(deleted).toEqual([
+      'd1/test-db/20260801T020000Z.sql.enc',
+      'd1/test-db/20260801T020000Z.sql.enc.complete.enc'
+    ])
   }, 30_000)
 })
 
 describe('isolated restore integration', () => {
+  it('does not claim a successful drill if cleanup fails', async () => {
+    const root = await temporaryDirectory('drill-cleanup-')
+    const encrypted = join(root, 'synthetic.sql.enc')
+    await writeFile(
+      encrypted,
+      encryptBackup(Buffer.from('CREATE TABLE user (id TEXT);'), KEY)
+    )
+    const fake = join(root, 'wrangler')
+    await executable(
+      fake,
+      `#!/usr/bin/env node
+console.log(JSON.stringify([{results:[{tableCount:5,userCount:1,workspaceCount:1,membershipCount:1,sessionCount:1,orphanMembershipCount:0,orphanSessionCount:0}]}]))
+`
+    )
+    const preload = join(root, 'cleanup-failure.mjs')
+    await writeFile(
+      preload,
+      `import fs from 'node:fs/promises'
+import {syncBuiltinESMExports} from 'node:module'
+const remove = fs.rm
+fs.rm = (path,options) => String(path).includes('d1-restore-') ? Promise.reject(new Error('cleanup refused')) : remove(path,options)
+syncBuiltinESMExports()
+`
+    )
+    await expect(
+      run(
+        process.execPath,
+        ['--import', preload, SCRIPT, 'restore', encrypted, '--drill'],
+        {
+          env: {
+            ...process.env,
+            TMPDIR: root,
+            BACKUP_ENCRYPTION_KEY: KEY_HEX,
+            D1_BACKUP_WRANGLER_BIN: fake
+          }
+        }
+      )
+    ).rejects.toMatchObject({
+      code: 1,
+      stdout: '',
+      stderr: expect.stringContaining('cleanup refused')
+    })
+  })
+
   it('restores synthetic SQL and verifies its application rows with Wrangler', async () => {
     const root = await temporaryDirectory('restore-drill-')
     const encrypted = join(root, 'synthetic.sql.enc')
     const sql = [
-      'CREATE TABLE user (id TEXT PRIMARY KEY);',
-      'CREATE TABLE organization (id TEXT PRIMARY KEY);',
-      'CREATE TABLE member (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES user(id), organizationId TEXT NOT NULL REFERENCES organization(id));',
-      'CREATE TABLE session (id TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES user(id));',
-      "INSERT INTO user VALUES ('usr_drill');",
-      "INSERT INTO organization VALUES ('org_drill');",
-      "INSERT INTO member VALUES ('mem_drill', 'usr_drill', 'org_drill');",
-      "INSERT INTO session VALUES ('ses_drill', 'usr_drill');"
+      ...listMigrations().map((migration) => migration.sql),
+      "INSERT INTO user(id,email,name) VALUES ('usr_drill','drill@example.test','Drill');",
+      "INSERT INTO workspaces(id,name,slug) VALUES ('wrk_drill','Drill','drill');",
+      "INSERT INTO workspace_members(id,userId,workspaceId,role) VALUES ('mem_drill','usr_drill','wrk_drill','owner');",
+      "INSERT INTO session(id,userId,token,expiresAt) VALUES ('ses_drill','usr_drill','drill',4102444800);"
     ].join('\n')
     await writeFile(encrypted, encryptBackup(Buffer.from(sql), KEY))
+    const temp = join(root, 'restore-work')
+    await mkdir(temp)
     const result = await run(
       process.execPath,
       [SCRIPT, 'restore', encrypted, '--drill', '--database=recovery-drill'],
@@ -407,10 +554,13 @@ describe('isolated restore integration', () => {
         env: {
           ...process.env,
           BACKUP_ENCRYPTION_KEY: KEY_HEX,
+          TMPDIR: temp,
           WRANGLER_LOG_PATH: join(root, 'wrangler.log')
         }
       }
     )
+    const leftovers = await readdir(temp)
+    expect(leftovers.filter((name) => name.startsWith('d1-restore-'))).toEqual([])
     expect(JSON.parse(result.stdout)).toMatchObject({
       drill: true,
       integrity: 'application_checks_passed',

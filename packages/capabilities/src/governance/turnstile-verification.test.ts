@@ -268,6 +268,36 @@ describe('turnstile unavailable evidence', () => {
     })
   )
 
+  for (const status of [200, 503]) {
+    it.effect(
+      `bounds body processing for status ${status} and aborts transport without retry`,
+      () =>
+        Effect.gen(function* () {
+          const calls: Array<AbortSignal> = []
+          const stalled = Promise.withResolvers<undefined>()
+          const { outcome, records } = yield* verifyCapturingEvent((_, signal) => {
+            calls.push(signal)
+            const body = new ReadableStream<Uint8Array>({
+              start(controller) {
+                signal.addEventListener('abort', () => {
+                  if (status === 200) {
+                    controller.error(signal.reason)
+                  }
+                  stalled.resolve(undefined)
+                })
+              },
+              cancel: () => stalled.promise
+            })
+            return Effect.succeed(new Response(body, { status }))
+          })
+          expect(outcome).toEqual({ outcome: 'unavailable' })
+          expect(calls).toHaveLength(1)
+          expect(calls[0]?.aborted).toBe(true)
+          expect(records[0]).toMatchObject({ turnstileUnavailable: 'timeout' })
+        })
+    )
+  }
+
   it.effect('cancels the unread body of a non-2xx response', () =>
     Effect.gen(function* () {
       const response = verdict({ success: false }, 502)

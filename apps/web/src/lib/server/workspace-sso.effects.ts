@@ -16,7 +16,8 @@ import { Effect, Option, Result } from 'effect'
 
 import { env as cloudflareEnv } from 'cloudflare:workers'
 
-import { causeMessage } from '../cause-message'
+import { attemptPromise } from '@b2b-saas-starter/failure/narrowing'
+import { bestEffort } from '@b2b-saas-starter/capabilities/internal/best-effort'
 import { webRuntime, withWebRequestScope } from '../observability'
 import { clientKey, makeRateLimiterLayer, RateLimiter } from '../rate-limit'
 import { currentRequest } from '../request-context'
@@ -30,7 +31,7 @@ import { rejectClientMetadataUrl } from './client-metadata-fetch'
 import {
   resolveOidcIssuer,
   validateSamlMetadata,
-  type SsoValidationError
+  SsoValidationError
 } from './sso-discovery'
 import {
   type CreateSsoConnectionRequest,
@@ -39,22 +40,6 @@ import {
   type SsoTestResult,
   type UpdateSsoConnectionRequest
 } from './workspace-sso'
-
-function samlIssuer(
-  input: Extract<CreateSsoConnectionRequest, { readonly protocol: 'saml' }>,
-  metadata: string
-): string {
-  if (input.issuer !== undefined && input.issuer !== '') {
-    return input.issuer
-  }
-  // The metadata's own entityID is the honest fallback when the form leaves
-  // the issuer blank and no request origin is available (tests).
-  const entityId = /entityID="([^"]+)"/.exec(metadata)?.[1]
-  if (entityId !== undefined) {
-    return entityId
-  }
-  return requestOrigin()
-}
 
 export async function createSsoConnectionHandler(
   input: CreateSsoConnectionRequest
@@ -87,7 +72,7 @@ export async function createSsoConnectionHandler(
         domain: input.domain,
         // The SP entity id defaults to the app origin when the form leaves it
         // blank: the plugin generates SP metadata from it, so it must be stable.
-        issuer: samlIssuer(input, metadata),
+        issuer: input.issuer?.trim() || requestOrigin() || validated.entityId,
         metadataXml: metadata,
         entryPoint: validated.entryPoint,
         defaultWorkspaceRole: input.defaultWorkspaceRole
@@ -98,49 +83,38 @@ export async function createSsoConnectionHandler(
   )
 }
 
-/** A metadata URL is fetched once, at create; everything after stores the XML. */
-function loadSamlMetadata(
+/** Fetch metadata once at registration. The plugin stores the XML. */
+const loadSamlMetadata = Effect.fn('SsoConnections.loadSamlMetadata')(function* (
   input: Extract<CreateSsoConnectionRequest, { readonly protocol: 'saml' }>
-): Effect.Effect<string, SsoValidationError> {
+) {
   if (input.metadataXml !== undefined) {
-    return Effect.succeed(input.metadataXml)
+    return input.metadataXml
   }
   const url = input.metadataUrl ?? ''
-  // SAML metadata uses the same public HTTPS fetch policy as client metadata.
   if (rejectClientMetadataUrl(url) !== null) {
-    return Effect.fail({
-      code: 'saml_metadata_invalid',
-      message: m.server_metadata_fetch_failed()
-    } satisfies SsoValidationError)
+    return yield* metadataFetchFailed()
   }
-  // `causeMessage` is the repo's one unknown-throw reader, applied inline at
-  // each catch boundary — no second representation is introduced here. The
-  // two inline literals are the same error shape; `satisfies` pins both.
-  return Effect.tryPromise({
-    try: () => fetch(url, { redirect: 'manual' }),
-    catch: (thrown) =>
-      ({
-        code: 'saml_metadata_invalid',
-        message: causeMessage(thrown, m.server_metadata_fetch_failed())
-      }) satisfies SsoValidationError
-  }).pipe(
-    Effect.flatMap((response) => {
-      if (!response.ok) {
-        return Effect.fail({
-          code: 'saml_metadata_invalid',
-          message: m.server_metadata_status({ status: response.status })
-        } satisfies SsoValidationError)
-      }
-      return Effect.tryPromise({
-        try: () => response.text(),
-        catch: (thrown) =>
-          ({
-            code: 'saml_metadata_invalid',
-            message: causeMessage(thrown, m.server_metadata_fetch_failed())
-          }) satisfies SsoValidationError
-      })
+  const response = yield* attemptPromise({
+    try: (signal) => fetch(url, { redirect: 'manual', signal }),
+    narrow: metadataFetchFailed
+  })
+  if (!response.ok) {
+    return yield* new SsoValidationError({
+      code: 'saml_metadata_invalid',
+      message: m.server_metadata_status({ status: response.status })
     })
-  )
+  }
+  return yield* attemptPromise({
+    try: () => response.text(),
+    narrow: metadataFetchFailed
+  })
+})
+
+function metadataFetchFailed() {
+  return new SsoValidationError({
+    code: 'saml_metadata_invalid',
+    message: m.server_metadata_fetch_failed()
+  })
 }
 
 export async function updateSsoConnectionHandler(
@@ -217,10 +191,17 @@ export async function testSsoConnectionHandler(
       const connection = detail.value
       const verdict = yield* Effect.result(connectionCheck(connection))
       if (Result.isFailure(verdict)) {
-        yield* notifyOwnersOfFailedTest(connection, verdict.failure.code)
+        yield* bestEffort(
+          notifyOwnersOfFailedTest(connection, verdict.failure.code),
+          (failure) => ({
+            operation: 'SsoConnections.notifyOwnersOfFailedTest',
+            capability: failure.capability,
+            reason: failure.reason
+          })
+        )
         return failedTest(verdict.failure.code, verdict.failure.message)
       }
-      return { outcome: 'passed' } satisfies SsoTestResult
+      return verdict.success
     }),
     WorkspaceCaller.user(session.user.id)
   )
@@ -229,21 +210,38 @@ export async function testSsoConnectionHandler(
 /** The live IdP check one stored connection answers to. */
 function connectionCheck(
   connection: SsoConnectionDetail
-): Effect.Effect<void, SsoValidationError> {
+): Effect.Effect<SsoTestResult, SsoValidationError> {
   if (connection.protocol === 'oidc') {
-    if (connection.oidc === null) {
+    const stored = connection.oidc
+    if (stored === null) {
       return missingConfig(m.server_sso_endpoints_missing())
     }
-    return Effect.asVoid(resolveOidcIssuer(connection.issuer))
+    return Effect.map(
+      resolveOidcIssuer(connection.issuer),
+      (current): SsoTestResult => {
+        // skipDiscovery keeps using the saved endpoints. A changed URL alone cannot prove sign-in fails.
+        if (
+          stored.authorizationEndpoint !== current.authorizationEndpoint ||
+          stored.tokenEndpoint !== current.tokenEndpoint ||
+          stored.jwksEndpoint !== current.jwksEndpoint ||
+          stored.userInfoEndpoint !== (current.userInfoEndpoint ?? null)
+        ) {
+          return { outcome: 'endpoints_changed' }
+        }
+        return { outcome: 'passed' }
+      }
+    )
   }
   if (connection.saml === null) {
     return missingConfig(m.server_sso_metadata_missing())
   }
-  return Effect.asVoid(validateSamlMetadata(connection.saml.metadataXml))
+  return Effect.as(validateSamlMetadata(connection.saml.metadataXml), {
+    outcome: 'passed'
+  } satisfies SsoTestResult)
 }
 
-function missingConfig(message: string): Effect.Effect<void, SsoValidationError> {
-  return Effect.fail({ code: 'discovery_invalid', message })
+function missingConfig(message: string) {
+  return Effect.fail(new SsoValidationError({ code: 'discovery_invalid', message }))
 }
 
 function failedTest(code: string, message: string): SsoTestResult {
@@ -255,34 +253,34 @@ function failedTest(code: string, message: string): SsoTestResult {
  * roster gets one notification naming the domain and the reason, and nobody
  * else does.
  */
-export const notifyOwnersOfFailedTest = Effect.fn(
-  'SsoConnections.notifyOwnersOfFailedTest'
-)(function* (
-  connection: SsoConnection,
-  reasonCode: string
-): Effect.fn.Return<
-  void,
-  CapabilityUnavailable,
-  WorkspaceContext | WorkspaceMembership | NotificationFeed
-> {
-  const membership = yield* WorkspaceMembership
-  const feed = yield* NotificationFeed
-  const members = yield* membership.listMembers
-  const owners = members.filter((member) => member.role === 'owner')
-  yield* Effect.forEach(owners, (owner) =>
-    feed.record({
-      title: 'SSO connection failed its test',
-      message: `The ${connection.protocol.toUpperCase()} connection for ${connection.domain} failed: ${reasonCode}`,
-      event: {
-        type: 'sso.test_failed',
-        protocol: connection.protocol,
-        domain: connection.domain,
-        reasonCode
-      },
-      userId: owner.id
-    })
-  )
-})
+const notifyOwnersOfFailedTest = Effect.fn('SsoConnections.notifyOwnersOfFailedTest')(
+  function* (
+    connection: SsoConnection,
+    reasonCode: string
+  ): Effect.fn.Return<
+    void,
+    CapabilityUnavailable,
+    WorkspaceContext | WorkspaceMembership | NotificationFeed
+  > {
+    const membership = yield* WorkspaceMembership
+    const feed = yield* NotificationFeed
+    const members = yield* membership.listMembers
+    const owners = members.filter((member) => member.role === 'owner')
+    yield* Effect.forEach(owners, (owner) =>
+      feed.record({
+        title: 'SSO connection failed its test',
+        message: `The ${connection.protocol.toUpperCase()} connection for ${connection.domain} failed: ${reasonCode}`,
+        event: {
+          type: 'sso.test_failed',
+          protocol: connection.protocol,
+          domain: connection.domain,
+          reasonCode
+        },
+        userId: owner.id
+      })
+    )
+  }
+)
 
 /**
  * The routing ask's budget. The ask is session-free, so the client key is the

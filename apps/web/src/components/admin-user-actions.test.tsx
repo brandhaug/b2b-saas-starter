@@ -1,6 +1,7 @@
+import { deferred } from '@/test/deferred'
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { type WorkspaceWithMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   AdminUserActions,
@@ -10,17 +11,6 @@ import {
 import { type SystemUser } from '@/lib/server/admin'
 import { UserAdminRefusedError } from '@/lib/capability-error'
 import { renderWithRouter } from '@/test/router-harness'
-
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
 
 const users: ReadonlyArray<SystemUser> = [
   {
@@ -89,7 +79,7 @@ describe('AdminUserActions', () => {
     listWorkspaces.mockImplementation(({ data }) =>
       data.userId === 'usr_dev' ? first.promise : Promise.resolve([secondMembership])
     )
-    const { router } = await renderWithRouter(
+    const { router, queryClient } = await renderWithRouter(
       <AdminUserActions
         users={[...users, secondUser]}
         listWorkspaces={listWorkspaces}
@@ -104,10 +94,24 @@ describe('AdminUserActions', () => {
     )
     await router.navigate({ to: '/', search: { record: 'usr_other' } })
     await screen.findByLabelText('Make admin: Other Workspace')
-    first.resolve([membership])
-    await waitFor(() =>
-      expect(screen.queryByLabelText('Make admin: Starter Lab')).toBeNull()
-    )
+    const loaded = deferred<undefined>()
+    const unsubscribe = queryClient.getQueryCache().subscribe((event) => {
+      if (
+        event.type === 'updated' &&
+        event.action.type === 'success' &&
+        event.query.queryKey[0] === 'admin-user-workspaces' &&
+        event.query.queryKey[1] === 'usr_dev'
+      ) {
+        loaded.resolve(undefined)
+      }
+    })
+    await act(async () => {
+      first.resolve([membership])
+      await loaded.promise
+    })
+    unsubscribe()
+    expect(screen.queryByLabelText('Make admin: Starter Lab')).toBeNull()
+    expect(screen.getByLabelText('Make admin: Other Workspace')).not.toBeNull()
     router.history.back()
     await screen.findByLabelText('Make admin: Starter Lab')
     expect(screen.queryByLabelText('Make admin: Other Workspace')).toBeNull()
@@ -126,6 +130,11 @@ describe('AdminUserActions', () => {
   })
 
   it('re-reads the memberships after a role change', async () => {
+    listWorkspaces
+      .mockResolvedValueOnce([membership])
+      .mockResolvedValueOnce([
+        { ...membership, member: { ...membership.member, role: 'admin' } }
+      ])
     await renderActions()
     fireEvent.click(screen.getByRole('button', { name: /Load workspaces/ }))
     fireEvent.click(await screen.findByLabelText('Make admin: Starter Lab'))
@@ -138,9 +147,9 @@ describe('AdminUserActions', () => {
         }
       })
     })
-    await waitFor(() => {
-      expect(listWorkspaces).toHaveBeenCalledTimes(2)
-    })
+    await screen.findByLabelText('Make member: Starter Lab')
+    expect(screen.queryByLabelText('Make admin: Starter Lab')).toBeNull()
+    expect(listWorkspaces).toHaveBeenCalledTimes(2)
   })
 
   it('shows a failed read as a message instead of an unhandled rejection', async () => {

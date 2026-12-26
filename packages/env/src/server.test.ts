@@ -9,7 +9,7 @@ import {
 
 describe('isMaintenanceMode', () => {
   it('accepts the operator true value case-insensitively', () => {
-    expect(isMaintenanceMode(' true ')).toBe(true)
+    expect(isMaintenanceMode(' TrUe ')).toBe(true)
     expect(isMaintenanceMode('false')).toBe(false)
     expect(isMaintenanceMode(undefined)).toBe(false)
   })
@@ -165,6 +165,8 @@ describe('auditRequiredEnv', () => {
     for (const url of [
       'https://b2b-saas-starter.example.com',
       'https://app.example.com',
+      'https://example.com',
+      'https://localhost.',
       'http://localhost:3071'
     ]) {
       const audit = auditRequiredEnv({
@@ -253,7 +255,13 @@ describe('auditRequiredEnv', () => {
       // A scheme-less entry that is not the wildcard form.
       'app.acme.test',
       // A wildcard with nowhere valid to anchor.
-      '*'
+      '*',
+      '*.',
+      '*.bad host',
+      '*.user:pass@site.com',
+      'https:/app.example.com',
+      'https://*.*.test',
+      'https://*.bad..host'
     ]) {
       const audit = auditRequiredEnv({
         ENVIRONMENT: 'production',

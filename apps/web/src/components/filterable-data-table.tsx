@@ -1,6 +1,6 @@
 import { type ReactNode } from 'react'
 import { functionalUpdate, type RowData } from '@tanstack/react-table'
-import { tableViewOptions, type TableViewField } from '@/lib/table-view'
+import { tableSorting, tableViewOptions, type TableViewField } from '@/lib/table-view'
 import { useTableView } from '@/lib/use-table-view'
 import { TableViewControls } from './table-view-controls'
 import {
@@ -56,34 +56,24 @@ export function FilterableDataTable<TData extends RowData>({
         onChange: (query) => setView((current) => ({ ...current, query }))
       }}
       pagination={{
-        value: { pageIndex: view.pageIndex ?? 0, pageSize: pageSize ?? 10 },
-        onChange: (next) =>
+        pageIndex: view.pageIndex ?? 0,
+        onChange: (update) =>
           setView((current) => ({
             ...current,
-            pageIndex: functionalUpdate(next, {
-              pageIndex: current.pageIndex ?? 0,
-              pageSize: pageSize ?? 10
-            }).pageIndex
+            pageIndex: update(current.pageIndex ?? 0)
           }))
       }}
       sort={{
-        value: view.sorts.map((item) => ({
-          id: item.field,
-          desc: item.direction === 'desc'
-        })),
+        value: options.state.sorting,
         onChange: (sorting) =>
           setView((current) => ({
             ...current,
-            sorts: functionalUpdate(
-              sorting,
-              current.sorts.map((item) => ({
-                id: item.field,
-                desc: item.direction === 'desc'
-              }))
-            ).map((item) => ({
-              field: item.id,
-              direction: item.desc ? 'desc' : 'asc'
-            }))
+            sorts: functionalUpdate(sorting, tableSorting(current.sorts)).map(
+              (item) => ({
+                field: item.id,
+                direction: item.desc ? 'desc' : 'asc'
+              })
+            )
           }))
       }}
     >

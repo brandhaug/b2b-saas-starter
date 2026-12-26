@@ -335,7 +335,7 @@ function mcpClientRows(): ReadonlyArray<string> {
         clientId: connection.client.clientId,
         userId: demoUserIdentity.id,
         referenceId: connection.workspace?.id ?? null,
-        resources: ['http://localhost:8787/mcp'],
+        resources: connection.resources ?? null,
         scopes: connection.scopes,
         createdAt: new Date(connection.grantedAt),
         updatedAt: new Date(connection.grantedAt)
@@ -368,7 +368,8 @@ function ssoConnectionRows(): ReadonlyArray<string> {
         clientId: 'seed-client-7f2a',
         authorizationEndpoint: connection.oidc.authorizationEndpoint,
         tokenEndpoint: connection.oidc.tokenEndpoint,
-        jwksEndpoint: connection.oidc.jwksEndpoint
+        jwksEndpoint: connection.oidc.jwksEndpoint,
+        userInfoEndpoint: connection.oidc.userInfoEndpoint ?? undefined
       }),
       samlConfig: null,
       userId: demoUserIdentity.id,

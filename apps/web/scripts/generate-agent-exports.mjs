@@ -74,7 +74,7 @@ const articles = sourceFiles.map((path) => {
 })
 
 const intro =
-  '# B2B SaaS Starter\n\nPublic documentation generated from the MDX collection. Article bodies are English; /nb navigation does not translate them. URLs are origin-relative.\n'
+  '# B2B SaaS Starter\n\nPublic documentation generated from the MDX collection. Article bodies are English; /no navigation does not translate them. URLs are origin-relative.\n'
 const tasks = [
   ['Run locally', 'getting-started/quickstart'],
   ['Add a business feature', 'getting-started/first-business-feature'],

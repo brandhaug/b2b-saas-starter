@@ -1,6 +1,7 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { Clock, DateTime, Effect, Metric, Random, Schedule, Schema } from 'effect'
+import { Clock, Effect, Metric, Random, Schedule, Schema } from 'effect'
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
+import { iso } from '../internal/timestamps.ts'
 import { randomHex } from '@b2b-saas-starter/failure/crypto'
 import {
   deliveryClaimLeaseMs,
@@ -8,7 +9,6 @@ import {
   deliveryRetryWindow,
   initialDeliveryStatus,
   isClaimableDelivery,
-  isSubmissionProof,
   isTerminalDelivery,
   mergeDeliveryEvidence,
   operationalFailureStatus,
@@ -121,6 +121,13 @@ export function makeEmailDelivery(store: DeliveryStore): EmailDelivery['Service'
       )
       return null
     }
+    const retryUntil = old?.retryUntil ?? iso(created + retryWindow)
+    // Immediate auth sends need their full lease even though they have no retry window.
+    let leaseEnd = now + deliveryClaimLeaseMs
+    if (retryWindow > 0) {
+      leaseEnd = Math.min(leaseEnd, Date.parse(retryUntil))
+    }
+    const nextAttemptAt = iso(leaseEnd)
     const token = randomHex(16)
     let row: StoredDelivery = {
       id: input.id,
@@ -141,8 +148,8 @@ export function makeEmailDelivery(store: DeliveryStore): EmailDelivery['Service'
       updatedAt: iso(now),
       attemptCount: 1,
       uncertain: false,
-      retryUntil: iso(created + retryWindow),
-      nextAttemptAt: iso(now + deliveryClaimLeaseMs)
+      retryUntil,
+      nextAttemptAt
     }
     if (old) {
       row = {
@@ -151,11 +158,11 @@ export function makeEmailDelivery(store: DeliveryStore): EmailDelivery['Service'
         revision: old.revision + 1,
         attemptCount: old.attemptCount + 1,
         uncertain: old.uncertain || old.token !== null,
-        nextAttemptAt: iso(now + deliveryClaimLeaseMs),
+        nextAttemptAt,
         updatedAt: iso(now)
       }
     }
-    if (retryWindow > 0 && created + retryWindow <= now) {
+    if (retryWindow > 0 && retryUntil <= iso(now)) {
       yield* store.put(
         {
           ...row,
@@ -285,18 +292,9 @@ export function makeEmailDelivery(store: DeliveryStore): EmailDelivery['Service'
           return 'ignored'
         }
         const now = yield* Clock.currentTimeMillis
-        // Only evidence that the provider took the message marks acceptance. A
-        // bounce or a suppression must not backfill an acceptance that never
-        // happened, and `isTerminalDelivery` reads that marker as proof of
-        // submission.
-        let acceptedAt = old.acceptedAt
-        if (acceptedAt === null && isSubmissionProof(event.status)) {
-          acceptedAt = iso(now)
-        }
         const row: StoredDelivery = {
           ...old,
           status: merged.status,
-          acceptedAt,
           updatedAt: iso(now),
           lastEventId: event.eventId,
           lastEventAt: event.occurredAt,
@@ -431,10 +429,6 @@ export function makeEmailDelivery(store: DeliveryStore): EmailDelivery['Service'
     listSystem,
     resolveUserId: store.resolveUserId
   })
-}
-
-function iso(time: number) {
-  return DateTime.formatIso(DateTime.makeUnsafe(time))
 }
 
 function evidence({

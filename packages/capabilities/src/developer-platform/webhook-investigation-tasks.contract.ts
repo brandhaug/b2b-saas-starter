@@ -61,7 +61,8 @@ type PreparedDelivery = {
  */
 export function prepareInvestigationDelivery(
   suffix: string,
-  status: 'failed' | 'dead_lettered'
+  status: 'failed' | 'dead_lettered',
+  responseStatus = 503
 ) {
   return Effect.gen(function* () {
     const webhooks = yield* WebhookEndpoints
@@ -80,7 +81,7 @@ export function prepareInvestigationDelivery(
       eventType,
       status: 'failed',
       attempts: 1,
-      responseStatus: 503,
+      responseStatus,
       payload: { eventType, secret: 'must not be copied' },
       requestHeaders: { authorization: 'must not be copied' },
       responseBody: 'must not be copied'
@@ -148,6 +149,29 @@ export function webhookInvestigationTaskContractCases(): ReadonlyArray<WebhookIn
           'responseStatus',
           'status'
         ])
+      })
+    },
+    {
+      name: 'distinguishes retryable responses from permanent refusals after dead lettering',
+      assert: Effect.gen(function* () {
+        const tasks = yield* WebhookInvestigationTasks
+        for (const [code, diagnosis, status] of [
+          [408, 'receiver_unavailable', 'proposed'],
+          [429, 'receiver_unavailable', 'proposed'],
+          [410, 'receiver_rejected', 'completed']
+        ] as const) {
+          const source = yield* prepareInvestigationDelivery(
+            `response-${code}`,
+            'dead_lettered',
+            code
+          )
+          const task = yield* tasks.create({
+            deliveryId: source.deliveryId,
+            question: 'Replay?'
+          })
+          expect(task.evidence.lastResponseStatus).toBe(code)
+          expect(task).toMatchObject({ diagnosis, status })
+        }
       })
     },
     {

@@ -25,7 +25,10 @@ import {
   executeConversationAnswer,
   finishConversationAttempt
 } from './assistant-conversation-execution.ts'
-import { type ConversationAttempt } from './assistant-conversation.ts'
+import {
+  ConversationUnavailable,
+  type ConversationAttempt
+} from './assistant-conversation.ts'
 
 /**
  * How the finished-attempt audit can go missing silently:
@@ -128,7 +131,8 @@ const partialAnswer: ReadonlyArray<ConversationModelEvent> = [
  * provider is the only thing still running.
  */
 const startAnswer = Effect.fn('ConversationExecutionTest.startAnswer')(function* (
-  ending: Stream.Stream<ConversationModelEvent, ConversationModelFailure>
+  ending: Stream.Stream<ConversationModelEvent, ConversationModelFailure>,
+  failRead = false
 ) {
   const directory = yield* AssistantDirectory
   const credential = yield* signInConversationOwner(seedWorkspaceRecord.id)
@@ -164,7 +168,15 @@ const startAnswer = Effect.fn('ConversationExecutionTest.startAnswer')(function*
       conversationId: row.id,
       attempt,
       execution: yield* execution(attempt.id),
-      ledger,
+      ledger: {
+        ...ledger,
+        attempt: (id) => {
+          if (failRead) {
+            return Effect.fail(new ConversationUnavailable({ reason: 'storage' }))
+          }
+          return ledger.attempt(id)
+        }
+      },
       emit: (event) => {
         if (event.type === 'text-delta') {
           emitted.push(event.text)
@@ -182,6 +194,17 @@ layer(seedWorkspaceCapabilities(), { timeout: LIVE_SUITE_TIMEOUT })(
   'conversation execution over D1',
   // oxlint-disable-next-line no-shadow -- the Effect layer supplies its own fixture-bound test API
   (it) => {
+    it.effect('records a failed ledger read as a storage interruption', () =>
+      Effect.gen(function* () {
+        const run = yield* startAnswer(Stream.empty, true)
+        yield* Fiber.join(run.answer)
+        expect(yield* run.ledger.latestAttempt()).toMatchObject({
+          status: 'Interrupted',
+          reason: 'storage'
+        })
+        expect(run.emitted).toEqual([])
+      })
+    )
     it.effect('ends at the deadline and keeps the provider metadata', () =>
       Effect.gen(function* () {
         const run = yield* startAnswer(Stream.never)

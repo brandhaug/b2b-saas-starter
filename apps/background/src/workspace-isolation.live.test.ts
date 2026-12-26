@@ -458,6 +458,32 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         const env = { DB, ...ports.env }
         const messageA = yield* publishWebhook(a, ports)
         const messageB = yield* publishWebhook(b, ports)
+        const mismatch = { ...messageA, workspaceId: b.id }
+        expect(
+          yield* deliverWebhook(envelope(mismatch), env).pipe(Effect.provide(sink.http))
+        ).toBe('ack')
+        expect(sink.requests).toEqual([])
+        yield* inWorkspace(
+          a.slug,
+          Effect.gen(function* () {
+            const log = yield* WebhookDeliveries
+            expect(
+              yield* log.listDeliveries({ endpointId: messageA.endpointId })
+            ).toMatchObject([
+              {
+                id: messageA.deliveryId,
+                status: 'pending',
+                attempts: 0,
+                payload: messageA.payload
+              }
+            ])
+            expect(
+              yield* log.listDeliveryAttempts({ deliveryId: messageA.deliveryId })
+            ).toEqual([])
+          }),
+          { userId: UserId.make(a.userId) },
+          ports.bindings
+        )
         const forged = {
           ...messageA,
           endpointId: messageB.endpointId,

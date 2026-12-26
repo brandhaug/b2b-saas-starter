@@ -61,12 +61,7 @@ import {
  * retain their inferred success and error channels for contract checking.
  */
 
-/**
- * Everything a read can fail with: the guard's denial, the workspace
- * layer's 404, and the capability layer's 503. Kept as a named union so MCP
- * can classify tool failures exhaustively instead of sniffing `_tag` off an
- * untyped promise rejection.
- */
+/** The named error union keeps MCP failure classification exhaustive. */
 export type CapabilityReadError =
   | AuthorizationDenied
   | WorkspaceNotFound
@@ -77,8 +72,7 @@ export type CapabilityReadError =
 /**
  * The capability services a table row reads through, minus `WorkspaceContext`:
  * these are request-independent and live on the worker's isolate-level layer.
- * A value as well as a type so the MCP route can capture exactly them from the
- * request context and carry them across the SDK's promise seam (see `mcp.ts`).
+ * MCP captures these stable services once when registering tools.
  */
 export const capabilityReadServices = [
   WorkspaceSuspensionService,
@@ -275,9 +269,8 @@ export const READ_OPERATIONS = {
 } satisfies Record<ReadOperationEndpoint, WorkspaceReadOperation>
 
 /** The table rows in contract order — what MCP tools and tests derive from. */
-export function readOperations(): ReadonlyArray<WorkspaceReadOperation> {
-  return Object.values(READ_OPERATIONS)
-}
+export const readOperations: ReadonlyArray<WorkspaceReadOperation> =
+  Object.values(READ_OPERATIONS)
 
 /** Expected mutation failures; each concrete row retains its inferred subset. */
 export type CapabilityMutationError =

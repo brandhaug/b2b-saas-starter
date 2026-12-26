@@ -13,16 +13,13 @@ import { GITHUB_URL } from './github-url'
 /**
  * The quickstart's install-and-run block, command for command. The MDX
  * (`apps/web/content/docs/getting-started/quickstart.mdx`) is canonical and
- * `toolchain.test.ts` fails when a step here stops appearing there verbatim,
- * so the hero can never promise fewer commands than the docs deliver.
+ * `toolchain.test.ts` compares the entire command sequence in order.
  */
 export const REPOSITORY_DIRECTORY = 'b2b-saas-starter'
 
 export const SETUP_STEPS: ReadonlyArray<string> = [
   'vp install',
   'cp .env.example .env',
-  'pnpm run db:migrate:local',
-  'pnpm run db:seed',
   'pnpm run dev'
 ]
 
@@ -48,7 +45,7 @@ export const DEV_SERVERS: ReadonlyArray<{
   readonly value: string
 }> = [
   { label: 'web', value: 'http://localhost:3071' },
-  { label: 'api', value: 'pnpm -C apps/api dev' },
-  { label: 'background', value: 'pnpm -C apps/background dev' },
+  { label: 'api', value: 'http://localhost:8787' },
+  { label: 'background', value: 'http://localhost:8788' },
   { label: 'providers', value: 'env-gated: nothing to configure' }
 ]

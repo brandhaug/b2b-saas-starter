@@ -1,11 +1,12 @@
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { workspaceExports } from '@b2b-saas-starter/db/schema/governance'
+import { randomHex } from '@b2b-saas-starter/failure/crypto'
 import { and, eq } from 'drizzle-orm'
 import { initialWorkspaceExportStatus } from './workspace-export.ts'
 
-/** The R2 key: one prefix per workspace, so a bucket listing groups by owner. */
+/** Each attempt uploads independently. Only the winning key becomes downloadable. */
 export function objectKeyFor(workspaceId: WorkspaceId, exportId: string): string {
-  return `workspaces/${workspaceId}/${exportId}.json.gz`
+  return `workspaces/${workspaceId}/${exportId}/${randomHex(16)}.json.gz`
 }
 
 /** The pending row a queue message names, scoped to its workspace. */

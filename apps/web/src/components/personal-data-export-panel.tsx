@@ -19,16 +19,6 @@ export type DownloadPersonalDataExport = (input: {
   readonly data: { readonly exportId: string }
 }) => Promise<{ readonly fileName: string; readonly json: string }>
 
-function requestExport(): Promise<PersonalDataExport> {
-  return exportPersonalDataServerFn()
-}
-
-function downloadExport(input: {
-  readonly data: { readonly exportId: string }
-}): Promise<{ readonly fileName: string; readonly json: string }> {
-  return downloadPersonalDataServerFn(input)
-}
-
 function saveDownload(fileName: string, json: string) {
   const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
   const link = document.createElement('a')
@@ -39,13 +29,13 @@ function saveDownload(fileName: string, json: string) {
 }
 
 export function PersonalDataExportPanel({
-  request = requestExport,
-  download = downloadExport
+  request = exportPersonalDataServerFn,
+  download = downloadPersonalDataServerFn
 }: {
   readonly request?: RequestPersonalDataExport
   readonly download?: DownloadPersonalDataExport
 }) {
-  const requestAction = useServerAction(() => request(), {
+  const requestAction = useServerAction(request, {
     failureMessage: m.personal_data_export_request_failed(),
     invalidate: false
   })

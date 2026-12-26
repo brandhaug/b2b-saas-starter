@@ -2,7 +2,7 @@
 
 Native Worker error tracking and optional analytics.
 
-Canonical: /en/docs/integrations/cloudflare-observability
+Canonical: /docs/integrations/cloudflare-observability
 Source: apps/web/content/docs/integrations/cloudflare-observability.mdx
 Language: en
 

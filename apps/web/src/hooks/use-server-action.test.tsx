@@ -1,3 +1,4 @@
+import { deferred } from '@/test/deferred'
 import { Button } from '@/components/ui/button'
 import { act, fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -112,24 +113,42 @@ describe('recent authentication return flow', () => {
 
 describe('mutation ownership', () => {
   it('refuses another submission until the first write and refresh settle', async () => {
-    let resolve!: (value: string) => void
-    const pending = new Promise<string>((_resolve) => {
-      resolve = _resolve
+    const started = deferred<undefined>()
+    const write = deferred<string>()
+    const refreshing = deferred<undefined>()
+    const refresh = deferred<undefined>()
+    const call = vi.fn(() => {
+      started.resolve(undefined)
+      return write.promise
     })
-    const call = vi.fn(() => pending)
     const settled = vi.fn()
-    await renderWithRouter(<ObservedAction call={call} settled={settled} />)
+    const { router } = await renderWithRouter(
+      <ObservedAction call={call} settled={settled} />
+    )
+    vi.spyOn(router, 'invalidate').mockImplementationOnce(() => {
+      refreshing.resolve(undefined)
+      return refresh.promise
+    })
     fireEvent.click(screen.getByRole('button', { name: 'First' }))
     fireEvent.click(screen.getByRole('button', { name: 'Second' }))
-    await waitFor(() => expect(call).toHaveBeenCalledTimes(1))
-    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
-    expect(screen.getByText('Pending')).not.toBeNull()
-    await act(async () => {
-      resolve('receipt')
-      await pending
-    })
-    await waitFor(() => expect(screen.getByText('receipt')).not.toBeNull())
+    await started.promise
     expect(call).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Reset' }))
+    expect(await screen.findByText('Pending')).not.toBeNull()
+    await act(async () => {
+      write.resolve('receipt')
+      await refreshing.promise
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Second' }))
+    expect(screen.getByText('Pending')).not.toBeNull()
+    await act(async () => refresh.resolve(undefined))
+    expect(await screen.findByText('receipt')).not.toBeNull()
+    expect(call).toHaveBeenCalledTimes(1)
+    expect(settled).toHaveBeenCalledTimes(3)
+    expect(settled).toHaveBeenNthCalledWith(2, {
+      ok: false,
+      message: expect.stringContaining('already in progress')
+    })
     expect(settled).toHaveBeenCalledWith(
       expect.objectContaining({ ok: true, value: 'receipt' })
     )
@@ -154,23 +173,29 @@ describe('mutation ownership', () => {
   })
 
   it('suppresses successful callbacks after the originating view unmounts', async () => {
-    let resolve!: (value: string) => void
-    const pending = new Promise<string>((_resolve) => {
-      resolve = _resolve
-    })
+    const started = deferred<undefined>()
+    const write = deferred<string>()
+    const settled = deferred<ServerActionOutcome<string>>()
     const complete = vi.fn(async () => {})
-    const settled = vi.fn()
     const { router } = await renderWithRouter(
-      <ObservedAction call={() => pending} complete={complete} settled={settled} />,
+      <ObservedAction
+        call={() => {
+          started.resolve(undefined)
+          return write.promise
+        }}
+        complete={complete}
+        settled={settled.resolve}
+      />,
       { destinations: ['/account'] }
     )
     fireEvent.click(screen.getByRole('button', { name: 'First' }))
+    await started.promise
     await act(() => router.navigate({ to: '/account' }))
-    await act(async () => {
-      resolve('old receipt')
-      await pending
+    write.resolve('old receipt')
+    expect(await settled.promise).toEqual({
+      ok: false,
+      message: expect.stringContaining('view changed')
     })
     expect(complete).not.toHaveBeenCalled()
-    expect(settled).not.toHaveBeenCalledWith(expect.objectContaining({ ok: true }))
   })
 })

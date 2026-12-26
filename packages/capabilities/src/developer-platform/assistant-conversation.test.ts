@@ -83,9 +83,14 @@ describe('conversation admission', () => {
         previous: null,
         active: null,
         retry: {
-          target: attempt,
-          latestQuestionId: 'question',
-          latestAttemptId: 'completed-answer'
+          attemptId: attempt.id,
+          latest: {
+            ...attempt,
+            id: 'completed-answer',
+            status: 'Completed',
+            reason: null,
+            completedAt: attempt.completedAt
+          }
         }
       }).pipe(Effect.flip)
       expect(result.reason).toBe('stale_retry')
@@ -103,10 +108,6 @@ describe('conversation admission', () => {
 })
 
 describe('conversation history pages', () => {
-  const questions = Array.from({ length: 31 }, (_, index) => ({
-    ...acceptance.question,
-    id: `question-${index}`
-  }))
   const attempts: ReadonlyArray<ConversationAttempt> = [
     {
       ...attempt,
@@ -122,44 +123,22 @@ describe('conversation history pages', () => {
       reason: null
     }
   ]
-  const input = {
-    questions,
-    attempts,
-    text: (id: string) => `${id} text`,
-    cursor: null,
-    full: false,
-    policyRevision: 4
-  }
 
-  it('groups every attempt with its question and pages whole exchanges in chronological order', () => {
-    const page = conversationHistoryPage(input)
-    expect(page.items).toHaveLength(30)
-    expect(page.items[0]?.question.id).toBe('question-1')
+  it('groups every attempt with its question in chronological order', () => {
+    const page = conversationHistoryPage({
+      questions: [{ ...acceptance.question, id: 'question-30' }],
+      attempts,
+      text: (id) => `${id} text`,
+      nextCursor: 'question-30',
+      policyRevision: 4
+    })
     expect(
-      page.items[29]?.attempts.map((answer) => [answer.status, answer.text])
+      page.items[0]?.attempts.map((answer) => [answer.status, answer.text])
     ).toEqual([
       ['Stopped', 'stopped text'],
       ['Completed', 'completed text']
     ])
-    expect(page.nextCursor).toBe('question-1')
-    const older = conversationHistoryPage({ ...input, cursor: page.nextCursor })
-    expect(older.items.map((item) => item.question.id)).toEqual(['question-0'])
-    expect(older.nextCursor).toBeNull()
-  })
-
-  it('returns an empty page for an unknown cursor', () => {
-    expect(conversationHistoryPage({ ...input, cursor: 'missing' })).toEqual({
-      items: [],
-      nextCursor: null,
-      policyRevision: 4
-    })
-  })
-
-  it('exports every exchange regardless of cursor and handles an empty conversation', () => {
-    expect(
-      conversationHistoryPage({ ...input, full: true, cursor: 'missing' }).items
-    ).toHaveLength(31)
-    expect(conversationHistoryPage({ ...input, questions: [] }).items).toEqual([])
+    expect(page.nextCursor).toBe('question-30')
   })
 })
 
@@ -167,6 +146,7 @@ describe('persisted attempt phases', () => {
   const decode = Schema.decodeUnknownSync(ConversationAttempt)
 
   it.each([
+    { status: 'Running', reason: null, completedAt: null, createdAt: 'yesterday' },
     { status: 'Accepted', reason: 'provider', completedAt: null },
     { status: 'Running', reason: null, completedAt: '2026-09-15T12:01:00.000Z' },
     { status: 'Completed', reason: null, completedAt: null },

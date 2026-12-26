@@ -48,7 +48,8 @@ describe('public problem contract', () => {
 
   it('documents only problem JSON for every declared REST failure', () => {
     const document = OpenApi.fromApi(StarterApi)
-    for (const path of Object.values(document.paths)) {
+    let protectedOperations = 0
+    for (const [url, path] of Object.entries(document.paths)) {
       for (const method of [
         'get',
         'post',
@@ -62,15 +63,26 @@ describe('public problem contract', () => {
         if (operation === undefined) {
           continue
         }
+        const protectedOperation = url !== '/health'
+        if (protectedOperation) {
+          expect(operation.security.length).toBeGreaterThan(0)
+          protectedOperations += 1
+        }
+        let failures = 0
         for (const [status, response] of Object.entries(operation.responses)) {
-          if (Number(status) < 400 || !('content' in response)) {
+          if (Number(status) < 400) {
             continue
           }
+          failures += 1
           expect(Object.keys(response.content ?? {})).toEqual([
             'application/problem+json'
           ])
         }
+        if (protectedOperation) {
+          expect(failures).toBeGreaterThan(0)
+        }
       }
     }
+    expect(protectedOperations).toBeGreaterThan(0)
   })
 })

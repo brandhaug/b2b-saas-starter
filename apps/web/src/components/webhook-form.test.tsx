@@ -1,4 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { WebhookEndpointId } from '@b2b-saas-starter/db/ids'
+import { fireEvent, screen } from '@testing-library/react'
 import { renderWithRouter } from '@/test/router-harness'
 import { expect, it, vi } from 'vite-plus/test'
 import { WebhookForm, type CreateWebhookEndpoint } from './webhook-form'
@@ -31,7 +32,8 @@ it('retries only refresh after the endpoint was created', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Create endpoint' }))
   await screen.findByText('whsec_once')
   fireEvent.click(await screen.findByRole('button', { name: 'Retry' }))
-  await waitFor(() => expect(onCreated).toHaveBeenCalledTimes(2))
+  await screen.findByRole('button', { name: 'Create endpoint' })
+  screen.getByText('whsec_once')
+  expect(onCreated).toHaveBeenCalledTimes(2)
   expect(createEndpoint).toHaveBeenCalledTimes(1)
 })
-import { WebhookEndpointId } from '@b2b-saas-starter/db/ids'

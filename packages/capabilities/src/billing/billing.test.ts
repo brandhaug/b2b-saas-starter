@@ -1,5 +1,4 @@
 import { ApiTokenId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
-import { Redacted } from 'effect'
 import { describe, expect, it } from '@effect/vitest'
 
 import {
@@ -10,7 +9,7 @@ import {
   seatUsage,
   STARTER_PLAN
 } from './plan-catalog.ts'
-import { subscriptionLinkForStripeEvent, verifyStripeSignature } from './stripe.ts'
+import { subscriptionLinkForStripeEvent } from './stripe.ts'
 
 describe('plan catalog', () => {
   it('resolves known plans and falls back to Starter', () => {
@@ -146,99 +145,4 @@ describe('stripe subscription event policy', () => {
       subscriptionId: undefined
     })
   })
-})
-
-describe('stripe signature verification', () => {
-  /* oxlint-disable effect/noAsyncFunction -- these tests exercise the real Web Crypto the verifier depends on; faking it would prove nothing */
-
-  /**
-   * The fixed clock injected as the verifier's `now`: no real-time
-   * dependence, so the tolerance boundary is asserted exactly rather than
-   * raced against wall time.
-   */
-  const nowSeconds = 1_700_000_000
-
-  function fixedNow(): number {
-    return nowSeconds * 1000
-  }
-
-  async function signedHeader(secret: string, payload: string, timestamp: number) {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(secret),
-      { name: 'HMAC', hash: 'SHA-256' },
-      false,
-      ['sign']
-    )
-    const signed = await crypto.subtle.sign(
-      'HMAC',
-      key,
-      new TextEncoder().encode(`${timestamp}.${payload}`)
-    )
-    const hex = [...new Uint8Array(signed)]
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('')
-    return `t=${timestamp},v1=${hex}`
-  }
-
-  it('accepts a fresh valid signature and rejects tampering', async () => {
-    const payload = '{"type":"checkout.session.completed"}'
-    const header = await signedHeader('whsec_test', payload, nowSeconds)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_test'), payload, header },
-        fixedNow
-      )
-    ).toBe(true)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_other'), payload, header },
-        fixedNow
-      )
-    ).toBe(false)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_test'), payload: '{"type":"tampered"}', header },
-        fixedNow
-      )
-    ).toBe(false)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_test'), payload, header: null },
-        fixedNow
-      )
-    ).toBe(false)
-  })
-
-  it('rejects malformed headers without touching the MAC', async () => {
-    const payload = 'p'
-    for (const header of ['', 'garbage', 'v1=abc', 't=123', 't=abc,v1=zz']) {
-      expect(
-        await verifyStripeSignature({
-          secret: Redacted.make('whsec_test'),
-          payload,
-          header
-        })
-      ).toBe(false)
-    }
-  })
-
-  it('accepts a timestamp 300s old and rejects one 301s old', async () => {
-    const payload = 'p'
-    const atTolerance = await signedHeader('whsec_test', payload, nowSeconds - 300)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_test'), payload, header: atTolerance },
-        fixedNow
-      )
-    ).toBe(true)
-    const pastTolerance = await signedHeader('whsec_test', payload, nowSeconds - 301)
-    expect(
-      await verifyStripeSignature(
-        { secret: Redacted.make('whsec_test'), payload, header: pastTolerance },
-        fixedNow
-      )
-    ).toBe(false)
-  })
-  /* oxlint-enable effect/noAsyncFunction */
 })

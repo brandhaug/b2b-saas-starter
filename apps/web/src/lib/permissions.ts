@@ -3,6 +3,7 @@ import {
   memberPrincipal,
   type PermissionRequest
 } from '@b2b-saas-starter/authz/client'
+import { workspaceRoles } from '@b2b-saas-starter/db/enums'
 import { type WorkspaceRole } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 
 // The UI's role/scope vocabularies, re-exported from the Schema-free enum
@@ -10,11 +11,21 @@ import { type WorkspaceRole } from '@b2b-saas-starter/capabilities/governance/wo
 // rule bans it from routes/components) and never touch the capability
 // modules that own the `Schema.Literals` forms — those pin effect/Schema
 // into the route tree the browser preloads.
-export {
-  adminSystemRole,
-  apiTokenScopes,
-  workspaceRoles
-} from '@b2b-saas-starter/db/enums'
+export { adminSystemRole, apiTokenScopes } from '@b2b-saas-starter/db/enums'
+
+export { workspaceRoles }
+
+// Better Auth restricts granting and managing the creator role independently
+// of the actor's permission to invite, update or remove members.
+const roleTargets = {
+  owner: workspaceRoles,
+  admin: workspaceRoles.filter((role) => role !== 'owner'),
+  member: []
+} satisfies Record<WorkspaceRole, ReadonlyArray<WorkspaceRole>>
+
+export function memberRoleTargets(viewer: Viewer): ReadonlyArray<WorkspaceRole> {
+  return viewer ? roleTargets[viewer.role] : []
+}
 
 /**
  * Client-side permission checks for workspace UI.

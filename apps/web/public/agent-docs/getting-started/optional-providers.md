@@ -2,7 +2,7 @@
 
 How env-gated providers work; exact variables, where to set them, and how to verify activation.
 
-Canonical: /en/docs/getting-started/optional-providers
+Canonical: /docs/getting-started/optional-providers
 Source: apps/web/content/docs/getting-started/optional-providers.mdx
 Language: en
 

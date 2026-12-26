@@ -36,8 +36,6 @@ export type BillingStateDecision =
       readonly kind: 'resolved'
       readonly planId: string
       readonly subscription: SubscriptionState
-      readonly lifecycleStatus: SubscriptionState['status']
-      readonly verified: boolean
     }
 
 export function emptySubscription(customerId: string): SubscriptionState {
@@ -131,8 +129,6 @@ export function resolveBillingState(input: {
     return {
       kind: 'resolved',
       planId: 'starter',
-      lifecycleStatus: 'canceled',
-      verified: true,
       subscription: emptySubscription(input.customerId)
     }
   }
@@ -232,8 +228,6 @@ export function resolveBillingState(input: {
   return {
     kind: 'resolved',
     planId: effectivePlanDecision(state, input.now).planId,
-    lifecycleStatus: state.status,
-    verified: true,
     subscription: state
   }
 }

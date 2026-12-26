@@ -1,5 +1,5 @@
-import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
-import { getPropertyName, isIdentifier, unwrapExpression } from '../internal/ast.ts'
+import { defineRule } from 'vite-plus/lint/plugins'
+import { importedPath, unwrapExpression } from '../internal/ast.ts'
 
 /**
  * Catches `Effect.runPromise(...)` and `Effect.runPromiseExit(...)` inside test
@@ -33,25 +33,15 @@ export default defineRule({
     }
   },
   create(context) {
-    const namespaces = new Set<string>()
-
     return {
-      ImportDeclaration(node) {
-        for (const name of effectNamespaceNames(node)) {
-          namespaces.add(name)
-        }
-      },
       CallExpression(node) {
         const callee = unwrapExpression(node.callee)
-        if (callee?.type !== 'MemberExpression') {
+        const path = importedPath(context.sourceCode, callee)
+        if (callee === undefined || !path?.startsWith('effect/Effect/')) {
           return
         }
-        const object = unwrapExpression(callee.object)
-        if (!isIdentifier(object) || !namespaces.has(object.name)) {
-          return
-        }
-        const runner = getPropertyName(callee.property)
-        if (runner === undefined || !RUNNERS.has(runner)) {
+        const runner = path.slice('effect/Effect/'.length)
+        if (!RUNNERS.has(runner)) {
           return
         }
         context.report({
@@ -62,24 +52,3 @@ export default defineRule({
     }
   }
 })
-
-/** Local names bound to the Effect namespace by an `import … from 'effect'`. */
-function effectNamespaceNames(node: ESTree.ImportDeclaration): Array<string> {
-  if (node.source.value !== 'effect') {
-    return []
-  }
-  const names: Array<string> = []
-  for (const specifier of node.specifiers) {
-    if (specifier.type === 'ImportDefaultSpecifier') {
-      continue
-    }
-    if (specifier.type === 'ImportNamespaceSpecifier') {
-      names.push(specifier.local.name)
-      continue
-    }
-    if (getPropertyName(specifier.imported) === 'Effect') {
-      names.push(specifier.local.name)
-    }
-  }
-  return names
-}

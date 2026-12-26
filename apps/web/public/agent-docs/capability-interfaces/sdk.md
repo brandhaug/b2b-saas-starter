@@ -2,7 +2,7 @@
 
 Derive a typed client from the same HttpApi contract the API Worker serves; no codegen, no shipped SDK package.
 
-Canonical: /en/docs/capability-interfaces/sdk
+Canonical: /docs/capability-interfaces/sdk
 Source: apps/web/content/docs/capability-interfaces/sdk.mdx
 Language: en
 

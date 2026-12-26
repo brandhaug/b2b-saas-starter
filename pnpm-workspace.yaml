@@ -58,6 +58,7 @@ catalog:
   '@tanstack/react-table': 9.3.1
   '@testing-library/dom': 10.4.2
   '@testing-library/react': 16.3.3
+  '@testing-library/user-event': 14.6.8
   '@types/mdx': 2.0.14
   '@types/js-yaml': 4.0.9
   '@types/node': 26.6.12
@@ -66,6 +67,7 @@ catalog:
   '@types/react-dom': 19.3.0
   '@vitejs/plugin-react': 6.1.1
   '@vitest/coverage-v8': 5.1.1
+  '@xmldom/xmldom': 0.9.12
   ws: 8.23.3
   miniflare: 5.20261217.0
   esbuild: 0.28.2

@@ -89,9 +89,8 @@ test('settles', async ({ page }) => {
 
 it('advances', async () => {
   vi.useFakeTimers()
-  const pending = new Promise((resolve) => setTimeout(resolve, 50))
-  await vi.advanceTimersByTimeAsync(50)
-  await pending
+  queueMicrotask(() => vi.advanceTimersByTime(50))
+  await new Promise((resolve) => setTimeout(resolve, 50))
 })
 `
   )

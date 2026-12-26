@@ -13,6 +13,7 @@ Before changing auth HTTP handling, session reads, workspace authentication gate
 
 ## Changes
 
+- Keep page components in `src/components`. Route files hand them loader data and actions. Exporting a page from its route pins its imports into the preloaded route tree and prevents code splitting.
 - Shared UI components own appearance through variants and sizes. Follow [DESIGN.md component ownership](../../DESIGN.md#components) for layout, composition and accessibility exceptions; do not restyle shared internals from consumers or descendant selectors.
 - Loader modules use `workspacePage(gate, segment)` to gate reads, resolve `WorkspaceContext` once and wrap secondary permissions in `whenPermitted`. It attaches `viewer` and `unreadCount` to every payload; declare payloads as `WorkspacePagePayload<Segment>` (`lib/workspace-frame.ts`) and pass the payload to `WorkspaceShell` as `frame`, never the fields one by one; surfaces outside a workspace pass `noWorkspaceFrame`. Payload types belong here: segment shape is authorization.
 - Server fns dynamically import sibling `.effects.ts` handlers combining session read, permissions and capability call, without an intermediate exported effect. The route tree ships to browsers; TanStack import protection checks the compiled import graph and `assert-client-boundary.mjs` checks built markers independently.

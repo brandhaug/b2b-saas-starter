@@ -1,3 +1,4 @@
+import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -40,8 +41,16 @@ describe('OtpCodeInput', () => {
     const onChange = vi.fn()
     await renderWithRouter(<Harness onChange={onChange} />)
     fireEvent.change(cell(0), { target: { value: 'a' } })
-    expect(onChange).toHaveBeenCalledWith('')
+    expect(onChange).not.toHaveBeenCalled()
     expect(cell(0).value).toBe('')
+    fireEvent.change(cell(0), { target: { value: '123456' } })
+    fireEvent.focus(cell(2))
+    fireEvent.change(cell(2), { target: { value: 'a' } })
+    expect(onChange).toHaveBeenCalledOnce()
+    expect(cell(2).value).toBe('3')
+    expect(cell(5).value).toBe('6')
+    fireEvent.change(cell(2), { target: { value: '' } })
+    expect(onChange).toHaveBeenLastCalledWith('12456')
   })
 
   it('consumes the last digit on Backspace and moves focus back', async () => {
@@ -92,10 +101,19 @@ describe('OtpCodeInput', () => {
     expect(document.activeElement).toBe(cell(1))
   })
 
-  it('fills from a pasted code and keeps only six digits', async () => {
+  it('fills all six digits from the clipboard', async () => {
+    const user = userEvent.setup()
     const onChange = vi.fn()
     await renderWithRouter(<Harness onChange={onChange} />)
-    fireEvent.paste(cell(0))
+    await user.click(cell(0))
+    await user.paste('654321')
+    expect(onChange).toHaveBeenLastCalledWith('654321')
+    expect(cell(5).value).toBe('1')
+  })
+
+  it('clips an overlong change to six digits', async () => {
+    const onChange = vi.fn()
+    await renderWithRouter(<Harness onChange={onChange} />)
     fireEvent.change(cell(0), { target: { value: '123456789' } })
     expect(onChange).toHaveBeenLastCalledWith('123456')
     for (let index = 0; index < 6; index += 1) {

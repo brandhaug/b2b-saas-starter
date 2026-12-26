@@ -1,16 +1,12 @@
+import { authClientDouble as fake } from '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { PasskeysPanel } from './passkeys-panel'
 import { renderWithQueryClient } from '@/test/query-harness'
-import { authClientDouble as fake } from '@/test/fake-auth-client'
 
 // The panel calls the client module directly, so its endpoints are doubles
 // on the mocked module — the shared per-file instance, bound without
 // re-typing the module.
-vi.mock('@/lib/auth-client', async () => {
-  const { authClientDouble: double } = await import('@/test/fake-auth-client')
-  return { authClient: double }
-})
 
 const listPasskeys = fake.passkey.listUserPasskeys
 const addPasskey = fake.passkey.addPasskey

@@ -1,5 +1,5 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { DateTime, Effect, Exit, Layer, Redacted } from 'effect'
+import { Deferred, DateTime, Effect, Exit, Layer, Redacted } from 'effect'
 import { Database, RawD1 } from '@b2b-saas-starter/db/service'
 import { apiTokens } from '@b2b-saas-starter/db/schema/developer-platform'
 import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
@@ -112,36 +112,60 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
       )
     }
-    it.effect('records independent evidence after a canonical token revocation', () =>
-      Effect.gen(function* () {
-        const records: Array<SecurityEvidenceRecord> = []
-        const sink: SecurityEvidenceSink = {
-          append: (record) => {
-            records.push(record)
-            return Promise.resolve()
-          },
-          reportGap: () => Promise.resolve()
-        }
-        yield* inWorkspace(
-          'dev-contract-lab',
-          Effect.gen(function* () {
-            const registry = yield* ApiTokenRegistry
-            const created = yield* registry.create({
-              name: 'recovery evidence',
-              scopes: ['read']
-            })
-            expect(yield* registry.revoke({ tokenId: created.id })).toBe(true)
-            expect(records).toMatchObject([
-              {
-                kind: 'api_token_revoked',
-                subjectId: created.id,
-                workspaceId: 'wrk_dev_contract'
+    for (const state of ['healthy', 'unavailable']) {
+      it.effect(`revokes once before sending evidence to a ${state} sink`, () =>
+        Effect.gen(function* () {
+          const d1 = yield* TestD1
+          const records: Array<SecurityEvidenceRecord> = []
+          const observed: Array<string | null> = []
+          const gaps: Array<string> = []
+          const sink: SecurityEvidenceSink = {
+            append: (record) =>
+              d1
+                .prepare('SELECT revoked_at FROM api_tokens WHERE id=?')
+                .bind(record.subjectId)
+                .first<string>('revoked_at')
+                .then((revokedAt) => {
+                  records.push(record)
+                  observed.push(revokedAt)
+                  if (state === 'unavailable') {
+                    throw new Error('sink unavailable')
+                  }
+                  return
+                }),
+            reportGap: (gap) => {
+              gaps.push(gap.subjectId)
+              return Promise.resolve()
+            }
+          }
+          yield* inWorkspace(
+            'dev-contract-lab',
+            Effect.gen(function* () {
+              const registry = yield* ApiTokenRegistry
+              const created = yield* registry.create({
+                name: 'recovery evidence',
+                scopes: ['read']
+              })
+              expect(yield* registry.revoke({ tokenId: created.id })).toBe(true)
+              expect(yield* registry.revoke({ tokenId: created.id })).toBe(false)
+              expect(observed).toEqual([expect.any(String)])
+              if (state === 'healthy') {
+                expect(gaps).toEqual([])
+              } else {
+                expect(gaps).toEqual([created.id])
               }
-            ])
-          }).pipe(Effect.provide(Layer.fresh(LiveApiTokenRegistry(sink))))
-        )
-      })
-    )
+              expect(records).toMatchObject([
+                {
+                  kind: 'api_token_revoked',
+                  subjectId: created.id,
+                  workspaceId: 'wrk_dev_contract'
+                }
+              ])
+            }).pipe(Effect.provide(Layer.fresh(LiveApiTokenRegistry(sink))))
+          )
+        })
+      )
+    }
     it.effect(
       'a revoke after the source read prevents the replacement batch from committing',
       () =>
@@ -166,14 +190,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 AuditEventLog,
                 AuditEventLog.of({
                   ...audit,
-                  prepareRecord: (input) =>
+                  prepareRecord: (input, condition) =>
                     Effect.gen(function* () {
                       yield* db
                         .update(apiTokens)
                         .set({ revokedAt })
                         .where(eq(apiTokens.id, original.id))
                         .pipe(Effect.orDie)
-                      return yield* audit.prepareRecord(input)
+                      return yield* audit.prepareRecord(input, condition)
                     })
                 })
               )
@@ -225,25 +249,39 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 name: 'racing rotation',
                 scopes: ['read', 'write']
               })
-              const outcomes = yield* Effect.all(
-                [
-                  Effect.exit(
-                    registry.replace({
-                      tokenId: original.id,
-                      scopes: ['read'],
-                      overlapSeconds: 60
-                    })
-                  ),
-                  Effect.exit(
-                    registry.replace({
-                      tokenId: original.id,
-                      scopes: ['read'],
-                      overlapSeconds: 60
-                    })
-                  )
-                ],
-                { concurrency: 'unbounded' }
+              const audit = yield* AuditEventLog
+              const ready = yield* Deferred.make<undefined>()
+              let prepared = 0
+              const racingAudit = Layer.succeed(AuditEventLog, {
+                ...audit,
+                prepareRecord: (input, condition) =>
+                  Effect.gen(function* () {
+                    prepared += 1
+                    if (prepared === 2) {
+                      yield* Deferred.succeed(ready, undefined)
+                    }
+                    yield* Deferred.await(ready)
+                    return yield* audit.prepareRecord(input, condition)
+                  })
+              })
+              const outcomes = yield* Effect.gen(function* () {
+                const competing = yield* ApiTokenRegistry
+                const replace = competing
+                  .replace({
+                    tokenId: original.id,
+                    scopes: ['read'],
+                    overlapSeconds: 60
+                  })
+                  .pipe(Effect.exit)
+                return yield* Effect.all([replace, replace], {
+                  concurrency: 'unbounded'
+                })
+              }).pipe(
+                Effect.provide(LiveApiTokenRegistry().pipe(Layer.provide(racingAudit)))
               )
+              expect(
+                outcomes.filter(Exit.isFailure).map((outcome) => failureTag(outcome))
+              ).toEqual(['CapabilityUnavailable'])
               const winners = outcomes.filter(Exit.isSuccess)
               expect(winners).toHaveLength(1)
               const winner = winners[0]
@@ -281,88 +319,84 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           )
         })
     )
+    it.effect('authenticates even when the last-use write is unavailable', () =>
+      inWorkspace(
+        'dev-contract-lab',
+        Effect.gen(function* () {
+          const d1 = yield* RawD1
+          const registry = yield* ApiTokenRegistry
+          const created = yield* registry.create({ name: 'last use', scopes: ['read'] })
+          yield* Effect.acquireUseRelease(
+            Effect.promise(() =>
+              d1
+                .prepare(
+                  "CREATE TRIGGER block_last_use BEFORE UPDATE OF last_used_at ON api_tokens BEGIN SELECT RAISE(ABORT,'write refused'); END"
+                )
+                .run()
+            ),
+            () =>
+              Effect.gen(function* () {
+                expect(
+                  (yield* registry.verifyBearerToken(Redacted.value(created.token))).id
+                ).toBe(created.id)
+                expect(
+                  (yield* registry.list).find((token) => token.id === created.id)
+                    ?.lastUsedAt
+                ).toBeNull()
+              }),
+            () => Effect.promise(() => d1.prepare('DROP TRIGGER block_last_use').run())
+          )
+        })
+      )
+    )
     describe('live api token lifecycle', () => {
       it.effect('creates, verifies, lists, revokes, and audits a token', () =>
-        Effect.gen(function* () {
-          const created = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const registry = yield* ApiTokenRegistry
-              return yield* registry.create({
-                name: 'Live test token',
-                scopes: ['read', 'write']
-              })
-            }),
-            { userId: UserId.make('usr_owner') }
-          )
-          const plaintext = Redacted.value(created.token)
-          expect(plaintext.startsWith('bsk_live_')).toBe(true)
-          expect(created.prefix).toBe(plaintext.slice(0, 17))
-
-          const verified = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const registry = yield* ApiTokenRegistry
-              return yield* registry.verifyBearerToken(Redacted.value(created.token))
+        inWorkspace(
+          'live-lab',
+          Effect.gen(function* () {
+            const registry = yield* ApiTokenRegistry
+            const audit = yield* AuditEventLog
+            const created = yield* registry.create({
+              name: 'Live test token',
+              scopes: ['read', 'write']
             })
-          )
-          expect(verified.workspaceSlug).toBe('live-lab')
-          // Verification reports the token's own scopes and stops there. It no
-          // longer judges them: `admin` is absent from this list, and saying so
-          // is the whole of its answer.
-          expect(verified.scopes).toEqual(['read', 'write'])
+            const plaintext = Redacted.value(created.token)
+            expect(plaintext.startsWith('bsk_live_')).toBe(true)
+            expect(created.prefix).toBe(plaintext.slice(0, 17))
 
-          const listed = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const registry = yield* ApiTokenRegistry
-              return yield* registry.list
-            })
-          )
-          const listedToken = listed.find((token) => token.id === created.id)
-          expect(listedToken?.prefix).toBe(created.prefix)
-          // The raw token is returned once at creation and never listed.
-          const listedValues = listed.flatMap((token) => Object.values(token).flat())
-          expect(listedValues).not.toContain(plaintext)
+            const verified = yield* registry.verifyBearerToken(plaintext)
+            expect(verified.workspaceSlug).toBe('live-lab')
+            // Verification reports the token's own scopes and stops there. It no
+            // longer judges them: `admin` is absent from this list, and saying so
+            // is the whole of its answer.
+            expect(verified.scopes).toEqual(['read', 'write'])
 
-          const revoked = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const registry = yield* ApiTokenRegistry
-              return yield* registry.revoke({
-                tokenId: created.id
-              })
-            }),
-            { userId: UserId.make('usr_owner') }
-          )
-          expect(revoked).toBe(true)
+            const listed = yield* registry.list
+            const listedToken = listed.find((token) => token.id === created.id)
+            expect(listedToken?.prefix).toBe(created.prefix)
+            // The raw token is returned once at creation and never listed.
+            const listedValues = listed.flatMap((token) => Object.values(token).flat())
+            expect(listedValues).not.toContain(plaintext)
 
-          const afterRevoke = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const registry = yield* ApiTokenRegistry
-              return yield* Effect.flip(
-                registry.verifyBearerToken(Redacted.value(created.token))
-              )
-            })
-          )
-          expect(afterRevoke.reason).toBe('invalid_token')
+            const revoked = yield* registry.revoke({ tokenId: created.id })
+            expect(revoked).toBe(true)
 
-          // Both mutations committed their audit rows atomically alongside the write.
-          const events = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const audit = yield* AuditEventLog
-              return (yield* audit.list()).items
-            })
-          )
-          const types = events.map((event) => event.eventType)
-          expect(types).toContain('api_token.created')
-          expect(types).toContain('api_token.revoked')
-          expect(
-            events.find((event) => event.eventType === 'api_token.created')?.actor
-          ).toBe('Owner One')
-        })
+            const afterRevoke = yield* registry
+              .verifyBearerToken(plaintext)
+              .pipe(Effect.flip)
+            expect(afterRevoke.reason).toBe('invalid_token')
+
+            // Both mutations committed their audit rows atomically alongside the write.
+            const events = (yield* audit.list()).items
+            const types = events.map((event) => event.eventType)
+            expect(types).toContain('api_token.created')
+            expect(types).toContain('api_token.revoked')
+            expect(
+              events.find((event) => event.eventType === 'api_token.created')?.actor
+            ).toBe('Owner One')
+          }),
+          { userId: UserId.make('usr_owner') }
+        )
       )
     })
   }

@@ -189,7 +189,7 @@ export function AssistantConversationLifecycleLayer(
           }
         ),
         cleanup: Effect.fn('AssistantConversationLifecycle.cleanup')(function* (limit) {
-          const rows = yield* directory.pendingCleanup(limit)
+          const rows = yield* directory.takePendingCleanup(limit)
           let failed = 0
           for (const row of rows) {
             const result = yield* Effect.gen(function* () {

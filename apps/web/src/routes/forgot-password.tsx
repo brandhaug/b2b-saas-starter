@@ -11,10 +11,15 @@ import {
   type RequestPasswordResetCode
 } from '@/components/auth/auth-client-ports'
 import { useTurnstileChallenge } from '@/components/auth/turnstile-challenge'
-import { emailValidator, passwordValidator } from '@/components/auth/auth-validators'
+import {
+  emailValidator,
+  passwordValidator,
+  confirmNewPassword
+} from '@/components/auth/auth-validators'
 import { EmailCodeExchangePage } from '@/components/auth/email-code-exchange'
 import { AuthSubmitButton } from '@/components/auth/auth-submit-button'
-import { FormTextField } from '@/components/form-text-field'
+import { AuthEmailField } from '@/components/auth/auth-email-field'
+import { NewPasswordField } from '@/components/auth/new-password-field'
 import { Button } from '@/components/ui/button'
 import { AuthCardForm, AuthNoticeCard } from '@/components/auth/auth-card-form'
 import { authClient } from '@/lib/auth-client'
@@ -67,6 +72,7 @@ export function ForgotPasswordPage({
     defaultValues: { email: '' },
     onSubmit: async ({ value }) =>
       linkRequest.run(async (request) => {
+        codeRequest.reset()
         const sent = await challenge.send(request, {
           call: (turnstileToken) =>
             requestReset({ email: value.email, turnstileToken }),
@@ -89,6 +95,7 @@ export function ForgotPasswordPage({
       return
     }
     await codeRequest.run(async (request) => {
+      linkRequest.reset()
       const sent = await challenge.send(request, {
         call: (turnstileToken) => requestResetCode({ email: address, turnstileToken }),
         failure: m.public_auth_send_code_failed(),
@@ -138,48 +145,17 @@ export function ForgotPasswordPage({
               name="password"
               validators={{ onChange: passwordValidator }}
             >
-              {(field) => (
-                <FormTextField
-                  name={field.name}
-                  label={m.form_new_password()}
-                  type="password"
-                  autoComplete="new-password"
-                  value={field.state.value}
-                  errors={field.state.meta.errors}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  required
-                />
-              )}
+              {(field) => <NewPasswordField field={field} />}
             </codeForm.Field>
 
             <codeForm.Field
               name="confirm"
               validators={{
-                onChange: ({ value, fieldApi }) => {
-                  if (value.length === 0) {
-                    return m.form_confirm_password()
-                  }
-                  if (value !== fieldApi.form.getFieldValue('password')) {
-                    return m.passwords_do_not_match()
-                  }
-                  return null
-                }
+                onChange: ({ value, fieldApi }) =>
+                  confirmNewPassword(value, fieldApi.form.getFieldValue('password'))
               }}
             >
-              {(field) => (
-                <FormTextField
-                  name={field.name}
-                  label={m.form_confirm_password()}
-                  type="password"
-                  autoComplete="new-password"
-                  value={field.state.value}
-                  errors={field.state.meta.errors}
-                  onBlur={field.handleBlur}
-                  onChange={field.handleChange}
-                  required
-                />
-              )}
+              {(field) => <NewPasswordField field={field} />}
             </codeForm.Field>
           </>
         )}
@@ -187,22 +163,24 @@ export function ForgotPasswordPage({
     )
   }
 
+  const footer = (
+    <p className="text-center text-sm text-muted-foreground">
+      {m.remembered_it()}{' '}
+      <Link
+        to="/sign-in"
+        className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
+      >
+        {m.form_sign_in()}
+      </Link>
+    </p>
+  )
+
   if (state.stage === 'link-sent') {
     return (
       <AuthNoticeCard
         title={m.reset_your_password()}
         description={m.reset_password_description()}
-        footer={
-          <p className="text-center text-sm text-muted-foreground">
-            {m.remembered_it()}{' '}
-            <Link
-              to="/sign-in"
-              className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
-            >
-              {m.form_sign_in()}
-            </Link>
-          </p>
-        }
+        footer={footer}
       >
         {/* One message for every outcome, by design: the endpoint answers
             identically whether or not the email exists (account enumeration
@@ -245,33 +223,10 @@ export function ForgotPasswordPage({
         </div>
       }
       error={submitError ?? codeRequest.error ?? linkRequest.error}
-      footer={
-        <p className="text-center text-sm text-muted-foreground">
-          {m.remembered_it()}{' '}
-          <Link
-            to="/sign-in"
-            className="inline-flex items-center text-primary underline underline-offset-4 max-md:min-h-11"
-          >
-            {m.form_sign_in()}
-          </Link>
-        </p>
-      }
+      footer={footer}
     >
       <form.Field name="email" validators={{ onChange: emailValidator }}>
-        {(field) => (
-          <FormTextField
-            name={field.name}
-            label={m.form_email()}
-            type="email"
-            placeholder={m.email_placeholder()}
-            autoComplete="email"
-            value={field.state.value}
-            errors={field.state.meta.errors}
-            onBlur={field.handleBlur}
-            onChange={field.handleChange}
-            required
-          />
-        )}
+        {(field) => <AuthEmailField field={field} />}
       </form.Field>
       {challenge.widget}
     </AuthCardForm>

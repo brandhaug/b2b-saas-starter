@@ -17,14 +17,22 @@ import {
   workspaceSubscriptions
 } from '@b2b-saas-starter/db/schema/billing'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
-import { Database, type EffectDatabase, type RawD1 } from '@b2b-saas-starter/db/service'
+import {
+  type BatchStatement,
+  Database,
+  type EffectDatabase,
+  type RawD1
+} from '@b2b-saas-starter/db/service'
 import { Effect, Redacted } from 'effect'
 import { HttpClient } from 'effect/http'
 import { and, eq } from 'drizzle-orm'
 import { vi } from 'vite-plus/test'
 
 import { AuditEventLog } from '../governance/audit-event-log.ts'
-import { orUnavailable } from '@b2b-saas-starter/failure/capability'
+import {
+  CapabilityUnavailable,
+  orUnavailable
+} from '@b2b-saas-starter/failure/capability'
 import { inWorkspace } from '../testing/live-harness.ts'
 import { makeBillingLease } from './billing-lease.ts'
 import { makeBillingSyncStore } from './billing-sync-store.ts'
@@ -38,14 +46,11 @@ export type FixtureOptions = {
   readonly checkoutStatus?: 'open' | 'complete' | 'expired'
   readonly checkoutUrl?: string | null
   readonly checkoutSubscription?: string | null
-  readonly checkoutCustomer?: string
   readonly customerMetadata?: Readonly<Record<string, string>> | null
-  readonly customerSubscriptionsHasMore?: boolean
   readonly subscriptionStatus?: string
   readonly checkoutCreateFailure?: boolean
   readonly exposeCreatedSessionOnList?: boolean
   readonly checkoutListHasMore?: boolean
-  readonly customersSinceHasMore?: boolean
   readonly customersSince?: ReadonlyArray<{
     readonly id: string
     readonly metadata?: Readonly<Record<string, string>>
@@ -82,17 +87,16 @@ export function stripeFixture(options: FixtureOptions = {}) {
   } else {
     customerMetadata = options.customerMetadata
   }
+  const { checkoutUrl = 'https://checkout.stripe.com/c/pay/claim' } = options
   const state = {
     checkoutStatus: options.checkoutStatus ?? 'open',
     checkoutSubscription: options.checkoutSubscription ?? null,
-    checkoutCustomer: options.checkoutCustomer ?? 'cus_checkout',
-    checkoutUrl: options.checkoutUrl ?? 'https://checkout.stripe.com/c/pay/claim',
+    checkoutCustomer: 'cus_checkout',
+    checkoutUrl,
     customerMetadata,
-    customerSubscriptionsHasMore: options.customerSubscriptionsHasMore ?? false,
     subscriptionStatus: options.subscriptionStatus ?? 'active',
     customerSubscriptions: [...(options.customerSubscriptions ?? [])],
     customersSince: [...(options.customersSince ?? [])],
-    customersSinceHasMore: options.customersSinceHasMore ?? false,
     customerListReads: 0,
     checkoutCreateFailure: options.checkoutCreateFailure ?? false,
     exposeCreatedSessionOnList: options.exposeCreatedSessionOnList ?? false,
@@ -181,7 +185,7 @@ export function stripeFixture(options: FixtureOptions = {}) {
         return Promise.resolve(
           Response.json({
             data: state.customersSince,
-            has_more: state.customersSinceHasMore
+            has_more: false
           })
         )
       }
@@ -200,7 +204,7 @@ export function stripeFixture(options: FixtureOptions = {}) {
               metadata: { workspaceId },
               items: { data: fixtureItems(subscription) }
             })),
-            has_more: state.customerSubscriptionsHasMore
+            has_more: false
           })
         )
       }
@@ -423,7 +427,8 @@ export function durable<A, E>(
   run: (
     checkout: ReturnType<typeof makeDurableCheckout>,
     db: EffectDatabase
-  ) => Effect.Effect<A, E, Database | RawD1 | HttpClient.HttpClient>
+  ) => Effect.Effect<A, E, Database | RawD1 | HttpClient.HttpClient>,
+  options?: { readonly failFinalization: boolean }
 ) {
   return withHttpClient((provideHttp) =>
     inWorkspace(
@@ -433,10 +438,31 @@ export function durable<A, E>(
         const audit = yield* AuditEventLog
         const leases = yield* makeBillingLease()
         const syncStore = yield* makeBillingSyncStore()
+        let failFinalization = options?.failFinalization
+        function fencedBatch(
+          lease: Parameters<typeof leases.fencedBatch>[0],
+          statements: ReadonlyArray<BatchStatement>
+        ) {
+          if (
+            failFinalization &&
+            statements.some((statement) =>
+              statement.toSQL().params.includes('billing.checkout_started')
+            )
+          ) {
+            failFinalization = false
+            return Effect.fail(
+              new CapabilityUnavailable({
+                capability: 'billing',
+                reason: 'billing_store_unavailable'
+              })
+            )
+          }
+          return leases.fencedBatch(lease, statements)
+        }
         const checkout = makeDurableCheckout({
           db,
           audit,
-          lease: leases,
+          lease: { ...leases, fencedBatch },
           unavailable: orUnavailable('billing'),
           recordFailure: syncStore.fail
         })
@@ -452,7 +478,7 @@ export function durable<A, E>(
  * require workspace and capability services: the caller's client is read
  * outside and provided again inside.
  */
-export function withHttpClient<A, E, R>(
+function withHttpClient<A, E, R>(
   use: (
     provideHttp: <B, F, S>(
       effect: Effect.Effect<B, F, S>

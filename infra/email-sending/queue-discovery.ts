@@ -1,8 +1,8 @@
 import { Effect, Schema } from 'effect'
 import { getQueue } from '@distilled.cloud/cloudflare/queues'
 import { HttpClientRequest } from 'effect/http'
+import { Identifier } from '../email-settings.ts'
 import {
-  Identifier,
   PageInfo,
   apiUrl,
   authenticatedEmailClient,

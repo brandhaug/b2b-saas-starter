@@ -14,7 +14,8 @@ import {
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Effect, Layer } from 'effect'
-import { and, asc, eq, inArray, isNull, or } from 'drizzle-orm'
+import { and, asc, count, eq, inArray, isNull, or, sql } from 'drizzle-orm'
+import { alias } from 'drizzle-orm/sqlite-core'
 
 import { AccountDeletionBlocked, AccountDeletionRejected } from '../errors.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
@@ -75,18 +76,15 @@ export function LiveAccountLifecycle(
 
       const unavailable = orUnavailable('account-lifecycle')
 
-      /**
-       * Every membership the user holds, with the two counts the ownership
-       * rule reads. One query for the memberships, one for the crowd counts of
-       * exactly those workspaces — fixture-sized result sets, so the counts
-       * are computed here rather than in SQL dialect.
-       */
+      const peers = alias(workspaceMembers, 'peers')
       const membershipsOf = Effect.fn('AccountLifecycle.membershipsOf')(function* (
         userId: UserId
       ) {
         const rows = yield* unavailable(
           db
             .select({
+              memberCount: count(peers.id),
+              ownerCount: sql<number>`count(*) filter (where ${peers.role} = 'owner')`,
               memberId: workspaceMembers.id,
               role: workspaceMembers.role,
               id: workspaces.id,
@@ -97,42 +95,23 @@ export function LiveAccountLifecycle(
             })
             .from(workspaceMembers)
             .innerJoin(workspaces, eq(workspaceMembers.workspaceId, workspaces.id))
+            .innerJoin(peers, eq(peers.workspaceId, workspaces.id))
             .where(eq(workspaceMembers.userId, userId))
+            .groupBy(workspaceMembers.id)
             .orderBy(asc(workspaces.name))
-        )
-        if (rows.length === 0) {
-          return [] satisfies ReadonlyArray<MembershipForDeletion>
-        }
-        const crowds = yield* unavailable(
-          db
-            .select({
-              workspaceId: workspaceMembers.workspaceId,
-              role: workspaceMembers.role
-            })
-            .from(workspaceMembers)
-            .where(
-              inArray(
-                workspaceMembers.workspaceId,
-                rows.map((row) => row.id)
-              )
-            )
         )
         return yield* Effect.forEach(
           rows,
           (row) =>
             Effect.gen(function* () {
-              const memberCount = crowds.filter(
-                (crowd) => crowd.workspaceId === row.id
-              ).length
+              const { memberCount, ownerCount } = row
               const billingBlocked =
                 memberCount <= 1 && !(yield* billing.workspaceDeletionAllowed(row.id))
               return {
                 workspace: toWorkspace(row),
                 memberId: row.memberId,
                 role: row.role,
-                ownerCount: crowds.filter(
-                  (crowd) => crowd.workspaceId === row.id && crowd.role === 'owner'
-                ).length,
+                ownerCount,
                 memberCount,
                 billingBlocked,
                 suspended: row.suspended === 'suspended'
@@ -184,11 +163,33 @@ export function LiveAccountLifecycle(
             continue
           }
           if (step.action === 'delete_workspace') {
-            yield* conversations.fence({ workspaceId })
             yield* withWorkspaceDeletionFence(
               db,
               workspaceId,
-              callBinding(binding, (bound) => bound.deleteWorkspace({ workspaceId }))
+              Effect.gen(function* () {
+                // The fence excludes later joins, but a join may have committed after planning.
+                const members = yield* unavailable(
+                  db
+                    .select({
+                      id: workspaceMembers.id,
+                      userId: workspaceMembers.userId
+                    })
+                    .from(workspaceMembers)
+                    .where(eq(workspaceMembers.workspaceId, workspaceId))
+                    .limit(2)
+                )
+                if (
+                  members.length !== 1 ||
+                  members[0]?.id !== membership.memberId ||
+                  members[0].userId !== userId
+                ) {
+                  return yield* new AccountDeletionBlocked({ workspaces: [workspace] })
+                }
+                yield* conversations.fence({ workspaceId })
+                yield* callBinding(binding, (bound) =>
+                  bound.deleteWorkspace({ workspaceId })
+                )
+              })
             )
             yield* recordSecurityEvidence(
               { kind: 'workspace_deleted', subjectId: workspaceId },

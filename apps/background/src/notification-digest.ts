@@ -11,7 +11,7 @@ import { NotificationEmailEligibility } from '@b2b-saas-starter/capabilities/not
 import { notificationKindLabel } from '@b2b-saas-starter/capabilities/notifications/notification-kinds'
 import { renderNotificationCopy } from '@b2b-saas-starter/capabilities/notifications/notification-events'
 import * as m from '@b2b-saas-starter/i18n/messages'
-import { DEFAULT_LOCALE, type Locale } from '@b2b-saas-starter/i18n/locale'
+import { DEFAULT_LOCALE } from '@b2b-saas-starter/i18n/locale'
 import { formatDateTime } from '@b2b-saas-starter/i18n/format'
 import {
   type EmailDispatcher,
@@ -38,24 +38,6 @@ type RecipientDigest = {
 }
 
 /**
- * Formats a Notification's ISO timestamp for the digest email: the template
- * reads no clock, so the sender turns the ISO string it already holds into a
- * display line. UTC by construction — `DateTime.formatIso` writes UTC.
- */
-function formatDigestTimestamp(
-  createdAt: string,
-  locale: Locale = DEFAULT_LOCALE,
-  timeZone = 'UTC'
-): string {
-  return formatDateTime(
-    createdAt,
-    locale,
-    { dateStyle: 'medium', timeStyle: 'short' },
-    timeZone
-  )
-}
-
-/**
  * Groups the already-selected candidate pairs into one digest per recipient.
  * Eligibility and current preference reads belong to the capability service.
  * Items are newest first; digests are ordered by recipient email so a run is
@@ -74,11 +56,8 @@ export function buildDigests(
     const kind = candidate.notification.kind
     const { recipient } = candidate
     const locale = recipient.locale ?? DEFAULT_LOCALE
-    const copy = renderNotificationCopy(
-      candidate.notification,
-      locale,
-      recipient.timeZone ?? 'UTC'
-    )
+    const timeZone = recipient.timeZone ?? 'UTC'
+    const copy = renderNotificationCopy(candidate.notification, locale, timeZone)
     let entry = byRecipient.get(recipient.userId)
     if (entry === undefined) {
       entry = { recipient, items: [] }
@@ -90,19 +69,17 @@ export function buildDigests(
       title: copy.title,
       message: copy.message,
       workspaceName: candidate.workspace?.name ?? null,
-      createdAt: formatDigestTimestamp(
+      createdAt: formatDateTime(
         candidate.notification.createdAt,
         locale,
-        candidate.recipient.timeZone ?? 'UTC'
+        { dateStyle: 'medium', timeStyle: 'short' },
+        timeZone
       )
     })
   }
-  return [...byRecipient.values()]
-    .map((entry) => ({
-      recipient: entry.recipient,
-      items: entry.items
-    }))
-    .toSorted((a, b) => a.recipient.email.localeCompare(b.recipient.email))
+  return [...byRecipient.values()].toSorted((a, b) =>
+    a.recipient.email.localeCompare(b.recipient.email)
+  )
 }
 
 export type DigestRunSummary = {

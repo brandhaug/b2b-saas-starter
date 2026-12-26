@@ -32,11 +32,14 @@ https://<your-app>/api/auth/sso/callback/<provider-id>
 Add an OIDC connection with its email domain, issuer, client ID, client secret,
 and default role. The starter resolves the issuer's discovery document and
 validates the required endpoints. Test the connection before enabling routing.
+If discovery now lists different endpoints, the test flags the change. Sign-in
+still uses the saved endpoints. Confirm with the provider that they still work.
 
 ## SAML setup
 
 Add a SAML connection using the IdP's metadata URL or XML, the email domain, and
-a default role. The starter parses the metadata and its SSO redirect binding.
+a default role. The starter reads the HTTP-Redirect endpoint from the IdP metadata.
+The service provider issuer defaults to the app origin when left blank.
 After the connection exists, obtain the service-provider configuration from:
 
 ```text
@@ -50,7 +53,8 @@ SAML single logout is disabled; signing out ends the app session only.
 
 Connection changes record `workspace_sso.connection_created`, `_updated`, or
 `_removed`. SSO sign-ins record `auth.sso_sign_in` or `_failed`. A failed connection
-test notifies workspace owners. Reads expose sanitized connection metadata and
+test attempts to notify workspace owners. The test result remains available if
+notification delivery fails. Reads expose sanitized connection metadata and
 the client ID's last four characters, never secrets or SAML keys.
 
 Domain ownership is not verified through DNS. Treat connection creation as a

@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { type Page } from '@playwright/test'
 import { expect, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
@@ -68,9 +69,7 @@ test('the short preview navigation can scroll to the explicit sign-in exit', asy
 }) => {
   await page.setViewportSize({ width: 320, height: 400 })
   await page.goto('/demo')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await expectPageFits(page)
   await page.getByRole('button', { name: 'Open navigation', exact: true }).click()
   const dialog = page.getByRole('dialog')
@@ -87,9 +86,7 @@ test.describe('owner controls on a narrow screen', () => {
   test.beforeEach(async ({ ownerPage }) => {
     test.skip(!hasLocalD1State(), 'requires migrated and seeded local D1')
     await ownerPage.goto('/workspaces/starter-lab/members')
-    await ownerPage
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
+    await waitForHydration(ownerPage)
   })
 
   test('the roster and armed removal fit without horizontal panning', async ({
@@ -127,9 +124,7 @@ test.describe('owner controls on a narrow screen', () => {
     page
   }) => {
     await page.goto('/workspaces/starter-lab/settings')
-    await page
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
+    await waitForHydration(page)
     await page.getByRole('button', { name: 'Delete workspace', exact: true }).click()
     const dialog = page.getByRole('alertdialog')
     await expect(dialog).toBeVisible()

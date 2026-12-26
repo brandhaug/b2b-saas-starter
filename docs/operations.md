@@ -253,8 +253,7 @@ not revert D1, queued messages, R2 objects, Stripe operations or sent email.
 Reconcile Alchemy state with the chosen code before the next ordinary deploy.
 
 For customer deployments, retain migration history and use forward migrations.
-The starter's table-name baseline heuristic is insufficient proof that a
-squashed schema matches a deployed customer database. Never destroy/reseed to
+The starter’s baseline compares creation-only SQL with stored definitions. It leaves mixed migrations pending and cannot establish data equivalence for a customer database. Never destroy/reseed to
 repair that mismatch. Rehearse a targeted migration against an isolated copy.
 
 ## Close the system before restoring

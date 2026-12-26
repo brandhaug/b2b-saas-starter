@@ -2,7 +2,7 @@
 
 The three Workers in the starter and what each one owns.
 
-Canonical: /en/docs/architecture/workers
+Canonical: /docs/architecture/workers
 Source: apps/web/content/docs/architecture/workers.mdx
 Language: en
 
@@ -23,7 +23,7 @@ sign-in rate-limit buckets.
 `HttpRouter.toWebHandler`. The contract supplies paths, schema decoding, and
 HTTP error responses.
 
-* REST uses workspace API Tokens.
+* Workspace REST routes use API Tokens. Private Assistant Conversation REST requires a member OAuth token for the assistant resource.
 * `/mcp` exposes tools and resources with API Token or interactive OAuth authentication.
 * `/openapi.json` serves the generated contract; `/reference` serves Scalar.
 * `/exports/:exportId/download` validates signed workspace-export links.

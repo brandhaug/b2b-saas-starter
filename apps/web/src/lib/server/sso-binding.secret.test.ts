@@ -11,6 +11,7 @@ import { webSsoBinding } from './sso-binding'
  */
 const sent = vi.hoisted((): Array<{ readonly oidcConfig?: object }> => [])
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./plugin-call', () => {
   function capture(input: { readonly body: { readonly oidcConfig?: object } }) {
     sent.push(input.body)

@@ -1,4 +1,4 @@
-import { purchaseIntent } from '@/lib/purchase-intent'
+import { intervalSearch, purchaseIntent } from '@/lib/purchase-intent'
 import {
   type BillingLifecycle,
   type BillingSynchronizationStatus
@@ -12,7 +12,6 @@ import { Button } from '@/components/ui/button'
 import {
   type Plan,
   type BillingInterval,
-  type ResourceEntitlement,
   type ResourceSelection,
   type SeatUsage
 } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
@@ -20,6 +19,7 @@ import { CAPABILITY_UNAVAILABLE_ERROR_NAME } from '@/lib/capability-error'
 import { causeMessage } from '@/lib/cause-message'
 import { useServerAction } from '@/hooks/use-server-action'
 import {
+  type WorkspaceBillingPayload,
   startCheckoutServerFn,
   startPortalSessionServerFn,
   selectBillingResourcesServerFn
@@ -62,9 +62,10 @@ export type BillingPorts = {
   readonly selectBillingResources: SelectBillingResources
 }
 
-const EMPTY_RESOURCES: ReadonlyArray<{ readonly id: string; readonly name: string }> =
-  []
-const EMPTY_WEBHOOKS: ReadonlyArray<{ readonly id: string; readonly url: string }> = []
+export type BillingResources = Pick<
+  WorkspaceBillingPayload,
+  'resourceSelection' | 'apiTokens' | 'webhookEndpoints' | 'resourceEntitlements'
+>
 
 /**
  * The catalog record as the page renders it. It is the capability's own `Plan`
@@ -108,10 +109,15 @@ export function PublicBillingPlans({
             interval={interval}
             priceNote={stripeConfigured ? null : m.billing_example_price()}
           >
-            {plan.purchase === 'self_serve' && purchaseIntent(plan.id) ? (
+            {plan.purchase === 'self_serve' && purchaseIntent(plan.id, interval) ? (
               <Button
                 nativeButton={false}
-                render={<Link to="/purchase" search={{ plan: plan.id }} />}
+                render={
+                  <Link
+                    to="/purchase"
+                    search={{ plan: plan.id, ...intervalSearch(interval) }}
+                  />
+                }
               >
                 {m.purchase_plan({ name: plan.name })}
               </Button>
@@ -135,39 +141,26 @@ export function BillingPlans({
   seatUsage,
   plans,
   stripeConfigured,
-  pricingUnavailable = false,
+  pricingUnavailable,
   synchronization,
   lifecycle,
-  resourceSelection = null,
-  apiTokens = EMPTY_RESOURCES,
-  webhookEndpoints = EMPTY_WEBHOOKS,
+  resourceSelection,
+  apiTokens,
+  webhookEndpoints,
   resourceEntitlements,
   canManageBilling,
   startCheckout = startCheckoutServerFn,
   startPortalSession = startPortalSessionServerFn,
   selectBillingResources = selectBillingResourcesServerFn
-}: {
+}: BillingResources & {
   readonly workspaceSlug: string
   readonly currentPlanId: string
   readonly seatUsage: SeatUsage
   readonly plans: ReadonlyArray<BillingPlan>
   readonly stripeConfigured: boolean
-  readonly pricingUnavailable?: boolean
+  readonly pricingUnavailable: boolean
   readonly synchronization: BillingSynchronizationStatus
   readonly lifecycle: BillingLifecycle
-  readonly resourceSelection?: {
-    readonly apiTokenIds: ReadonlyArray<string>
-    readonly webhookEndpointIds: ReadonlyArray<string>
-  } | null
-  readonly apiTokens?: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly webhookEndpoints?: ReadonlyArray<{
-    readonly id: string
-    readonly url: string
-  }>
-  readonly resourceEntitlements: {
-    readonly apiTokens: ResourceEntitlement
-    readonly webhookEndpoints: ResourceEntitlement
-  }
   /** Whether the viewer may change the plan (`organization:update`). */
   readonly canManageBilling: boolean
   readonly startCheckout?: StartCheckout
@@ -186,7 +179,6 @@ export function BillingPlans({
     (planId: string) => startCheckout({ data: { workspaceSlug, planId, interval } }),
     {
       failureMessage: m.checkout_failed(),
-      describeFailure: checkoutErrorText,
       invalidate: false,
       onSuccess: (session) => window.location.assign(session.url)
     }
@@ -650,24 +642,11 @@ function BillingResourceAccess({
   lifecycle,
   resourceEntitlements,
   ...props
-}: {
+}: BillingResources & {
   readonly canManageBilling: boolean
   readonly currentPlanId: string
   readonly lifecycle: BillingLifecycle
-  readonly resourceEntitlements: {
-    readonly apiTokens: ResourceEntitlement
-    readonly webhookEndpoints: ResourceEntitlement
-  }
   readonly workspaceSlug: string
-  readonly resourceSelection: {
-    readonly apiTokenIds: ReadonlyArray<string>
-    readonly webhookEndpointIds: ReadonlyArray<string>
-  } | null
-  readonly apiTokens: ReadonlyArray<{ readonly id: string; readonly name: string }>
-  readonly webhookEndpoints: ReadonlyArray<{
-    readonly id: string
-    readonly url: string
-  }>
   readonly selectBillingResources: SelectBillingResources
 }) {
   if (canManageBilling) {
@@ -684,10 +663,9 @@ function BillingResourceAccess({
   // a valid paid trial is not restricted merely because it is trialing.
   if (
     (currentPlanId === 'starter' && lifecycle.planId !== 'starter') ||
-    resourceEntitlements.apiTokens.used >
-      resourceEntitlements.apiTokens.activeIds.length ||
+    resourceEntitlements.apiTokens.used > resourceEntitlements.apiTokens.activeCount ||
     resourceEntitlements.webhookEndpoints.used >
-      resourceEntitlements.webhookEndpoints.activeIds.length
+      resourceEntitlements.webhookEndpoints.activeCount
   ) {
     return (
       <p className="text-sm text-muted-foreground">
@@ -822,9 +800,3 @@ function portalErrorText(thrown: unknown): string {
   return causeMessage(thrown, m.portal_failed())
 }
 // oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof
-
-/** Checkout conflicts and provider outages share the translated availability response. */
-// oxlint-disable-next-line anti-slop/no-unknown-parameters -- rejected promises are untrusted input at the UI boundary
-function checkoutErrorText(thrown: unknown): string {
-  return causeMessage(thrown, m.checkout_failed())
-}

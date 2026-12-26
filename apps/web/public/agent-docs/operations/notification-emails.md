@@ -2,7 +2,7 @@
 
 Per-user, per-kind email preferences, the instant-email queue, and the 08:00 UTC digest cron.
 
-Canonical: /en/docs/operations/notification-emails
+Canonical: /docs/operations/notification-emails
 Source: apps/web/content/docs/operations/notification-emails.mdx
 Language: en
 

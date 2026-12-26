@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button'
 import { ActionFeedback } from '@/components/page/action-feedback'
 import { Panel } from '@/components/page/panel'
 import { formatCalendarDate } from '@/lib/format-date'
+import { AccountRowConfirmation } from '@/components/account-row-confirmation'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -94,7 +95,7 @@ export function SessionsPanel({
   currentSessionToken,
   userId = 'current'
 }: {
-  readonly currentSessionToken: string
+  readonly currentSessionToken: string | undefined
   readonly userId?: UserId | 'current'
 }) {
   const { hydrated, rows, loadError, isPending, refetch } = useAuthClientRows({
@@ -112,7 +113,8 @@ export function SessionsPanel({
     failureMessage: m.session_action_failed()
   })
 
-  const othersExist = rows?.some((row) => row.token !== currentSessionToken)
+  const othersExist =
+    currentSessionToken && rows?.some((row) => row.token !== currentSessionToken)
 
   return (
     <Panel
@@ -155,7 +157,7 @@ export function SessionsPanel({
       {rows === undefined ? null : (
         <ul className="grid gap-2">
           {rows.map((row) => {
-            const isCurrent = row.token === currentSessionToken
+            const isCurrent = currentSessionToken && row.token === currentSessionToken
             return (
               <li
                 key={row.token}
@@ -173,41 +175,17 @@ export function SessionsPanel({
                     {m.expires_label()} {row.expiresLabel}
                   </p>
                 </div>
-                {isCurrent ? null : (
-                  <AlertDialog>
-                    <AlertDialogTrigger
-                      render={
-                        <Button
-                          variant="ghost"
-                          disabled={act.pending}
-                          aria-label={m.revoke_session_named({ name: row.deviceLabel })}
-                        />
-                      }
-                    >
-                      {m.action_revoke()}
-                    </AlertDialogTrigger>
-                    <AlertDialogContent>
-                      <AlertDialogTitle>
-                        {m.revoke_session_named({ name: row.deviceLabel })}?
-                      </AlertDialogTitle>
-                      <AlertDialogDescription>
-                        {m.public_auth_session_signed_out()}
-                      </AlertDialogDescription>
-                      <AlertDialogFooter>
-                        <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
-                        <AlertDialogAction
-                          disabled={act.pending}
-                          onClick={() =>
-                            act.run(() =>
-                              authClient.revokeSession({ token: row.token })
-                            )
-                          }
-                        >
-                          {m.revoke_session_action()}
-                        </AlertDialogAction>
-                      </AlertDialogFooter>
-                    </AlertDialogContent>
-                  </AlertDialog>
+                {!currentSessionToken || isCurrent ? null : (
+                  <AccountRowConfirmation
+                    name={m.revoke_session_named({ name: row.deviceLabel })}
+                    trigger={m.action_revoke()}
+                    description={m.public_auth_session_signed_out()}
+                    confirm={m.revoke_session_action()}
+                    pending={act.pending}
+                    onConfirm={() =>
+                      act.run(() => authClient.revokeSession({ token: row.token }))
+                    }
+                  />
                 )}
               </li>
             )

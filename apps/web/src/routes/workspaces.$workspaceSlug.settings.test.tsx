@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { describe, expect, it, vi } from 'vite-plus/test'
+import { afterEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Toaster } from '@/components/ui/sonner'
 import { type WorkspaceSettingsPayload } from '@/lib/server/workspace-settings'
 import { renderWithRouter } from '@/test/router-harness'
@@ -50,10 +50,6 @@ const settingsSummary: WorkspaceSettingsPayload = {
   }
 }
 
-/**
- * What a `member` receives from the loader: settings carries only workspace
- * identity, so the payload is the same shape — only the viewer role differs.
- */
 const memberSettings: WorkspaceSettingsPayload = {
   ...settingsSummary,
   viewer: { role: 'member' },
@@ -90,12 +86,16 @@ describe('WorkspaceSettingsPage', () => {
 describe('WorkspaceSettingsPage as a member', () => {
   it('hides both from a member and says why', async () => {
     await renderPage(memberSettings)
+    expect(screen.queryByLabelText('Workspace name')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Delete workspace' })).toBeNull()
     expect(screen.getByText(/cannot change or delete the workspace/)).toBeTruthy()
   })
 })
 
 describe('WorkspaceSettingsPage lifecycle ports', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
   it('renames through the port and reports success', async () => {
     const rename = vi.fn<RenameWorkspace>().mockImplementation(async ({ data }) => ({
       name: data.name
@@ -148,13 +148,8 @@ describe('WorkspaceSettingsPage lifecycle ports', () => {
 
   it('deletes through the port after typing the slug to arm the dialog', async () => {
     const remove = vi.fn<DeleteWorkspace>().mockResolvedValue(undefined)
-    // `window.location.assign` is how the page lands on /workspaces; stub the
-    // one property the page reads instead of replacing the Location object.
     const assign = vi.fn()
-    Object.defineProperty(window, 'location', {
-      value: { assign },
-      writable: true
-    })
+    vi.stubGlobal('location', { assign, origin: window.location.origin })
     await renderWithRouter(
       <WorkspaceSettingsPage
         workspaceSlug="starter-lab"
@@ -194,9 +189,10 @@ describe('WorkspaceSettingsPage data export', () => {
 
   it('hides the whole export card from a non-owner', async () => {
     await renderPage(memberSettings)
+    expect(screen.queryByRole('tab', { name: 'Data export' })).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Data export' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Request export' })).toBeNull()
-    expect(screen.queryByRole('link', { name: 'Download archive' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Download archive' })).toBeNull()
   })
 
   it('explains an unconfigured deployment instead of offering the button', async () => {
@@ -210,8 +206,8 @@ describe('WorkspaceSettingsPage data export', () => {
         exports: []
       }
     })
-    expect(screen.queryByRole('button', { name: 'Request export' })).toBeNull()
     fireEvent.click(screen.getByRole('tab', { name: 'Data export' }))
+    expect(screen.queryByRole('button', { name: 'Request export' })).toBeNull()
     screen.getByText('Set WORKSPACE_EXPORTS_ENABLED to enable.')
     screen.getByText('No exports yet')
   })

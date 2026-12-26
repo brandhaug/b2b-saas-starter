@@ -6,10 +6,7 @@ import { CloudflareEnvironment } from '@alchemy.run/cloudflare'
 import { fromApiToken } from '@distilled.cloud/cloudflare/Credentials'
 import { SendingSubdomainProvider } from '@alchemy.run/cloudflare/Email'
 import * as Plan from 'alchemy/Plan'
-import { ResourceExpr, PropExpr } from 'alchemy/Output'
-import { type ResourceLike } from 'alchemy/Resource'
 import { inMemoryState } from 'alchemy/State/InMemoryState'
-import { type CreatedResourceState } from 'alchemy/State/ResourceState'
 import { Stage } from 'alchemy/Stage'
 import { Effect, Layer, Redacted } from 'effect'
 import { HttpClient } from 'effect/http'
@@ -17,6 +14,8 @@ import {
   EmailSendingPrivacyProvider,
   EmailSendingSubscriptionProvider
 } from '../infra/email-sending.ts'
+
+import { row, emailResources } from './email-fixture.ts'
 
 const accountId = 'a'.repeat(32)
 const zoneId = 'b'.repeat(32)
@@ -39,84 +38,11 @@ const oldSubscription = {
   name: 'email-events'
 }
 
-type PlannerResource = ResourceLike<
-  string,
-  Record<string, unknown>,
-  object,
-  undefined,
-  undefined,
-  undefined
->
-
-function resource(
-  id: string,
-  type: string,
-  props: Record<string, unknown>
-): PlannerResource {
-  return {
-    FQN: id,
-    LogicalId: id,
-    Type: type,
-    Props: props,
-    RemovalPolicy: 'destroy',
-    Namespace: undefined,
-    Adopt: undefined,
-    Mode: undefined,
-    RequiresImplementation: undefined,
-    FormerFqns: undefined,
-    Attributes: {},
-    Binding: undefined,
-    Providers: undefined,
-    Lookup: undefined
-  }
-}
-
-function row(
-  value: ResourceLike,
-  props: Record<string, unknown>,
-  attr: Record<string, unknown>
-): CreatedResourceState {
-  return {
-    status: 'created',
-    namespace: undefined,
-    fqn: value.FQN,
-    logicalId: value.LogicalId,
-    instanceId: value.FQN,
-    resourceType: value.Type,
-    props,
-    attr,
-    providerVersion: 0,
-    bindings: [],
-    downstream: [],
-    removalPolicy: 'destroy'
-  }
-}
-
 async function planFor(name: string, previewEnabled = false) {
-  const sender = resource('sender', 'Cloudflare.Email.SendingSubdomain', {
-    zoneId,
-    name,
-    previewEnabled
-  })
-  const senderOutput = new ResourceExpr<
-    typeof oldSender & { subdomainId: string; enabled: boolean }
-  >(sender)
-  const privacy = resource('privacy', 'Starter.EmailSendingPrivacy', {
-    accountId,
-    zoneId: new PropExpr(senderOutput, 'zoneId'),
-    subdomainId: new PropExpr(senderOutput, 'subdomainId'),
-    domain: new PropExpr(senderOutput, 'name'),
-    senderState: {
-      enabled: new PropExpr(senderOutput, 'enabled'),
-      previewEnabled: new PropExpr(senderOutput, 'previewEnabled')
-    }
-  })
-  const privacyOutput = new ResourceExpr<typeof oldPrivacy>(privacy)
-  const subscription = resource('subscription', 'Starter.EmailSendingSubscription', {
-    ...oldSubscription,
-    zoneId: new PropExpr(privacyOutput, 'zoneId'),
-    domain: new PropExpr(privacyOutput, 'domain')
-  })
+  const { sender, privacy, subscription } = emailResources(
+    { zoneId, name, previewEnabled },
+    oldSubscription
+  )
   const state = inMemoryState({
     planner: {
       prod: {

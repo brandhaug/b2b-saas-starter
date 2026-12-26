@@ -1,3 +1,6 @@
+import { session as sessionTable } from '@b2b-saas-starter/db/schema/auth'
+import { eq } from 'drizzle-orm'
+import { beforeAll, assert } from '@effect/vitest'
 import { provisionTestD1, type TestD1 } from '@b2b-saas-starter/db/testing'
 import { drizzle } from 'drizzle-orm/d1'
 import { Effect, Layer, Redacted } from 'effect'
@@ -64,14 +67,42 @@ export function provisionAuthD1(): Promise<ProvisionedAuthD1> {
   }))
 }
 
-/**
- * The `Auth` service layer over a test config: the defaults every live suite
- * shares (a fixed secret, the local dev origin, no trusted origins, no-op
- * email sender and account hooks, an inline background runner, the refusing
- * MCP metadata transport), with the caller's overrides merged on top so a
- * suite states only what it differs in — the capturing email sender, an
- * active social provider, capturing account hooks.
- */
+export function testAuthConfig(db: DrizzleDatabase): AuthConfigInterface {
+  return {
+    db,
+    secret: Redacted.make('test-secret-at-least-32-characters-long'),
+    baseURL: 'http://localhost:3071',
+    trustedOrigins: [],
+    // Distinct callbacks let the options suite detect cross-wired senders.
+    emails: {
+      sendResetPassword: () => noop(),
+      sendVerificationEmail: () => noop(),
+      sendOneTimeCode: () => noop(),
+      sendMagicLink: () => noop(),
+      sendPasswordResetConfirmation: () => noop()
+    },
+    // No provider configured: the Local Auth Path shape, unchanged.
+    socialProviders: {},
+    accountHooks: {
+      onAccountLinked: noop,
+      onAccountUnlinked: noop
+    },
+    // Local-mode stance: the gate stays off in tests, matching dev.
+    requireEmailVerification: false,
+    // No execution context in a test: run the detached send inline and
+    // keep its rejection off the isolate's unhandled path.
+    runBackground: (promise) => {
+      void promise.catch(() => undefined)
+    },
+    recoveryHooks: { onRecoveryStarted: noop },
+    userDeleteHooks: { beforeDelete: noop, afterDelete: noop },
+    // Fail-closed by default, matching an app that cannot prove recent
+    // authentication; the social-linking suite supplies its own proof.
+    hasRecentAuthentication: denyRecentAuthentication,
+    mcp: testMcpConfig()
+  }
+}
+
 export function buildAuthLayer(
   db: DrizzleDatabase,
   overrides: Partial<AuthConfigInterface> = {}
@@ -79,42 +110,61 @@ export function buildAuthLayer(
   return Auth.layer.pipe(
     Layer.provide(
       Layer.sync(AuthConfig)(() => ({
-        db,
-        secret: Redacted.make('test-secret-at-least-32-characters-long'),
-        baseURL: 'http://localhost:3071',
-        trustedOrigins: [],
-        // No-op callbacks (Better Auth's own Promise<void> signatures — no
-        // Effect reaches its config). The suites that care override them.
-        emails: {
-          sendResetPassword: noop,
-          sendVerificationEmail: noop,
-          sendOneTimeCode: noop,
-          sendMagicLink: noop,
-          sendPasswordResetConfirmation: noop
-        },
-        // No provider configured: the Local Auth Path shape, unchanged.
-        socialProviders: {},
-        accountHooks: {
-          onAccountLinked: noop,
-          onAccountUnlinked: noop
-        },
-        // Local-mode stance: the gate stays off in tests, matching dev.
-        requireEmailVerification: false,
-        // No execution context in a test: run the detached send inline and
-        // keep its rejection off the isolate's unhandled path.
-        runBackground: (promise) => {
-          void promise.catch(() => undefined)
-        },
-        recoveryHooks: { onRecoveryStarted: noop },
-        userDeleteHooks: { beforeDelete: noop, afterDelete: noop },
-        // Fail-closed by default, matching an app that cannot prove recent
-        // authentication; the social-linking suite supplies its own proof.
-        hasRecentAuthentication: denyRecentAuthentication,
-        mcp: testMcpConfig(),
+        ...testAuthConfig(db),
         ...overrides
       }))
     )
   )
+}
+
+/** Each calling suite owns a separate workerd process and its own layer. */
+export function authSuite(
+  setDatabase: (db: DrizzleDatabase) => void,
+  overrides: Partial<AuthConfigInterface> = {}
+) {
+  let layer: Layer.Layer<AuthService>
+  // oxlint-disable-next-line effect/noTestLifecycleHooks -- owns workerd for the real-clock suite
+  beforeAll(
+    () =>
+      provisionAuthD1().then((provisioned) => {
+        setDatabase(provisioned.db)
+        layer = buildAuthLayer(provisioned.db, overrides)
+        return provisioned.dispose
+      }),
+    60_000
+  )
+  return function run<A, E>(effect: Effect.Effect<A, E, AuthService>) {
+    return Effect.provide(effect, layer)
+  }
+}
+
+/** Only the callback jar can prove the hop authenticated the expected user. */
+export function callbackUser(headers: Headers) {
+  return Effect.gen(function* () {
+    const auth = yield* Auth.Tag
+    const current = yield* auth.api.getSession({
+      headers: new Headers({ cookie: cookieHeaderOf(cookiePairs(headers)) })
+    })
+    assert.isNotNull(current, 'Expected a session from the callback cookies')
+    return current.user
+  })
+}
+
+export function requireStoredSession(
+  db: DrizzleDatabase,
+  headers: Headers,
+  phase = 'session'
+) {
+  return Effect.gen(function* () {
+    const auth = yield* Auth.Tag
+    const current = yield* auth.api.getSession({ headers })
+    assert.isNotNull(current, `Expected an authenticated session at ${phase}`)
+    const [row] = yield* Effect.promise(() =>
+      db.select().from(sessionTable).where(eq(sessionTable.id, current.session.id))
+    )
+    assert.isDefined(row, `Session missing from D1 at ${phase}`)
+    return row
+  })
 }
 
 /**
@@ -156,8 +206,9 @@ export function enableTotp(session: SignUpSession) {
     }
     // Server-side helper endpoint: turns a secret into a valid code, so the
     // test plays its own authenticator.
+    const decodedSecret = decodeUriSecret(secret)
     const { code } = yield* auth.api.generateTOTP({
-      body: { secret: decodeUriSecret(secret) }
+      body: { secret: decodedSecret }
     })
     const afterEnable = mergeCookiePairs(
       session.cookiePairs,
@@ -170,6 +221,6 @@ export function enableTotp(session: SignUpSession) {
     const freshCookieHeader = cookieHeaderOf(
       mergeCookiePairs(afterEnable, cookiePairs(verified.headers))
     )
-    return { response, freshCookieHeader }
+    return { response, freshCookieHeader, secret: decodedSecret, code }
   })
 }

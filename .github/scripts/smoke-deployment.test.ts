@@ -25,6 +25,9 @@ for (const scenario of [
   'login',
   'redirect',
   'asset',
+  'asset-mime',
+  'asset-credentials',
+  'api-deadline',
   'malformed-asset-url',
   'timeout',
   'body-timeout',
@@ -35,7 +38,10 @@ for (const scenario of [
     const directory = await mkdtemp(join(tmpdir(), 'smoke-'))
     let healthRequests = 0
     const server = createServer((request, response) => {
-      if (scenario === 'timeout') {
+      if (
+        scenario === 'timeout' ||
+        (scenario === 'api-deadline' && request.url === '/health')
+      ) {
         return
       }
       if (scenario === 'unavailable') {
@@ -79,7 +85,13 @@ for (const scenario of [
         response.setHeader('content-type', 'text/html')
         let page = html
         if (scenario === 'login') {
-          page = '<html>Login</html>'
+          page = html.replace('public-home', 'login')
+        }
+        if (scenario === 'asset-credentials') {
+          page = html.replace(
+            '/assets/app.css',
+            `http://operator:secret@${request.headers.host}/assets/app.css`
+          )
         }
         if (scenario === 'malformed-asset-url') {
           page = html.replace('/assets/app.css', 'http://[invalid')
@@ -88,7 +100,7 @@ for (const scenario of [
       } else {
         response.setHeader(
           'content-type',
-          scenario === 'asset' ? 'text/html' : 'text/css'
+          scenario === 'asset-mime' ? 'text/html' : 'text/css'
         )
         response.end(
           scenario === 'asset' ? '<html>Login</html>' : 'body { color: black }'
@@ -111,7 +123,12 @@ for (const scenario of [
           GIT_COMMIT_SHA: scenario === 'configuration' ? '' : commit,
           SERVICE_VERSION: 'test-build'
         },
-        { evidencePath, deadlineMs: 250, requestTimeoutMs: 50, retryDelayMs: 10 }
+        {
+          evidencePath,
+          deadlineMs: scenario === 'api-deadline' ? 50 : 250,
+          requestTimeoutMs: 50,
+          retryDelayMs: 10
+        }
       )
       const passes = ['healthy', 'propagating'].includes(scenario)
       if (passes) {
@@ -124,9 +141,14 @@ for (const scenario of [
       if (passes) {
         expectedOutcome = 'passed'
       } else if (
-        ['missing', 'timeout', 'body-timeout', 'unavailable', 'configuration'].includes(
-          scenario
-        )
+        [
+          'missing',
+          'timeout',
+          'body-timeout',
+          'unavailable',
+          'configuration',
+          'api-deadline'
+        ].includes(scenario)
       ) {
         expectedOutcome = 'unknown'
       }
@@ -136,6 +158,33 @@ for (const scenario of [
         assert.equal(evidence.expected.commit, commit)
         assert.ok(evidence.attempts.length > 0)
         assert.ok(evidence.attempts[0].observedAt)
+      }
+      if (scenario === 'asset-credentials') {
+        assert.doesNotMatch(JSON.stringify(evidence), /operator|secret/)
+      }
+      if (
+        ['asset', 'asset-mime', 'login', 'api-deadline', 'asset-credentials'].includes(
+          scenario
+        )
+      ) {
+        const [, web, asset] = evidence.attempts[0].observations
+        if (scenario === 'login') {
+          assert.equal(web.reason, 'response contract mismatch')
+        } else {
+          assert.equal(web.outcome, 'passed')
+          if (scenario === 'api-deadline') {
+            assert.equal(asset.outcome, 'unknown')
+            assert.equal(asset.status, null)
+          } else {
+            assert.equal(asset.outcome, 'failed')
+            assert.equal(
+              asset.reason,
+              scenario === 'asset-credentials'
+                ? 'required stylesheet unavailable'
+                : 'response contract mismatch'
+            )
+          }
+        }
       }
       if (scenario === 'propagating') {
         assert.ok(evidence.attempts.length > 1)

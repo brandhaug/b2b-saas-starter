@@ -3,10 +3,20 @@ import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
-import { readFileSync, mkdirSync, createWriteStream } from 'node:fs'
-import { resolve } from 'node:path'
+import {
+  readFileSync,
+  mkdirSync,
+  mkdtempSync,
+  statSync,
+  createWriteStream
+} from 'node:fs'
+import { resolve, sep } from 'node:path'
 
 const root = resolve(import.meta.dirname, '../../../..')
+const reports = resolve(root, '.context/browser-policy')
+mkdirSync(reports, { recursive: true })
+const run = mkdtempSync(resolve(reports, 'run-'))
+console.log(run)
 const sentinel = createServer((request, response) => response.end('unrelated'))
 sentinel.listen(0, '127.0.0.1')
 await once(sentinel, 'listening')
@@ -24,7 +34,7 @@ try {
     await new Promise((_resolve) => {
       portReservation.close(_resolve)
     })
-    const directory = resolve(root, `.context/browser-policy/${name}`)
+    const directory = resolve(run, name)
     mkdirSync(directory, { recursive: true })
     const log = createWriteStream(`${directory}/runner.log`)
     const child = spawn(
@@ -60,14 +70,15 @@ try {
         !cancelled &&
         stdout.includes('POLICY_CANCEL_READY')
       ) {
-        cancelled = true
-        child.kill('SIGTERM')
+        cancelled = child.kill('SIGTERM')
       }
     })
     const [code] = await once(child, 'close')
     log.end()
-    assert.notEqual(code, 0, name)
+    assert.equal(cancelled, name === 'cancelled')
+    assert.ok(Number.isInteger(code) && code > 0, name)
     const pid = Number(readFileSync(`${directory}/server.pid`, 'utf8'))
+    assert.ok(Number.isSafeInteger(pid) && pid > 0)
     assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' })
     const report = JSON.parse(readFileSync(`${directory}/results.json`, 'utf8'))
     const test = report.suites[0].specs[0].tests[0]
@@ -76,7 +87,12 @@ try {
       assert.equal(test.results[0].status, 'interrupted')
     }
     assert.equal(test.results.length, name === 'diagnostic-retry' ? 2 : 1)
-    assert.ok(test.results[0].attachments.some((item) => item.name === 'trace'))
+    const trace = test.results[0].attachments.find((item) => item.name === 'trace')
+    assert.ok(trace?.path)
+    const path = resolve(trace.path)
+    assert.ok(path.startsWith(resolve(directory, 'test-results') + sep))
+    const file = statSync(path)
+    assert.ok(file.isFile() && file.size > 0)
     const response = await fetch(sentinelURL)
     assert.equal(await response.text(), 'unrelated')
     console.log(

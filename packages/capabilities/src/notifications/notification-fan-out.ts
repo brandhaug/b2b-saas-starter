@@ -1,4 +1,3 @@
-import { type UserId } from '@b2b-saas-starter/db/ids'
 import { Array as Arr, Effect, Result } from 'effect'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
 
@@ -9,22 +8,13 @@ import {
   type NotificationEmailQueueMessage
 } from './notification-email-queue.ts'
 import { type NotificationKind } from './notification-kinds.ts'
-import { type Locale } from '@b2b-saas-starter/i18n/locale'
+import { type NotificationRecipient } from './notification-feed.ts'
 import { type NotificationPreferencesInterface } from './notification-preferences.ts'
-
-export type EmailQueueRecipient = {
-  readonly userId: UserId
-  readonly email: string
-  readonly name: string
-  /** Saved account locale, when the recipient has selected one. */
-  readonly locale?: Locale | null | undefined
-  readonly timeZone?: string | null | undefined
-}
 
 type InstantFanOutInput = {
   readonly notificationId: string
   readonly kind: NotificationKind
-  readonly recipients: ReadonlyArray<EmailQueueRecipient>
+  readonly recipients: ReadonlyArray<NotificationRecipient>
   readonly traceparent: string | undefined
 }
 
@@ -43,9 +33,8 @@ const QUEUE_BATCH_LIMIT = 100
  *
  * Provider-light and best-effort, like `publishWebhookEventWith`: no binding
  * means nothing is enqueued, and a failed batch annotates the wide event
- * instead of failing the producer — the Notification row is already the
- * durable record, and the digest still covers a recipient whose instant
- * email was lost. One failed batch does not drop the others.
+ * instead of failing the producer. The feed stays durable and a failed
+ * batch does not prevent the others from sending.
  */
 export const enqueueInstantEmails = Effect.fn('NotificationFeed.enqueueInstantEmails')(
   function* (
@@ -94,7 +83,7 @@ const enqueueBatch = Effect.fnUntraced(function* (
   queue: NotificationEmailQueueBinding,
   preferences: NotificationPreferencesInterface,
   input: InstantFanOutInput,
-  batch: ReadonlyArray<EmailQueueRecipient>
+  batch: ReadonlyArray<NotificationRecipient>
 ) {
   const channels = yield* bestEffort(
     preferences.resolveForUsers(

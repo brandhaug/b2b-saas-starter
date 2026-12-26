@@ -2,6 +2,7 @@ import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Option, Schema } from 'effect'
 
 import {
+  defaultTableView,
   parseTableView,
   serializeTableView,
   type TableView,
@@ -42,14 +43,13 @@ function readViews(value: unknown): SerializedViews {
 export function updateTableViews(value: unknown, key: string, view: TableView) {
   const views = readViews(value)
   const serialized = serializeTableView(view)
-  if (serialized === undefined) {
-    const remaining = Object.fromEntries(
-      Object.entries(views).filter(([entryKey]) => entryKey !== key)
-    )
-    return Object.keys(remaining).length > 0 ? JSON.stringify(remaining) : undefined
+  const remaining = Object.entries(views).filter(([entryKey]) => entryKey !== key)
+  if (serialized !== undefined) {
+    remaining.unshift([key, serialized])
   }
-  views[key] = serialized
-  return JSON.stringify(views)
+  return remaining.length > 0
+    ? JSON.stringify(Object.fromEntries(remaining.slice(0, MAX_VIEWS)))
+    : undefined
 }
 
 export function useTableView(
@@ -64,7 +64,8 @@ export function useTableView(
 
   function setView(
     next: TableView | ((current: TableView) => TableView),
-    replace = false
+    replace = false,
+    clearQuery?: 'query' | 'invitationQuery'
   ) {
     void navigate({
       to: '.',
@@ -77,7 +78,7 @@ export function useTableView(
           current.match !== nextView.match ||
           JSON.stringify(current.filters) !== JSON.stringify(nextView.filters) ||
           JSON.stringify(current.sorts) !== JSON.stringify(nextView.sorts)
-        return {
+        const updated = {
           ...previous,
           tableViews: updateTableViews(
             previous.tableViews,
@@ -86,11 +87,16 @@ export function useTableView(
           ),
           page: resetPage ? undefined : previous.page
         }
+        return clearQuery ? { ...updated, [clearQuery]: undefined } : updated
       },
       resetScroll: false,
       replace
     })
   }
 
-  return { view, setView }
+  function clearView(query: 'query' | 'invitationQuery', replace = false) {
+    setView(defaultTableView, replace, query)
+  }
+
+  return { view, setView, clearView }
 }

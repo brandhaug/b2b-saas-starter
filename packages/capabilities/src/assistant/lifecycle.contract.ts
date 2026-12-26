@@ -1,5 +1,6 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { ConversationUnavailable } from '../developer-platform/assistant-conversation.ts'
+import { TestClock } from 'effect/testing'
 import { Effect } from 'effect'
 import { expect } from '@effect/vitest'
 import { AssistantDirectory } from './directory.ts'
@@ -51,10 +52,17 @@ export function assistantLifecycleContractCases() {
           creatorUserId: UserId.make('other')
         })
         const host: AssistantLifecycleBinding = {
-          exportConversation: () =>
-            Effect.succeed({
+          exportConversation: (authority) => {
+            expect(authority).toMatchObject({
+              userId: 'export-owner',
+              creatorUserId: 'export-owner',
+              conversationId: 'export-visible',
+              workspaceId: 'workspace'
+            })
+            return Effect.succeed({
               json: '{"questions":[{"id":"question","attempts":[{"id":"interrupted","status":"Interrupted","text":"partial"},{"id":"completed","status":"Completed","text":"answer"}],"taskId":"task-reference"}]}'
-            }),
+            })
+          },
           revalidateConversation: () => Effect.succeed(true),
           destroyConversation: () => Effect.void
         }
@@ -64,7 +72,7 @@ export function assistantLifecycleContractCases() {
             UserId.make('export-owner'),
             'session'
           )
-          expect(result.conversations).toHaveLength(1)
+          expect(result.conversations.map((row) => row.id)).toEqual(['export-visible'])
           expect(result.conversations[0]?.history).toEqual({
             questions: [
               {
@@ -79,14 +87,17 @@ export function assistantLifecycleContractCases() {
           })
           yield* directory.raisePolicy('export-visible', ['webhook:list'])
           expect(
-            (yield* lifecycle
+            yield* lifecycle
               .validateExport(UserId.make('export-owner'), 'session', result.manifest)
-              .pipe(Effect.result))._tag
-          ).toBe('Failure')
-        }).pipe(
-          Effect.provide(AssistantConversationLifecycleLayer(host)),
-          Effect.provideService(AssistantDirectory, directory)
-        )
+              .pipe(Effect.result)
+          ).toMatchObject({
+            _tag: 'Failure',
+            failure: {
+              _tag: 'CapabilityUnavailable',
+              reason: 'conversation_manifest_stale'
+            }
+          })
+        }).pipe(Effect.provide(AssistantConversationLifecycleLayer(host)))
       })
     },
     {
@@ -134,10 +145,7 @@ export function assistantLifecycleContractCases() {
             'session',
             fresh.manifest
           )
-        }).pipe(
-          Effect.provide(AssistantConversationLifecycleLayer(host)),
-          Effect.provideService(AssistantDirectory, directory)
-        )
+        }).pipe(Effect.provide(AssistantConversationLifecycleLayer(host)))
       })
     },
     {
@@ -155,7 +163,7 @@ export function assistantLifecycleContractCases() {
           exportConversation: () => Effect.succeed({ json: '[]' }),
           revalidateConversation: () => Effect.succeed(false),
           destroyConversation: ({ conversationId }) => {
-            if (shouldFail) {
+            if (shouldFail && conversationId === 'cleanup') {
               return Effect.fail(new ConversationUnavailable({ reason: 'storage' }))
             }
             return Effect.sync(() => {
@@ -165,14 +173,33 @@ export function assistantLifecycleContractCases() {
         }
         yield* Effect.gen(function* () {
           const lifecycle = yield* AssistantConversationLifecycle
+          yield* lifecycle.cleanup()
           yield* lifecycle.deleteOwned(UserId.make('other'), 'cleanup')
           expect((yield* directory.get('cleanup'))?.deletedAt).toBe(null)
           yield* lifecycle.deleteOwned(UserId.make('cleanup-owner'), 'cleanup')
           expect((yield* directory.get('cleanup'))?.deletedAt).toEqual(
             expect.any(String)
           )
-          expect((yield* lifecycle.cleanup().pipe(Effect.result))._tag).toBe('Failure')
-          expect((yield* directory.get('cleanup'))?.cleanedAt).toBe(null)
+          yield* TestClock.adjust('1 second')
+          // A whole failed page must leave room for the next tombstone on a later pass.
+          yield* directory.create({
+            id: 'cleanup-later',
+            workspaceId: WorkspaceId.make('workspace'),
+            creatorUserId: UserId.make('cleanup-owner')
+          })
+          yield* lifecycle.deleteOwned(UserId.make('cleanup-owner'), 'cleanup-later')
+          yield* TestClock.adjust('1 second')
+          expect(yield* lifecycle.cleanup(1).pipe(Effect.result)).toMatchObject({
+            _tag: 'Failure',
+            failure: {
+              _tag: 'CapabilityUnavailable',
+              reason: 'conversation_cleanup_incomplete'
+            }
+          })
+          expect((yield* directory.get('cleanup'))?.cleanedAt).toBeNull()
+          expect(yield* lifecycle.cleanup(1)).toBe(1)
+          expect(deleted).toContain('cleanup-later')
+          expect((yield* directory.get('cleanup'))?.cleanedAt).toBeNull()
           shouldFail = false
           yield* lifecycle.cleanup()
           yield* lifecycle.cleanup()
@@ -180,10 +207,7 @@ export function assistantLifecycleContractCases() {
           expect((yield* directory.get('cleanup'))?.cleanedAt).toEqual(
             expect.any(String)
           )
-        }).pipe(
-          Effect.provide(AssistantConversationLifecycleLayer(host)),
-          Effect.provideService(AssistantDirectory, directory)
-        )
+        }).pipe(Effect.provide(AssistantConversationLifecycleLayer(host)))
       })
     }
   ]

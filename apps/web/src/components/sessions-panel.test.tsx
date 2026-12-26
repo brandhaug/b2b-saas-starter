@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { SessionsPanel } from './sessions-panel'
@@ -7,10 +9,6 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 
 // The panel calls the client module directly, so its endpoints are doubles
 // on the mocked module.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const listSessions = vi.mocked(authClient.listSessions)
 const revokeSession = vi.mocked(authClient.revokeSession)
@@ -42,6 +40,25 @@ describe('SessionsPanel', () => {
     revokeSession.mockResolvedValue({ error: null })
     revokeOtherSessions.mockResolvedValue({ error: null })
   })
+
+  it.each([undefined, ''])(
+    'withholds both revocation actions until a token is available (%s)',
+    async (token) => {
+      listSessions.mockResolvedValue({
+        data: [
+          session({ token: 'tok_current', userAgent: 'Macintosh' }),
+          session({ token: 'tok_other', userAgent: 'Linux' })
+        ]
+      })
+      renderWithQueryClient(<SessionsPanel currentSessionToken={token} />)
+      await screen.findByText('Mac')
+      screen.getByText('Linux')
+      expect(screen.queryByRole('button', { name: /Revoke/ })).toBeNull()
+      expect(
+        screen.queryByRole('button', { name: m.auth_sign_out_everywhere() })
+      ).toBeNull()
+    }
+  )
 
   it('marks the current session and offers to sign out everywhere else', async () => {
     listSessions.mockResolvedValue({

@@ -7,6 +7,7 @@ import { mcpDiscoveryDocument } from './mcp-discovery.ts'
 import { readOperations } from './operations.ts'
 import {
   ApiHandler,
+  send,
   jsonBody,
   mcpClient,
   mcpProtocolClient,
@@ -22,7 +23,7 @@ describe('mcp ↔ rest operation mirror', () => {
     const byName = new Map(
       mcpDiscoveryDocument().tools.map((tool) => [tool.name, tool])
     )
-    for (const operation of readOperations()) {
+    for (const operation of readOperations) {
       const tool = byName.get(operation.toolName)
       expect(tool).toBeDefined()
       // Decoded, not asserted: the advertised input is JSON Schema generated
@@ -38,8 +39,6 @@ describe('mcp ↔ rest operation mirror', () => {
           expect(properties).toEqual({})
         }
       } else {
-        // The one parameterized read takes exactly its declared path
-        // parameter, nothing else.
         expect(Object.keys(properties)).toEqual([operation.input])
       }
     }
@@ -81,10 +80,6 @@ const bearer = {
 
 const encodeJsonBody = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
 
-function send(request: Request) {
-  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
-}
-
 /** A success envelope carrying a specific result shape; `.error` must be absent. */
 function Ok<Result extends Schema.Top>(result: Result) {
   return Schema.Struct({
@@ -110,10 +105,6 @@ const InitializeResult = Schema.Struct({
   protocolVersion: Schema.Literal('2025-11-25'),
   serverInfo: Schema.Struct({ name: Schema.String })
 })
-
-// The JSON-Schema side of the paging-input equivalence with the contract's
-// `ListPageQuery` is asserted in the operation-mirror describe above; the
-// SSE-unwrap decode itself lives in `test-utils.ts`.
 
 /** The contract's tagged-error body: `{ _tag, ...fields }`, as REST serves it. */
 const GuardFailureBody = Schema.Struct({
@@ -189,7 +180,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
       // `tools/list` and the discovery document are both projected from the
       // shared operation table, so both surfaces answer with one list.
       expect(body.result.tools.slice(0, 8).map((tool) => tool.name)).toEqual(
-        readOperations().map((op) => op.toolName)
+        readOperations.map((op) => op.toolName)
       )
       expect(mcpDiscoveryDocument().tools).toHaveLength(19)
 
@@ -345,6 +336,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('POST /mcp protocol', (it) =
         client.notify('notifications/initialized')
       )
       expect(res.status).toBe(202)
+      expect(yield* Effect.promise(() => res.text())).toBe('')
     })
   )
 })

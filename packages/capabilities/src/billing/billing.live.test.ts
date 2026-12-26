@@ -174,6 +174,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live billing', (it) => {
             }
           })
         ).toMatchObject({ reason: 'no_billing_profile' })
+        expect(
+          yield* inWorkspace(
+            'capped-lab',
+            Effect.flatMap(Billing, (billing) =>
+              billing.workspaceDeletionAllowed(WorkspaceId.make('wrk_capped'))
+            )
+          )
+        ).toBe(true)
       })
     )
   })

@@ -16,9 +16,7 @@ const decodeEnvelope = Schema.decodeUnknownOption(
 )
 const decodeDetails = Schema.decodeUnknownOption(
   Schema.Struct({
-    reason: Schema.optionalKey(Schema.Unknown),
-    planId: Schema.optionalKey(Schema.Unknown),
-    limit: Schema.optionalKey(Schema.Unknown)
+    reason: Schema.optionalKey(Schema.Unknown)
   })
 )
 const decodePlanLimit = Schema.decodeUnknownOption(

@@ -1,3 +1,4 @@
+import { isSecureEndpoint } from '@b2b-saas-starter/env/transport'
 import { hasValue } from '@b2b-saas-starter/env/server'
 import { env } from 'cloudflare:workers'
 import { type SupportConfig } from './support-config'
@@ -9,15 +10,7 @@ export function safeSupportEmail(value: string | null | undefined): string | und
 }
 
 export function safeSupportUrl(value: string | null | undefined): string | undefined {
-  if (!hasValue(value)) {
-    return undefined
-  }
-  const parsed = URL.parse(value)
-  return parsed?.protocol === 'https:' &&
-    parsed.username === '' &&
-    parsed.password === ''
-    ? value
-    : undefined
+  return hasValue(value) && isSecureEndpoint(value) ? value : undefined
 }
 
 /** The deployed release, named by whichever binding the platform set. */

@@ -4,14 +4,13 @@ import { executeSql, seededDatabase } from '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it, vi, beforeEach } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import {
   changeMemberRoleHandler,
   leaveWorkspaceHandler,
   loadWorkspaceMembersHandler,
   removeMemberHandler
 } from './workspace-members.effects'
-import type * as AuthModule from './auth'
 
 /**
  * The member-management surface, driven through its handlers. The session
@@ -30,12 +29,8 @@ import type * as AuthModule from './auth'
  *
  * Real clock on purpose: plain `it`, not `it.effect`.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
-
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./member-binding', async () => {
   const { fakeMemberBinding } =
     await import('@b2b-saas-starter/capabilities/testing/live-harness')
@@ -63,6 +58,8 @@ describe('loadWorkspaceMembersHandler', () => {
     const payload = await loadWorkspaceMembersHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'owner' })
     expect(payload.unreadCount).toBeTypeOf('number')
+    expect(payload).not.toHaveProperty('plan')
+    expect(payload.seatUsage).toBeDefined()
     expect(payload.members.length).toBeGreaterThan(0)
     expect(payload.members.map((member) => member.id)).toContain('usr_dev')
     // An owner holds `invitation:create`, so the invitation list is real data.
@@ -98,12 +95,17 @@ describe('changeMemberRoleHandler', () => {
 
   it('lets an admin re-role too — the matrix grants admin member:update', async () => {
     actingAs(UserId.make('usr_ops'))
-    const member = await changeMemberRoleHandler({
-      workspaceSlug: 'starter-lab',
-      userId: UserId.make('usr_dev'),
-      role: 'member'
-    })
-    expect(member).toMatchObject({ id: UserId.make('usr_dev'), role: 'member' })
+    const target = { workspaceSlug: 'starter-lab', userId: UserId.make('usr_dev') }
+    try {
+      const member = await changeMemberRoleHandler({ ...target, role: 'admin' })
+      expect(member).toMatchObject({ id: target.userId, role: 'admin' })
+      const roster = await loadWorkspaceMembersHandler({
+        workspaceSlug: target.workspaceSlug
+      })
+      expect(roster.members.find(({ id }) => id === target.userId)?.role).toBe('admin')
+    } finally {
+      await changeMemberRoleHandler({ ...target, role: 'member' })
+    }
   })
 
   it('lets an owner re-role, and answers with the changed member', async () => {

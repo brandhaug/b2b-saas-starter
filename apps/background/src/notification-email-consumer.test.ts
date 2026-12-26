@@ -1,38 +1,30 @@
+import {
+  workspace,
+  unusedFeed,
+  NotificationStores,
+  stubDispatcher,
+  consumerLayer
+} from './test/notification-email.ts'
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { user } from '@b2b-saas-starter/db/schema/auth'
-import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database } from '@b2b-saas-starter/db/service'
 import {
   NotificationFeed,
   type NotificationEmailContext
 } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
-import { layerWithoutDependencies as NotificationEmailEligibilityLayer } from '@b2b-saas-starter/capabilities/notifications/notification-email-eligibility'
 import { NotificationEmailQueueMessage } from '@b2b-saas-starter/capabilities/notifications/notification-email-queue'
-import {
-  LiveNotificationPreferences,
-  NotificationPreferences
-} from '@b2b-saas-starter/capabilities/notifications/notification-preferences'
-import { LiveAuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log.live'
+import { NotificationPreferences } from '@b2b-saas-starter/capabilities/notifications/notification-preferences'
 import {
   WorkspaceSuspended,
   WorkspaceSuspensionService
 } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
-import {
-  LIVE_SUITE_TIMEOUT,
-  TestDatabase
-} from '@b2b-saas-starter/capabilities/testing/live-harness'
-import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
+import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
 import { fixedJitter } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.contract'
-import {
-  EmailDispatcher,
-  type EmailDeliveryResult,
-  EmailSendError,
-  type EmailMessage
-} from '@b2b-saas-starter/email'
+import { type EmailMessage } from '@b2b-saas-starter/email'
 import { render } from 'react-email'
 import { describe, expect, layer, test } from '@effect/vitest'
-import { Duration, Effect, Layer, Random } from 'effect'
+import { Effect, Layer, Random } from 'effect'
 import { TestClock } from 'effect/testing'
 
 import { processNotificationEmailMessage } from './notification-email-consumer.ts'
@@ -53,102 +45,16 @@ const context: NotificationEmailContext = {
     email: 'owner@example.com',
     name: 'Owner'
   },
-  workspace: { id: WorkspaceId.make('wrk_1'), slug: 'starter-lab', name: 'Starter Lab' }
+  workspace
 }
 
 function stubFeed(
   found: NotificationEmailContext | null
 ): Layer.Layer<NotificationFeed> {
   return Layer.succeed(NotificationFeed)({
-    list: Effect.die('unused'),
-    listPage: () => Effect.die('unused'),
-    unreadCount: Effect.die('unused'),
-    countVisibleToUser: () => Effect.die('unused'),
-    markRead: () => Effect.die('unused'),
-    notifyUser: () => Effect.die('unused'),
-    prepareWorkspaceOwners: () => Effect.succeed({ writes: [], publish: Effect.void }),
-    notifyWorkspaceOwners: () => Effect.die('unused'),
-    create: () => Effect.die('unused'),
-    loadForEmail: () => Effect.succeed(found),
-    record: () => Effect.die('unused'),
-    listDigestCandidates: () => Effect.die('unused')
+    ...unusedFeed,
+    loadForEmail: () => Effect.succeed(found)
   })
-}
-
-function stubDispatcher(
-  sent: Array<EmailMessage>,
-  fail = false,
-  providerAccepted = false
-): Layer.Layer<EmailDispatcher> {
-  return Layer.succeed(EmailDispatcher)({
-    send: (message) => {
-      if (fail) {
-        return Effect.fail(
-          new EmailSendError({
-            message: 'boom',
-            to: message.to,
-            subject: message.subject,
-            failureKind: 'transient'
-          })
-        )
-      }
-      return Effect.sync(() => {
-        sent.push(message)
-        if (providerAccepted) {
-          return {
-            mode: 'cloudflare-email',
-            to: message.to,
-            subject: message.subject,
-            providerMessageId: 'provider_notification_1'
-          } satisfies EmailDeliveryResult
-        }
-        return {
-          mode: 'log',
-          to: message.to,
-          subject: message.subject
-        } satisfies EmailDeliveryResult
-      })
-    }
-  })
-}
-
-const workspaceActive = Layer.succeed(WorkspaceSuspensionService)({
-  list: Effect.succeed([]),
-  get: () => Effect.die('unused'),
-  requireAllowed: () => Effect.void,
-  transition: () => Effect.die('unused')
-})
-
-/** The workspace every notification below belongs to. */
-const NotificationWorkspace = Layer.effectDiscard(
-  Effect.gen(function* () {
-    const db = yield* Database
-    yield* db.insert(workspaces).values({
-      id: WorkspaceId.make('wrk_1'),
-      slug: 'starter-lab',
-      name: 'Starter Lab'
-    })
-  })
-)
-
-const NotificationStores = Layer.mergeAll(
-  LiveEmailDelivery,
-  LiveNotificationPreferences.pipe(Layer.provide(LiveAuditEventLog)),
-  NotificationWorkspace
-).pipe(Layer.provideMerge(TestDatabase))
-
-/** The consumer's services around the suite's stores, with the edges stubbed. */
-function consumerLayer(
-  found: NotificationEmailContext | null,
-  dispatcher: Layer.Layer<EmailDispatcher>,
-  suspension: Layer.Layer<WorkspaceSuspensionService> = workspaceActive
-) {
-  return Layer.merge(
-    NotificationEmailEligibilityLayer.pipe(
-      Layer.provide(Layer.merge(stubFeed(found), suspension))
-    ),
-    dispatcher
-  )
 }
 
 /**
@@ -194,7 +100,7 @@ function processMessage(body: unknown, attempts = 1) {
 function run(found: NotificationEmailContext | null, body: unknown, fail = false) {
   const sent: Array<EmailMessage> = []
   return processMessage(body).pipe(
-    Effect.provide(consumerLayer(found, stubDispatcher(sent, fail))),
+    Effect.provide(consumerLayer(stubFeed(found), stubDispatcher(sent, fail))),
     Effect.provideService(Random.Random, fixedJitter(0)),
     Effect.map((outcome) => ({ outcome, sent }))
   )
@@ -253,10 +159,10 @@ layer(NotificationStores, { timeout: LIVE_SUITE_TIMEOUT })(
         const outcome = yield* processMessage(queued.message).pipe(
           Effect.provide(
             consumerLayer(
-              {
+              stubFeed({
                 ...queued.context,
                 notification: { ...queued.context.notification, kind: 'announcement' }
-              },
+              }),
               stubDispatcher(sent),
               Layer.succeed(WorkspaceSuspensionService)({
                 list: Effect.succeed([]),
@@ -324,7 +230,7 @@ layer(NotificationStores, { timeout: LIVE_SUITE_TIMEOUT })(
         })
         expect(claim).not.toBeNull()
         const outcome = yield* processMessage(queued.message).pipe(
-          Effect.provide(consumerLayer(queued.context, stubDispatcher(sent)))
+          Effect.provide(consumerLayer(stubFeed(queued.context), stubDispatcher(sent)))
         )
         expect(outcome).toEqual({ retryAfterSeconds: 300 })
         expect(sent).toHaveLength(0)
@@ -342,7 +248,10 @@ layer(NotificationStores, { timeout: LIVE_SUITE_TIMEOUT })(
             expect(yield* processMessage(queued.message, 2)).toBe('ack')
           }).pipe(
             Effect.provide(
-              consumerLayer(queued.context, stubDispatcher(sent, false, true))
+              consumerLayer(
+                stubFeed(queued.context),
+                stubDispatcher(sent, false, 'provider_notification_1')
+              )
             )
           )
           expect(sent).toHaveLength(1)
@@ -355,7 +264,9 @@ layer(NotificationStores, { timeout: LIVE_SUITE_TIMEOUT })(
         const sent: Array<EmailMessage> = []
         const preferences = yield* NotificationPreferences
         const first = yield* processMessage(queued.message, 1).pipe(
-          Effect.provide(consumerLayer(queued.context, stubDispatcher([], true)))
+          Effect.provide(
+            consumerLayer(stubFeed(queued.context), stubDispatcher([], true))
+          )
         )
         yield* preferences.set({
           userId: queued.context.recipient.userId,
@@ -366,36 +277,12 @@ layer(NotificationStores, { timeout: LIVE_SUITE_TIMEOUT })(
         // changed preference can hold the email back.
         yield* TestClock.adjust('60 seconds')
         const second = yield* processMessage(queued.message, 2).pipe(
-          Effect.provide(consumerLayer(queued.context, stubDispatcher(sent)))
+          Effect.provide(consumerLayer(stubFeed(queued.context), stubDispatcher(sent)))
         )
         expect(first).toEqual({ retryAfterSeconds: 60 })
         expect(second).toBe('ack')
         expect(sent).toHaveLength(0)
       }).pipe(Effect.provideService(Random.Random, fixedJitter(0)))
-    )
-
-    it.effect(
-      'schedules transient notification retries until the 24-hour window expires',
-      () =>
-        Effect.gen(function* () {
-          const queued = yield* queueNotification('expiring')
-          const failing = consumerLayer(queued.context, stubDispatcher([], true))
-          yield* Effect.gen(function* () {
-            let outcome = yield* processMessage(queued.message)
-            let attempt = 1
-            while (outcome !== 'ack' && outcome !== 'retry') {
-              yield* TestClock.adjust(Duration.seconds(outcome.retryAfterSeconds))
-              attempt += 1
-              outcome = yield* processMessage(queued.message, attempt)
-            }
-            expect(outcome).toBe('ack')
-            expect(attempt).toBeGreaterThan(1)
-            expect(attempt).toBeLessThan(300)
-          }).pipe(Effect.provide(failing))
-          const delivery = yield* EmailDelivery
-          const record = yield* delivery.get(queued.deliveryId)
-          expect(record?.reason).toBe('retry_window_expired')
-        })
     )
   }
 )

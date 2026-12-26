@@ -1,7 +1,7 @@
 import { ApiTokenId, UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { Effect } from 'effect'
 import { count, eq, getTableName, is, Table } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { beforeAll, describe, expect, it } from '@effect/vitest'
 import { provisionTestD1, type TestD1 } from './testing.ts'
 import { Database, layerFromD1, type RawD1, batch, DbBatchError } from './service.ts'
 import { schema } from './schema.ts'
@@ -30,18 +30,13 @@ let dbLayer: ReturnType<typeof layerFromD1>
 // oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the workerd process
 beforeAll(
   () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the hook is the port: layer() suites expose no live tester for a real-clock suite, and a memoized fixture could not dispose its workerd process
-    Effect.runPromise(
-      Effect.gen(function* () {
-        test = yield* Effect.promise(() => provisionTestD1())
-        dbLayer = layerFromD1(test.d1)
-      })
-    ),
+    provisionTestD1().then((instance) => {
+      test = instance
+      dbLayer = layerFromD1(test.d1)
+      return instance.dispose
+    }),
   60_000
 )
-
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the workerd process
-afterAll(() => test.dispose())
 
 function run<A, E>(effect: Effect.Effect<A, E, Database | RawD1>) {
   return Effect.provide(effect, dbLayer)
@@ -66,6 +61,15 @@ const expiresAtFixture = new Date('2026-08-17T09:00:00.000Z')
 
 describe('migrations', () => {
   describe.each([
+    {
+      lookup: 'account by provider identity',
+      query: "SELECT userId FROM account WHERE providerId = 'google' AND accountId = ?"
+    },
+    {
+      lookup: 'pending invitation by normalized email',
+      query:
+        "SELECT id FROM workspace_invitations WHERE workspaceId = 'workspace' AND lower(trim(email)) = ? AND status = 'pending'"
+    },
     {
       lookup: 'notifications for an account',
       query: 'SELECT id FROM notifications WHERE user_id = ?'
@@ -97,6 +101,46 @@ describe('migrations', () => {
       })
     )
   })
+
+  it.live('allows only one owner per provider identity without an issuer', () =>
+    run(
+      Effect.gen(function* () {
+        const db = yield* Database
+        const first = UserId.make('account-first')
+        const second = UserId.make('account-second')
+        yield* db.insert(user).values([
+          { id: first, name: 'First', email: 'first@identity.test' },
+          { id: second, name: 'Second', email: 'second@identity.test' }
+        ])
+        yield* db.insert(schema.account).values([
+          {
+            id: 'first-google',
+            userId: first,
+            providerId: 'google',
+            accountId: 'shared'
+          },
+          {
+            id: 'second-github',
+            userId: second,
+            providerId: 'github',
+            accountId: 'shared'
+          }
+        ])
+        yield* Effect.promise(() =>
+          expect(
+            test.d1
+              .prepare(
+                "INSERT INTO account (id,userId,providerId,accountId) VALUES ('second-google',?,'google','shared')"
+              )
+              .bind(second)
+              .run()
+          ).rejects.toThrow(
+            'UNIQUE constraint failed: account.providerId, account.accountId'
+          )
+        )
+      })
+    )
+  )
 
   it.live('rejects audit inserts that omit invocation provenance', () =>
     Effect.gen(function* () {
@@ -285,8 +329,6 @@ describe('referential integrity over live D1', () => {
           email: 'cascade@live.test',
           name: 'Cascade'
         })
-        // Both tables changed owner in this migration, so their cascade edge is
-        // new — assert it alongside the ones that only changed shape.
         yield* database.insert(workspaceMembers).values({
           id: UserId.make('mem_cascade'),
           workspaceId: WorkspaceId.make('wrk_cascade'),
@@ -392,9 +434,7 @@ describe('workspace membership over live D1', () => {
 })
 
 describe('workspace invitations over live D1', () => {
-  // `workspace_invitations` was a dead table before this migration. It now
-  // carries the plugin's state machine, so a row must be storable with the
-  // status left to its default — that is how the plugin creates one.
+  // The plugin omits status when creating an invitation.
   it.live('defaults a new invitation to pending', () =>
     run(
       Effect.gen(function* () {

@@ -195,6 +195,22 @@ export function LiveWorkspaceInvitations(
               email,
               role: input.role
             })
+          ).pipe(
+            Effect.catch((error) =>
+              Effect.gen(function* () {
+                // A concurrent plugin call may have won the unique pending-email index.
+                // Recheck the stored fact without relying on translated plugin messages.
+                const [winner] = yield* unavailable(
+                  pendingByEmail(db, ctx.workspace.id, email).limit(1)
+                )
+                if (winner) {
+                  return yield* new MembershipChangeRejected({
+                    reason: 'already_invited'
+                  })
+                }
+                return yield* error
+              })
+            )
           )
           const created = yield* readPending(ctx.workspace.id, email)
           yield* recordCompletedMutationAudit(
@@ -313,7 +329,7 @@ function pendingByEmail(db: EffectDatabase, workspaceId: WorkspaceId, email: str
     .where(
       and(
         eq(workspaceInvitations.workspaceId, workspaceId),
-        sql`lower(${workspaceInvitations.email}) = ${normalizeInvitationEmail(email)}`,
+        sql`lower(trim(${workspaceInvitations.email})) = ${normalizeInvitationEmail(email)}`,
         eq(workspaceInvitations.status, initialInvitationStatus)
       )
     )

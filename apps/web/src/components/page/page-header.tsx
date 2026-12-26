@@ -39,8 +39,6 @@ export function PageHeader({
         </nav>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        {/* `title` on the truncated text so the full page name survives
-            hover/AT even when the column is too narrow to show it. */}
         <div className="grid min-w-0 gap-2">
           <h1 className="font-display text-2xl font-normal text-balance" title={title}>
             {title}

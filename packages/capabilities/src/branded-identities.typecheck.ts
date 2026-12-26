@@ -1,5 +1,4 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { describe, expect, it } from '@effect/vitest'
 import { type AssistantConversationLifecycle } from './assistant/lifecycle.ts'
 import { objectKeyFor, pendingWhere } from './governance/workspace-export.internal.ts'
 
@@ -35,12 +34,5 @@ function exportWorkspacePosition(workspaceId: WorkspaceId, exportId: string) {
   ]
 }
 
-describe('branded identity arguments', () => {
-  it('refuses a conversation or session id in the owner position', () => {
-    expect(lifecycleOwnerPosition).toBeTypeOf('function')
-  })
-
-  it('refuses an export id in the workspace position of export helpers', () => {
-    expect(exportWorkspacePosition).toBeTypeOf('function')
-  })
-})
+void lifecycleOwnerPosition
+void exportWorkspacePosition

@@ -1,28 +1,15 @@
 import { type NotificationKind } from '@b2b-saas-starter/db/enums'
-import { type ReactElement } from 'react'
-import {
-  NotificationEmail,
-  type NotificationEmailProps
-} from './notification-templates.tsx'
+import { type NotificationEmailProps } from './notification-templates.tsx'
 
 export type {
   DigestItem,
   NotificationDigestEmailProps,
   NotificationEmailProps
 } from './notification-templates.tsx'
-export { NotificationDigestEmail } from './notification-templates.tsx'
-
-/**
- * The element a consumer sends for a Notification. One template covers every
- * kind; `NOTIFICATION_COPY` in the template file is the `satisfies`-pinned
- * per-kind copy, so a new stored kind is a type error until it has copy.
- */
-export function notificationEmailFor(
-  kind: NotificationKind,
-  props: NotificationEmailProps
-): ReactElement {
-  return NotificationEmail({ kind, ...props })
-}
+export {
+  NotificationDigestEmail,
+  NotificationEmail
+} from './notification-templates.tsx'
 
 const previewBase = {
   kindLabel: 'API token created',
@@ -108,6 +95,7 @@ export const NOTIFICATION_PREVIEW_PROPS = {
   },
   announcement: {
     ...previewBase,
+    workspaceName: null,
     kindLabel: 'Announcements',
     title: 'Workspace export ready',
     message: 'Your export of Starter Lab is ready to download from workspace settings.',

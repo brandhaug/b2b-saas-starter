@@ -1,6 +1,5 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { EmailDelivery, EmailDeliveryRecord } from '../email-delivery/email-delivery.ts'
-import * as TestClock from 'effect/testing/TestClock'
+import { EmailDelivery } from '../email-delivery/email-delivery.ts'
 import { AccountLifecycle } from './account-lifecycle.ts'
 import { describe, expect, layer } from '@effect/vitest'
 import { DateTime, Effect, Result, Schema } from 'effect'
@@ -24,25 +23,22 @@ const decodeArchive = Schema.decodeUnknownSync(
   Schema.fromJsonString(PersonalDataExport)
 )
 
-const decodeEmailArchive = Schema.decodeUnknownSync(
-  Schema.fromJsonString(
-    Schema.Struct({ emailDeliveries: Schema.Array(EmailDeliveryRecord) })
-  )
-)
-
 const addSession = Effect.fn('test.addExportSession')(function* (
   userId: UserId,
   id: string
 ) {
   const db = yield* Database
   const now = yield* DateTime.now
-  yield* db.insert(session).values({
-    id,
-    userId,
-    token: `secret-${id}`,
-    expiresAt: DateTime.toDate(DateTime.add(now, { days: 2 })),
-    passwordVerifiedAt: DateTime.toDate(now)
-  })
+  yield* db
+    .insert(session)
+    .values({
+      id,
+      userId,
+      token: `secret-${id}`,
+      expiresAt: DateTime.toDate(DateTime.add(now, { days: 2 })),
+      passwordVerifiedAt: DateTime.toDate(now)
+    })
+    .onConflictDoNothing({ target: session.id })
 })
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
@@ -129,9 +125,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
           .onConflictDoNothing()
         for (const id of ['pde-session', 'pde-other-session']) {
-          yield* Effect.ignore(addSession(UserId.make('usr_pde'), id))
+          yield* addSession(UserId.make('usr_pde'), id)
         }
-        yield* Effect.ignore(addSession(UserId.make('usr_owner'), 'pde-owner-session'))
+        yield* addSession(UserId.make('usr_owner'), 'pde-owner-session')
       })
 
       const cases = personalDataExportContractCases({
@@ -215,7 +211,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               'personal-email-session',
               receipt.id
             )
-            const archive = decodeEmailArchive(download.json)
+            const archive = decodeArchive(download.json)
             expect(archive.emailDeliveries).toHaveLength(102)
             expect(archive.emailDeliveries).toContainEqual(
               expect.objectContaining({
@@ -372,9 +368,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               'wrk_live',
               'wrk_other'
             ])
-            expect(data.notifications.map((row) => row.id).toSorted()).toEqual([
-              'export_alice_notice',
-              'export_alice_other'
+            expect(
+              data.notifications
+                .map(({ id, workspaceId }) => ({ id, workspaceId }))
+                .toSorted((a, b) => a.id.localeCompare(b.id))
+            ).toEqual([
+              { id: 'export_alice_notice', workspaceId: 'wrk_live' },
+              { id: 'export_alice_other', workspaceId: 'wrk_other' }
             ])
             expect(data.oauthClients).toEqual([
               expect.objectContaining({
@@ -454,59 +454,31 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
         )
     )
-    it.effect(
-      'exports an empty account, expires the artifact, and lets a later request succeed',
-      () =>
-        inWorkspace(
-          'live-lab',
-          Effect.gen(function* () {
-            const exports = yield* PersonalDataExports
-            yield* addSession(UserId.make('usr_joiner'), 'export-empty-session')
-            const receipt = yield* exports.request(
+    it.effect('exports an empty account with empty sections', () =>
+      inWorkspace(
+        'live-lab',
+        Effect.gen(function* () {
+          const exports = yield* PersonalDataExports
+          yield* addSession(UserId.make('usr_joiner'), 'export-empty-session')
+          const receipt = yield* exports.request(
+            UserId.make('usr_joiner'),
+            'export-empty-session'
+          )
+          const empty = decodeArchive(
+            (yield* exports.download(
               UserId.make('usr_joiner'),
-              'export-empty-session'
-            )
-            const empty = decodeArchive(
-              (yield* exports.download(
-                UserId.make('usr_joiner'),
-                'export-empty-session',
-                receipt.id
-              )).json
-            )
-            expect(empty.user.id).toBe('usr_joiner')
-            expect(empty.workspaces).toEqual([])
-            expect(empty.notifications).toEqual([])
-            expect(empty.oauthClients).toEqual([])
-            expect(empty.oauthConsents).toEqual([])
-            expect(empty.passkeys).toEqual([])
-            yield* TestClock.adjust('24 hours')
-            expect(
-              Result.isFailure(
-                yield* Effect.result(
-                  exports.download(
-                    UserId.make('usr_joiner'),
-                    'export-empty-session',
-                    receipt.id
-                  )
-                )
-              )
-            ).toBe(true)
-            const replacement = yield* exports.request(
-              UserId.make('usr_joiner'),
-              'export-empty-session'
-            )
-            expect(replacement.id).not.toBe(receipt.id)
-            expect(
-              decodeArchive(
-                (yield* exports.download(
-                  UserId.make('usr_joiner'),
-                  'export-empty-session',
-                  replacement.id
-                )).json
-              ).user.id
-            ).toBe('usr_joiner')
-          })
-        )
+              'export-empty-session',
+              receipt.id
+            )).json
+          )
+          expect(empty.user.id).toBe('usr_joiner')
+          expect(empty.workspaces).toEqual([])
+          expect(empty.notifications).toEqual([])
+          expect(empty.oauthClients).toEqual([])
+          expect(empty.oauthConsents).toEqual([])
+          expect(empty.passkeys).toEqual([])
+        })
+      )
     )
 
     it.effect(

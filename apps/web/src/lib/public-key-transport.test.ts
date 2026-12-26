@@ -5,13 +5,17 @@ import { minimumWebTlsResponse } from './public-key-transport'
 function incoming(
   path: string,
   options: {
+    protocol?: 'http' | 'https'
     method?: string
     headers?: Record<string, string>
     version?: string
     asn?: number
   } = {}
 ) {
-  const request = new Request(`https://issuer.example.test${path}`, options)
+  const request = new Request(
+    `${options.protocol ?? 'https'}://issuer.example.test${path}`,
+    options
+  )
   Object.defineProperty(request, 'cf', {
     value: { tlsVersion: options.version ?? '', asn: options.asn ?? 13_335 }
   })
@@ -52,10 +56,9 @@ describe('public signing-key discovery transport', () => {
   })
 
   it('refuses plain HTTP and forged headers without platform metadata', () => {
-    const request = incoming('/api/auth/jwks')
     expect(
       minimumWebTlsResponse(
-        new Request('http://issuer.example.test/api/auth/jwks', request),
+        incoming('/api/auth/jwks', { protocol: 'http' }),
         'production'
       )?.status
     ).toBe(426)

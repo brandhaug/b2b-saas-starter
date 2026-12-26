@@ -1,5 +1,8 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { DateTime, Effect, Layer, Option } from 'effect'
+import { DateTime, Effect, Layer, Option, Fiber } from 'effect'
+import { Database } from '@b2b-saas-starter/db/service'
+import { workspaceExports } from '@b2b-saas-starter/db/schema/governance'
+import { eq, sql } from 'drizzle-orm'
 import { TestClock } from 'effect/testing'
 import { describe, expect, layer } from '@effect/vitest'
 
@@ -69,6 +72,71 @@ function stubPorts(options: { readonly failPut?: boolean } = {}) {
   return { sent, objects, workspaceExports: { queue, bucket } }
 }
 
+type ExportBindings = Pick<ReturnType<typeof stubPorts>, 'workspaceExports'>
+function requestExport(options?: Parameters<typeof stubPorts>[0]) {
+  return Effect.gen(function* () {
+    const ports = stubPorts(options)
+    const bindings = { workspaceExports: ports.workspaceExports }
+    const requested = yield* inWorkspace(
+      'live-lab',
+      Effect.flatMap(WorkspaceExports, (exports) => exports.request),
+      { userId: UserId.make('usr_owner') },
+      bindings
+    )
+    return { ports, bindings, requested }
+  })
+}
+
+function generate(
+  exportId: string,
+  bindings: ExportBindings,
+  finalAttempt: boolean,
+  membership?: WorkspaceMembership['Service']
+) {
+  const generationLayer = WorkspaceExportGenerationLayer((slug) =>
+    testWorkspaceContext({
+      id: WorkspaceId.make('wrk_live'),
+      slug,
+      name: 'Live Lab',
+      planId: 'team'
+    })
+  )
+  let dependencies = generationLayer
+  if (membership !== undefined) {
+    dependencies = generationLayer.pipe(
+      Layer.provide(Layer.succeed(WorkspaceMembership)(membership))
+    )
+  }
+  return inWorkspace(
+    'live-lab',
+    Effect.flatMap(WorkspaceExportGeneration, (generation) =>
+      generation.generate({
+        message: {
+          exportId,
+          workspaceId: WorkspaceId.make('wrk_live'),
+          workspaceSlug: 'live-lab'
+        },
+        finalAttempt
+      })
+    ).pipe(Effect.provide(dependencies)),
+    undefined,
+    bindings
+  )
+}
+
+const ownerNotices = inWorkspace(
+  'live-lab',
+  Effect.flatMap(NotificationFeed, (feed) => feed.list),
+  { userId: UserId.make('usr_owner') }
+)
+
+function expectArtifact(ports: ReturnType<typeof stubPorts>, id: string) {
+  expect([...ports.objects.keys()]).toEqual([
+    expect.stringMatching(
+      new RegExp(`^workspaces/wrk_live/${id}/[0-9a-f]{32}[.]json[.]gz$`)
+    )
+  ])
+}
 const archive = new Uint8Array([0x1f, 0x8b, 8, 0, 1, 2, 3])
 
 function linkParams(path: string) {
@@ -116,18 +184,114 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
   })
 
   describe('lifecycle', () => {
+    it.effect('keeps the winning upload when another attempt writes later', () =>
+      Effect.gen(function* () {
+        const { requested, ports, bindings } = yield* requestExport()
+        const db = yield* Database
+        const entered = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const later = new Uint8Array([8, 9])
+        const bucket = bindings.workspaceExports.bucket
+        const gated: WorkspaceExportBucketBinding = {
+          ...bucket,
+          put: (key, value, metadata) => {
+            if (value === later) {
+              entered.resolve(undefined)
+              return release.promise.then(() => bucket.put(key, value, metadata))
+            }
+            return entered.promise.then(() => bucket.put(key, value, metadata))
+          }
+        }
+        const exports = yield* inWorkspace('live-lab', WorkspaceExports, undefined, {
+          workspaceExports: { ...bindings.workspaceExports, bucket: gated }
+        })
+        const before = yield* ownerNotices
+        const input = {
+          workspaceId: WorkspaceId.make('wrk_live'),
+          exportId: requested.id
+        }
+        const losing = yield* exports
+          .complete({ ...input, archive: later })
+          .pipe(Effect.forkScoped)
+        const won = yield* exports
+          .complete({ ...input, archive })
+          .pipe(Effect.ensuring(Effect.sync(() => release.resolve(undefined))))
+        expect(won).toBe(true)
+        expect(yield* Fiber.join(losing)).toBe(false)
+        const [row] = yield* db
+          .select()
+          .from(workspaceExports)
+          .where(eq(workspaceExports.id, requested.id))
+        expect(ports.objects.size).toBe(2)
+        expect(ports.objects.get(row?.objectKey ?? '')).toEqual(archive)
+        expect((yield* ownerNotices).length - before.length).toBe(1)
+      }).pipe(Effect.scoped)
+    )
+
+    it.effect(
+      'rolls back completion and its audit when the requester notice fails',
+      () =>
+        Effect.gen(function* () {
+          const { requested, bindings } = yield* requestExport()
+          const db = yield* Database
+          const exports = yield* inWorkspace(
+            'live-lab',
+            WorkspaceExports,
+            undefined,
+            bindings
+          )
+          const audit = yield* inWorkspace('live-lab', AuditEventLog)
+          const before = yield* audit.listGlobal
+          const input = {
+            workspaceId: WorkspaceId.make('wrk_live'),
+            exportId: requested.id,
+            archive
+          }
+          yield* db.run(
+            sql`CREATE TRIGGER reject_export_notice BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT, 'test notification failure'); END`
+          )
+          const failure = yield* exports.complete(input).pipe(Effect.result)
+          yield* db.run(sql`DROP TRIGGER reject_export_notice`)
+          expect(failure).toMatchObject({
+            _tag: 'Failure',
+            failure: { _tag: 'CapabilityUnavailable' }
+          })
+          expect(yield* audit.listGlobal).toEqual(before)
+          expect(yield* exports.complete(input)).toBe(true)
+        })
+    )
+
+    it.effect('never broadcasts export readiness without a requester', () =>
+      Effect.gen(function* () {
+        const bindings = { workspaceExports: stubPorts().workspaceExports }
+        const before = yield* ownerNotices
+        const requested = yield* inWorkspace(
+          'live-lab',
+          Effect.flatMap(WorkspaceExports, (service) => service.request),
+          undefined,
+          bindings
+        )
+        const exports = yield* inWorkspace(
+          'live-lab',
+          WorkspaceExports,
+          undefined,
+          bindings
+        )
+        expect(
+          yield* exports.complete({
+            workspaceId: WorkspaceId.make('wrk_live'),
+            exportId: requested.id,
+            archive
+          })
+        ).toBe(true)
+        expect(yield* ownerNotices).toEqual(before)
+      })
+    )
     it.effect('refuses issue and open exactly at the artifact cutoff', () =>
       Effect.gen(function* () {
         const fixedNow = DateTime.makeUnsafe('2026-09-01T10:00:00.000Z')
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow))
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { ports, bindings, requested } = yield* requestExport()
         yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (exports) =>
@@ -189,23 +353,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
           )
         ).toBe(true)
         // Physical R2 cleanup is independent from the public validity cutoff.
-        expect(ports.objects.has(`workspaces/wrk_live/${requested.id}.json.gz`)).toBe(
-          true
-        )
+        expectArtifact(ports, requested.id)
       })
     )
 
     it.effect('requests, completes, links, downloads, and audits an export', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { ports, bindings, requested } = yield* requestExport()
         expect(requested.status).toBe('pending')
         expect(ports.sent).toEqual([
           {
@@ -234,36 +388,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
         // The background half: the generation workflow resolves the context,
         // snapshots through the real capability adapters, and completes the row.
-        const generated = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-            generation.generate({
-              message: {
-                exportId: requested.id,
-                workspaceId: WorkspaceId.make('wrk_live'),
-                workspaceSlug: 'live-lab'
-              },
-              finalAttempt: false
-            })
-          ).pipe(
-            Effect.provide(
-              WorkspaceExportGenerationLayer((slug) =>
-                testWorkspaceContext({
-                  id: WorkspaceId.make('wrk_live'),
-                  slug,
-                  name: 'Live Lab',
-                  planId: 'team'
-                })
-              )
-            )
-          ),
-          undefined,
-          bindings
-        )
+        const before = yield* ownerNotices
+        const generated = yield* generate(requested.id, bindings, false)
         expect(generated._tag).toBe('ready')
-        expect([...ports.objects.keys()]).toEqual([
-          `workspaces/wrk_live/${requested.id}.json.gz`
-        ])
+        expectArtifact(ports, requested.id)
         // A second completion finds no pending row and writes nothing more.
         const again = yield* inWorkspace(
           'live-lab',
@@ -300,16 +428,12 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
           )
         )
 
-        // The requester was notified.
-        const notifications = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(NotificationFeed, (feed) => feed.list),
-          { userId: UserId.make('usr_owner') },
-          bindings
+        const added = (yield* ownerNotices).filter(
+          (row) => !before.some((old) => old.id === row.id)
         )
-        expect(
-          notifications.some((row) => row.title === 'Workspace export ready')
-        ).toBe(true)
+        expect(added).toHaveLength(1)
+        expect(added[0]?.title).toBe('Workspace export ready')
+        expect(added[0]?.message).toContain(ready?.expiresAt)
 
         const link = yield* inWorkspace(
           'live-lab',
@@ -406,14 +530,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
       'settles a resolver workspace mismatch instead of completing the row',
       () =>
         Effect.gen(function* () {
-          const ports = stubPorts()
-          const bindings = { workspaceExports: ports.workspaceExports }
-          const requested = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-            { userId: UserId.make('usr_owner') },
-            bindings
-          )
+          const { ports, bindings, requested } = yield* requestExport()
+          const membership = yield* inWorkspace('live-lab', WorkspaceMembership)
           const generated = yield* inWorkspace(
             'live-lab',
             Effect.flatMap(WorkspaceExportGeneration, (generation) =>
@@ -434,6 +552,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
                     name: 'Recreated Live Lab',
                     planId: 'team'
                   })
+                ).pipe(
+                  Layer.provide(
+                    Layer.succeed(WorkspaceMembership)({
+                      ...membership,
+                      listMembers: Effect.die('read a different workspace')
+                    })
+                  )
                 )
               )
             ),
@@ -460,14 +585,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('settles an unknown resolver workspace as a failed export', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { bindings, requested } = yield* requestExport()
         const generated = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExportGeneration, (generation) =>
@@ -508,14 +626,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('settles suspension before snapshot without writing an artifact', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { ports, bindings, requested } = yield* requestExport()
         yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceSuspensionService, (suspension) =>
@@ -528,32 +639,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
             })
           )
         )
-        const generated = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-            generation.generate({
-              message: {
-                exportId: requested.id,
-                workspaceId: WorkspaceId.make('wrk_live'),
-                workspaceSlug: 'live-lab'
-              },
-              finalAttempt: true
-            })
-          ).pipe(
-            Effect.provide(
-              WorkspaceExportGenerationLayer((slug) =>
-                testWorkspaceContext({
-                  id: WorkspaceId.make('wrk_live'),
-                  slug,
-                  name: 'Live Lab',
-                  planId: 'team'
-                })
-              )
-            )
-          ),
-          undefined,
-          bindings
-        )
+        const generated = yield* generate(requested.id, bindings, true)
         expect(generated).toEqual({
           _tag: 'skipped',
           reason: 'workspace_suspended'
@@ -585,14 +671,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('settles suspension during completion without replacing the row', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { ports, bindings, requested } = yield* requestExport()
         const exports = yield* inWorkspace(
           'live-lab',
           WorkspaceExports,
@@ -654,14 +733,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
       'retries a transient snapshot failure and settles it on the final attempt',
       () =>
         Effect.gen(function* () {
-          const ports = stubPorts()
-          const bindings = { workspaceExports: ports.workspaceExports }
-          const requested = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-            { userId: UserId.make('usr_owner') },
-            bindings
-          )
+          const { bindings, requested } = yield* requestExport()
           const membership = yield* inWorkspace(
             'live-lab',
             WorkspaceMembership,
@@ -677,65 +749,21 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
               })
             )
           })
-          const generated = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-              generation.generate({
-                message: {
-                  exportId: requested.id,
-                  workspaceId: WorkspaceId.make('wrk_live'),
-                  workspaceSlug: 'live-lab'
-                },
-                finalAttempt: false
-              })
-            ).pipe(
-              Effect.provide(
-                WorkspaceExportGenerationLayer((slug) =>
-                  testWorkspaceContext({
-                    id: WorkspaceId.make('wrk_live'),
-                    slug,
-                    name: 'Live Lab',
-                    planId: 'team'
-                  })
-                ).pipe(
-                  Layer.provide(Layer.succeed(WorkspaceMembership)(failingMembership))
-                )
-              )
-            ),
-            undefined,
-            bindings
+          const generated = yield* generate(
+            requested.id,
+            bindings,
+            false,
+            failingMembership
           )
           expect(generated).toMatchObject({
             _tag: 'retry',
             reason: 'snapshot unavailable'
           })
-          const finalGenerated = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-              generation.generate({
-                message: {
-                  exportId: requested.id,
-                  workspaceId: WorkspaceId.make('wrk_live'),
-                  workspaceSlug: 'live-lab'
-                },
-                finalAttempt: true
-              })
-            ).pipe(
-              Effect.provide(
-                WorkspaceExportGenerationLayer((slug) =>
-                  testWorkspaceContext({
-                    id: WorkspaceId.make('wrk_live'),
-                    slug,
-                    name: 'Live Lab',
-                    planId: 'team'
-                  })
-                ).pipe(
-                  Layer.provide(Layer.succeed(WorkspaceMembership)(failingMembership))
-                )
-              )
-            ),
-            undefined,
-            bindings
+          const finalGenerated = yield* generate(
+            requested.id,
+            bindings,
+            true,
+            failingMembership
           )
           expect(finalGenerated).toMatchObject({
             _tag: 'skipped',
@@ -756,40 +784,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('returns retry for a transient completion failure', () =>
       Effect.gen(function* () {
-        const ports = stubPorts({ failPut: true })
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
-        const generated = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-            generation.generate({
-              message: {
-                exportId: requested.id,
-                workspaceId: WorkspaceId.make('wrk_live'),
-                workspaceSlug: 'live-lab'
-              },
-              finalAttempt: false
-            })
-          ).pipe(
-            Effect.provide(
-              WorkspaceExportGenerationLayer((slug) =>
-                testWorkspaceContext({
-                  id: WorkspaceId.make('wrk_live'),
-                  slug,
-                  name: 'Live Lab',
-                  planId: 'team'
-                })
-              )
-            )
-          ),
-          undefined,
-          bindings
-        )
+        const { bindings, requested } = yield* requestExport({ failPut: true })
+        const generated = yield* generate(requested.id, bindings, false)
         expect(generated).toMatchObject({ _tag: 'retry' })
         const listed = yield* inWorkspace(
           'live-lab',
@@ -803,14 +799,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('keeps a pending row and exposes a terminal settlement outage', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { bindings, requested } = yield* requestExport()
         const exports = yield* inWorkspace(
           'live-lab',
           WorkspaceExports,
@@ -845,7 +834,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
         const exited = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-            Effect.exit(
+            Effect.flip(
               generation.generate({
                 message: {
                   exportId: requested.id,
@@ -873,7 +862,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
           undefined,
           bindings
         )
-        expect(exited._tag).toBe('Failure')
+        expect(exited).toMatchObject({
+          _tag: 'CapabilityUnavailable',
+          reason: 'settlement unavailable'
+        })
         const listed = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (service) => service.list),
@@ -888,14 +880,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
       Effect.gen(function* () {
         const fixedNow = DateTime.makeUnsafe('2026-09-02T10:00:00.000Z')
         yield* TestClock.setTime(DateTime.toEpochMillis(fixedNow))
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { bindings, requested } = yield* requestExport()
         const wrongWorkspace = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (exports) =>
@@ -953,40 +938,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
       'settles a final completion failure instead of leaving the row pending',
       () =>
         Effect.gen(function* () {
-          const ports = stubPorts({ failPut: true })
-          const bindings = { workspaceExports: ports.workspaceExports }
-          const requested = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-            { userId: UserId.make('usr_owner') },
-            bindings
-          )
-          const generated = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(WorkspaceExportGeneration, (generation) =>
-              generation.generate({
-                message: {
-                  exportId: requested.id,
-                  workspaceId: WorkspaceId.make('wrk_live'),
-                  workspaceSlug: 'live-lab'
-                },
-                finalAttempt: true
-              })
-            ).pipe(
-              Effect.provide(
-                WorkspaceExportGenerationLayer((slug) =>
-                  testWorkspaceContext({
-                    id: WorkspaceId.make('wrk_live'),
-                    slug,
-                    name: 'Live Lab',
-                    planId: 'team'
-                  })
-                )
-              )
-            ),
-            undefined,
-            bindings
-          )
+          const { bindings, requested } = yield* requestExport({ failPut: true })
+          const generated = yield* generate(requested.id, bindings, true)
           expect(generated).toMatchObject({ _tag: 'skipped' })
           if (generated._tag === 'skipped') {
             expect(generated.reason).toMatch(/^unavailable: /)
@@ -1022,11 +975,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
         )
         const refused = yield* inWorkspace(
           'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => Effect.exit(exports.request)),
+          Effect.flatMap(WorkspaceExports, (exports) => Effect.flip(exports.request)),
           { userId: UserId.make('usr_owner') },
           bindings
         )
-        expect(refused._tag).toBe('Failure')
+        expect(refused._tag).toBe('WorkspaceSuspended')
         yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceSuspensionService, (suspension) =>
@@ -1043,14 +996,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
 
     it.effect('refuses signed-link issuance and download after suspension', () =>
       Effect.gen(function* () {
-        const ports = stubPorts()
-        const bindings = { workspaceExports: ports.workspaceExports }
-        const requested = yield* inWorkspace(
-          'live-lab',
-          Effect.flatMap(WorkspaceExports, (exports) => exports.request),
-          { userId: UserId.make('usr_owner') },
-          bindings
-        )
+        const { bindings, requested } = yield* requestExport()
         yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (exports) =>
@@ -1094,7 +1040,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
         const refusedLink = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (exports) =>
-            Effect.exit(
+            Effect.flip(
               exports.issueDownloadLink({
                 recipient: { type: 'api_token' },
                 exportId: requested.id
@@ -1104,11 +1050,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
           { userId: UserId.make('usr_owner') },
           bindings
         )
-        expect(refusedLink._tag).toBe('Failure')
+        expect(refusedLink._tag).toBe('WorkspaceSuspended')
         const refusedDownload = yield* inWorkspace(
           'live-lab',
           Effect.flatMap(WorkspaceExports, (exports) =>
-            Effect.exit(
+            Effect.flip(
               exports.openDownload({
                 exportId: requested.id,
                 expires: params.expires,
@@ -1119,7 +1065,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live workspace exports', (
           undefined,
           bindings
         )
-        expect(refusedDownload._tag).toBe('Failure')
+        expect(refusedDownload._tag).toBe('WorkspaceSuspended')
       })
     )
   })

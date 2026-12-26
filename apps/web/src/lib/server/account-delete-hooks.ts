@@ -10,24 +10,6 @@ import { Effect } from 'effect'
 import { reportWebFailure } from '../observability'
 import { runCapabilities } from '../capabilities'
 
-/**
- * The app half of Better Auth's `user.deleteUser` hooks — the seam
- * `account-lifecycle.AGENTS.md` documents. The endpoint's sequencing is the
- * whole point: the password is verified before `beforeDelete` runs, so the
- * workspace teardown here can never execute for a wrong credential, and the
- * user row is gone before `afterDelete` runs, so the `account.deleted` audit
- * event must be recorded actorless.
- *
- * The plan the before-hook computes is what the after-hook records, handed
- * across keyed by the request — the one object exactly the two hooks of one
- * delete share.
- *
- * Both halves are best-effort after the store's own password check: a failed
- * `beforeDelete` aborts the delete (fail-closed — the account survives a
- * teardown that could not run), while a failed `afterDelete` record or email
- * cannot un-delete the account and is logged instead.
- */
-
 /** Runs an account-lifecycle effect with the web app's binding. */
 export type AccountLifecycleRunner = <A, E>(
   effect: Effect.Effect<A, E, AccountLifecycle>,
@@ -45,6 +27,9 @@ export type AccountDeletedEmailSender = (
   input: AccountDeletedEmailInput
 ) => Promise<void>
 
+// Preparation must succeed before Better Auth deletes the user. The hooks
+// share a request-keyed plan. After deletion the audit is actorless and
+// both audit and email are best effort.
 export function makeUserDeleteHooks(deps: {
   readonly runAccountLifecycle: AccountLifecycleRunner
   readonly sendAccountDeletedEmail: AccountDeletedEmailSender
@@ -64,15 +49,16 @@ export function makeUserDeleteHooks(deps: {
       }
     },
     afterDelete: async (user, request) => {
-      const plan = request === undefined ? undefined : plans.get(request)
+      if (request === undefined) {
+        return
+      }
+      const plan = plans.get(request)
       if (plan === undefined) {
         // No before-hook plan means no teardown ran for this request; nothing
         // this hook could record would be true.
         return
       }
-      if (request !== undefined) {
-        plans.delete(request)
-      }
+      plans.delete(request)
       await deps
         .runAccountLifecycle(
           Effect.flatMap(AccountLifecycle, (lifecycle) =>

@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/item'
 import { Spinner } from '@/components/ui/spinner'
 import { Switch } from '@/components/ui/switch'
-import { type useServerAction } from '@/hooks/use-server-action'
+import { type ServerAction } from '@/hooks/use-server-action'
 import {
   type SsoTestResult,
   type UpdateSsoConnectionInput
@@ -28,6 +28,15 @@ import { enabledVariant } from '@/lib/badge-variants'
 import { roleLabel } from '@/lib/value-labels'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
+type ConnectionActions = {
+  readonly workspaceSlug: string
+  readonly canUpdate: boolean
+  readonly canRemove: boolean
+  readonly update: ServerAction<UpdateSsoConnectionInput, SsoConnection | null>
+  readonly remove: ServerAction<string, boolean>
+  readonly test: ServerAction<string, SsoTestResult>
+}
+
 /**
  * The list half of the SSO panel: the connections and their per-row verdicts.
  * Gated per statement — `canUpdate` shows the test/enable/require-SSO
@@ -35,26 +44,14 @@ import { m } from '@b2b-saas-starter/i18n/messages'
  * re-checked on the server. Presentation only.
  */
 export function ConnectionList({
-  workspaceSlug,
   connections,
-  canUpdate,
-  canRemove,
   testResult,
-  update,
-  remove,
-  test
-}: {
-  readonly workspaceSlug: string
+  ...actions
+}: ConnectionActions & {
   readonly connections: ReadonlyArray<SsoConnection>
-  readonly canUpdate: boolean
-  readonly canRemove: boolean
   readonly testResult: ({ readonly providerId: string } & SsoTestResult) | null
-  readonly update: ReturnType<
-    typeof useServerAction<UpdateSsoConnectionInput, SsoConnection | null>
-  >
-  readonly remove: ReturnType<typeof useServerAction<string, boolean>>
-  readonly test: ReturnType<typeof useServerAction<string, SsoTestResult>>
 }) {
+  const { update, remove, test } = actions
   return (
     <ListSection
       title={m.sso_connections()}
@@ -80,20 +77,21 @@ export function ConnectionList({
           {connections.map((connection) => (
             <ConnectionRow
               key={connection.id}
-              workspaceSlug={workspaceSlug}
+              {...actions}
               connection={connection}
-              canUpdate={canUpdate}
-              canRemove={canRemove}
               testResult={testResult?.providerId === connection.id ? testResult : null}
-              update={update}
-              remove={remove}
-              test={test}
             />
           ))}
         </ItemGroup>
       )}
     </ListSection>
   )
+}
+
+const testTitles = {
+  passed: m.sso_connection_test_passed,
+  failed: m.sso_connection_test_failed,
+  endpoints_changed: m.sso_connection_endpoints_changed
 }
 
 function ConnectionRow({
@@ -105,17 +103,9 @@ function ConnectionRow({
   update,
   remove,
   test
-}: {
-  readonly workspaceSlug: string
+}: ConnectionActions & {
   readonly connection: SsoConnection
-  readonly canUpdate: boolean
-  readonly canRemove: boolean
-  readonly testResult: ({ readonly providerId: string } & SsoTestResult) | null
-  readonly update: ReturnType<
-    typeof useServerAction<UpdateSsoConnectionInput, SsoConnection | null>
-  >
-  readonly remove: ReturnType<typeof useServerAction<string, boolean>>
-  readonly test: ReturnType<typeof useServerAction<string, SsoTestResult>>
+  readonly testResult: SsoTestResult | null
 }) {
   const busy = update.pending || test.pending || remove.pending
   return (
@@ -145,15 +135,14 @@ function ConnectionRow({
           {m.sso_connection_joins()} {roleLabel(connection.defaultWorkspaceRole)}
         </ItemDescription>
         {testResult === null ? null : (
-          <Alert variant={testResult.outcome === 'passed' ? 'default' : 'destructive'}>
-            <AlertTitle>
-              {testResult.outcome === 'passed'
-                ? m.sso_connection_test_passed()
-                : m.sso_connection_test_failed()}
-            </AlertTitle>
-            {testResult.outcome === 'failed' ? (
+          <Alert variant={testResult.outcome === 'failed' ? 'destructive' : 'default'}>
+            <AlertTitle>{testTitles[testResult.outcome]()}</AlertTitle>
+            {testResult.outcome === 'failed' && (
               <AlertDescription>{testResult.message}</AlertDescription>
-            ) : null}
+            )}
+            {testResult.outcome === 'endpoints_changed' && (
+              <AlertDescription>{m.sso_connection_endpoints_check()}</AlertDescription>
+            )}
           </Alert>
         )}
       </ItemContent>

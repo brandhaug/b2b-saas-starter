@@ -2,7 +2,7 @@
 
 The same capabilities exposed as MCP tools and resources for AI clients, with OAuth for people and API Tokens for scripts.
 
-Canonical: /en/docs/capability-interfaces/mcp-server
+Canonical: /docs/capability-interfaces/mcp-server
 Source: apps/web/content/docs/capability-interfaces/mcp-server.mdx
 Language: en
 
@@ -87,8 +87,6 @@ Both open the same route and draw from the `mcp` rate-limit bucket. Every write 
 
 * An API Token authorizes as its scopes (`read`, `write`, `admin`).
 * An OAuth write also requires a current matching consent granting `mcp:write`. Existing read-only grants never acquire writes automatically. The token authorizes as the Member: the API Worker verifies the token's signature against the web worker's JWKS, its issuer (`MCP_OAUTH_ISSUER`), audience (`MCP_RESOURCE_URL`) and expiry, reads the workspace from the token's `starter_workspace_*` claims, and resolves your membership in that workspace on every call. A member who leaves the workspace is refused on the next call; a role change applies on the next call. A token for workspace A cannot access workspace B. Revoked or changed consents invalidate previously issued write tokens through a consent ID/version binding. Token creation and replacement cannot grant permissions beyond the caller's authority.
-
-REST routes stay token-only. OAuth is the interactive path, not a second REST credential.
 
 ## Configuration
 

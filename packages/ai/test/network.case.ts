@@ -28,7 +28,7 @@ it('catches production adapter failure', () =>
       )
     ),
     (error) => {
-      expect(error.reason).toContain('Provider connection failed')
+      expect(error.reason).toBe('Assistant provider request failed.')
     }
   ))
 

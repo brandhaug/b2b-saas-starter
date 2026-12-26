@@ -192,9 +192,7 @@ export class WorkspaceMembership extends Context.Service<
  * plugin's error type, which is exactly the leak this avoids. Rejections are
  * classified by `makeBindingCaller`'s `callBinding`.
  *
- * Resolving to `void`, not to the plugin's response: the capability re-reads the
- * member from D1 after every call, because the plugin's own response shape is
- * not this package's contract. Handing the raw response back would leak it.
+ * Void results keep plugin responses private. Only changeRole rereads the member from D1.
  */
 export type WorkspaceMemberBinding = {
   readonly removeMember: (input: {

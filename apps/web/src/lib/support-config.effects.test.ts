@@ -12,6 +12,7 @@ const bindings = vi.hoisted(() => ({
   SERVICE_VERSION: '',
   GIT_COMMIT_SHA: ''
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The Worker runtime supplies this virtual module at deployment.
 vi.mock('cloudflare:workers', () => ({ env: bindings }))
 beforeEach(() => {
   bindings.SUPPORT_EMAIL = ''

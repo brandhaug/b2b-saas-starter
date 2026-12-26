@@ -29,7 +29,7 @@ export type WorkersAIBinding = {
 
 const decodeWorkersAnswer = Schema.decodeUnknownEffect(
   Schema.Struct({
-    response: Schema.optionalKey(Schema.String),
+    response: Schema.NonEmptyString,
     finish_reason: Schema.optionalKey(
       Schema.Literals(['stop', 'length', 'content_filter'])
     )
@@ -92,11 +92,6 @@ export function makeWorkersAIModel(
         )
       )
     )
-    if (!result.response) {
-      return yield* workersAiError(
-        new AiError.InvalidOutputError({ description: 'missing response text' })
-      )
-    }
     if (result.finish_reason !== undefined && result.finish_reason !== 'stop') {
       return yield* workersAiError(
         new AiError.InvalidOutputError({

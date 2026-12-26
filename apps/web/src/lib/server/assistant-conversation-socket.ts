@@ -1,3 +1,4 @@
+import { credentialFor } from './assistant-conversations.effects'
 import { Effect } from 'effect'
 import { AssistantConversations } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversations'
 import { runCapabilities } from '../capabilities'
@@ -27,12 +28,7 @@ export async function connectAssistantConversation(
         return yield* conversations.connect({
           conversationId,
           request,
-          credential: {
-            kind: 'session',
-            userId: session.user.id,
-            sessionId: session.session.id,
-            expiresAt: session.session.expiresAt.getTime()
-          }
+          credential: credentialFor(session)
         })
       }).pipe(
         Effect.catch((error) => {

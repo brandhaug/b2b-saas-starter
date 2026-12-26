@@ -49,6 +49,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 createdAt: '2026-06-10T06:00:00.000Z'
               },
               {
+                id: 'not_projection_joined',
+                workspaceId: WorkspaceId.make('wrk_member_contract'),
+                title: 'Joined workspace',
+                message: 'Visible to members.',
+                createdAt: '2026-06-10T05:00:00.000Z'
+              },
+              {
                 id: 'not_projection_other',
                 workspaceId: WorkspaceId.make('wrk_other'),
                 title: 'Other broadcast',
@@ -82,7 +89,12 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               })
             }
             const live = items.find((item) => item.workspace.id === 'wrk_live')
-            expect(live?.notificationCount).toBeGreaterThanOrEqual(2)
+            expect(live?.notificationCount).toBe(2)
+            expect(
+              items.find((item) => item.workspace.id === 'wrk_member_contract')
+                ?.notificationCount
+            ).toBe(1)
+            expect(items.map((item) => item.workspace.id)).not.toContain('wrk_other')
           })
       )
 

@@ -17,15 +17,18 @@ import { parseTableView, type TableViewField } from '@/lib/table-view'
  * The audit page's URL vocabulary: the keys the route's search schema accepts.
  * Filters live in the URL, every change re-runs the loader server-side.
  */
-export type WorkspaceAuditSearchUpdate = {
-  readonly actor?: string
-  readonly eventType?: string
-  readonly since?: string
-  readonly until?: string
-  readonly event?: string
-  readonly cursor?: string
-  readonly view?: string
-}
+export const AUDIT_SEARCH_KEYS = [
+  'actor',
+  'eventType',
+  'since',
+  'until',
+  'cursor',
+  'event',
+  'view'
+] as const
+type AuditKey = (typeof AUDIT_SEARCH_KEYS)[number]
+export type WorkspaceAuditSearchUpdate = Readonly<Partial<Record<AuditKey, string>>>
+export type AuditSearch = Readonly<Partial<Record<AuditKey, string | undefined>>>
 
 export type ApplyWorkspaceAuditSearch = (search: WorkspaceAuditSearchUpdate) => void
 
@@ -35,24 +38,9 @@ export type ApplyWorkspaceAuditSearch = (search: WorkspaceAuditSearchUpdate) => 
  * of the URL vocabulary fails to compile here instead of being stripped by the
  * route's search schema at runtime.
  */
-export function compact(search: {
-  readonly [K in keyof WorkspaceAuditSearchUpdate]?: string | undefined
-}): WorkspaceAuditSearchUpdate {
-  // Mutable build type — the search update's properties are readonly on the
-  // wire shape, but the compaction assembles the kept values into a new one.
-  const next: {
-    -readonly [K in keyof WorkspaceAuditSearchUpdate]: WorkspaceAuditSearchUpdate[K]
-  } = {}
-  const keys: ReadonlyArray<keyof WorkspaceAuditSearchUpdate> = [
-    'actor',
-    'eventType',
-    'since',
-    'until',
-    'cursor',
-    'event',
-    'view'
-  ]
-  for (const key of keys) {
+export function compact(search: AuditSearch): WorkspaceAuditSearchUpdate {
+  const next: Partial<Record<AuditKey, string>> = {}
+  for (const key of AUDIT_SEARCH_KEYS) {
     const value = search[key]
     if (value !== undefined && value !== '') {
       next[key] = value

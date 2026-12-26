@@ -1,9 +1,12 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { Effect } from 'effect'
+import { Effect, Deferred } from 'effect'
 import { expect, layer } from '@effect/vitest'
 
 import { AuditEventLog } from './audit-event-log.ts'
-import { AccountPreferencesService } from './account-preferences.ts'
+import {
+  LiveAccountPreferences,
+  AccountPreferencesService
+} from './account-preferences.ts'
 import {
   inWorkspace,
   LIVE_SUITE_TIMEOUT,
@@ -57,6 +60,48 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         }),
         { userId: UserId.make('usr_owner') }
       )
+    )
+
+    it.effect(
+      'commits only the first browser initialization after both read null',
+      () =>
+        inWorkspace(
+          'live-lab',
+          Effect.gen(function* () {
+            const audit = yield* AuditEventLog
+            const ready = yield* Deferred.make<undefined>()
+            let arrived = 0
+            const gated = AuditEventLog.of({
+              ...audit,
+              prepareRecord: (...args) =>
+                Effect.gen(function* () {
+                  if (++arrived === 2) {
+                    yield* Deferred.succeed(ready, undefined)
+                  }
+                  yield* Deferred.await(ready)
+                  return yield* audit.prepareRecord(...args)
+                })
+            })
+            const preferences = yield* AccountPreferencesService.pipe(
+              Effect.provide(LiveAccountPreferences),
+              Effect.provideService(AuditEventLog, gated)
+            )
+            const userId = UserId.make('usr_alice')
+            const results = yield* Effect.forEach(
+              ['Europe/Oslo', 'America/New_York'],
+              (timeZone) =>
+                preferences.set({ userId, timeZone, initializeTimeZone: true }),
+              { concurrency: 2 }
+            )
+            expect(results[0]).toEqual(results[1])
+            expect(
+              (yield* audit.listGlobal).filter(
+                (event) =>
+                  event.targetId === userId && event.eventType === 'auth.user_updated'
+              )
+            ).toHaveLength(1)
+          })
+        )
     )
 
     it.effect('refuses an unknown timezone without touching the account', () =>

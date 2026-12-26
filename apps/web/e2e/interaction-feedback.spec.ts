@@ -53,11 +53,16 @@ test('pointer press feedback respects reduced motion and keyboard activation', a
   await page.mouse.down()
   await expect(search).toHaveCSS('transform', 'none')
   await page.mouse.up()
+  const dialog = page.getByRole('dialog', { name: 'Command menu' })
+  await expect(dialog).toBeVisible()
   await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
   await search.focus()
   await page.keyboard.down('Space')
   await expect(search).toHaveCSS('transform', 'none')
   await page.keyboard.up('Space')
+  await expect(dialog).toBeVisible()
 })
 
 test('reduced-motion drawers preserve a fade without positional movement', async ({

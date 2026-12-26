@@ -77,7 +77,6 @@ describe('best-effort publication evidence', () => {
           { service: 'web', event: 'notification.create' },
           enqueueInstantEmails(
             {
-              send: () => Promise.resolve(),
               sendBatch: () => Promise.reject(new Error('private-provider-diagnostic'))
             },
             preferences,
@@ -106,7 +105,7 @@ describe('best-effort publication evidence', () => {
         yield* withRequestScope(
           { service: 'web', event: 'notification.create' },
           enqueueInstantEmails(
-            { send: () => Promise.resolve(), sendBatch: () => Promise.resolve() },
+            { sendBatch: () => Promise.resolve() },
             {
               ...preferences,
               resolveForUsers: () =>
@@ -141,7 +140,7 @@ describe('best-effort publication evidence', () => {
       yield* withRequestScope(
         { service: 'web', event: 'notification.create' },
         enqueueInstantEmails(
-          { send: () => Promise.resolve(), sendBatch: () => Promise.resolve() },
+          { sendBatch: () => Promise.resolve() },
           preferences,
           notification
         )

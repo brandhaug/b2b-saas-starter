@@ -2,7 +2,7 @@
 
 How the web worker, API worker, background worker, D1, conversation Durable Objects, and Effect capabilities fit together.
 
-Canonical: /en/docs/architecture/overview
+Canonical: /docs/architecture/overview
 Source: apps/web/content/docs/architecture/overview\.mdx
 Language: en
 

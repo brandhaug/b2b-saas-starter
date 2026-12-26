@@ -8,11 +8,13 @@ import { describe, expect, it, vi } from '@effect/vitest'
 import { Deferred, Effect, Fiber, Layer, Redacted, Schema } from 'effect'
 import { TestClock } from 'effect/testing'
 import { wireHttpClient, type WireRequest } from '@b2b-saas-starter/failure/http-client'
+import { narrowedCauseTag } from '@b2b-saas-starter/failure/narrowing'
 
 import { billingOptionsFromEnv } from './billing-config.ts'
 import { WideEventLoggerLive, withRequestScope } from '@b2b-saas-starter/logger'
 
 import {
+  createStripeBillingPortalSession,
   createStripeCheckoutSession,
   createStripeCustomer,
   retrieveStripeCheckoutSession,
@@ -197,15 +199,55 @@ describe('Stripe provider adapter', () => {
     }).pipe(Effect.provide(wireHttpClient(wire)))
   })
 
+  it.effect(
+    'retains schema attribution for malformed JSON and invalid hosted sessions',
+    () =>
+      Effect.gen(function* () {
+        const secretKey = Redacted.make('sk_test')
+        const invalidJson = yield* retrieveStripeCustomer({
+          secretKey,
+          customerId: 'cus_test'
+        }).pipe(
+          Effect.flip,
+          Effect.provide(wireHttpClient(() => new Response('private invalid JSON')))
+        )
+        expect(invalidJson.reason).toBe('stripe invalid response:200')
+        expect(narrowedCauseTag(invalidJson)).toBe('SchemaError')
+        const checkout = yield* Effect.flip(
+          retrieveStripeCheckoutSession({ secretKey, sessionId: 'cs_test' })
+        )
+        expect(checkout.reason).toBe('stripe invalid checkout response:200')
+        expect(narrowedCauseTag(checkout)).toBe('SchemaError')
+        const portal = yield* Effect.flip(
+          createStripeBillingPortalSession({
+            secretKey,
+            customerId: 'cus_test',
+            returnUrl: 'https://example.test/'
+          })
+        )
+        expect(portal.reason).toBe('stripe invalid session response:200')
+        expect(narrowedCauseTag(portal)).toBe('SchemaError')
+      }).pipe(Effect.provide(wireHttpClient(() => jsonResponse({}))))
+  )
+
   // Live services: the console logger writes to the platform console, not TestConsole.
-  it.live(
-    'names the transport failure behind stripe request failed on the wide event',
-    () => {
+  for (const { wire, reason, causeTag } of [
+    {
+      wire: () => Promise.reject(new Error('connect ECONNREFUSED')),
+      reason: 'stripe request failed',
+      causeTag: 'HttpClientError'
+    },
+    {
+      wire: () => jsonResponse({}),
+      reason: 'stripe customer.retrieve invalid response',
+      causeTag: 'SchemaError'
+    }
+  ]) {
+    it.live(`names the ${causeTag} behind a customer failure on the wide event`, () => {
       const lines: Array<string> = []
       const errors = vi
         .spyOn(console, 'error')
         .mockImplementation((line: string) => lines.push(line))
-      const wire = vi.fn(() => Promise.reject(new Error('connect ECONNREFUSED')))
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(
           withRequestScope(
@@ -217,13 +259,13 @@ describe('Stripe provider adapter', () => {
           )
         )
         expect(exit).toMatchObject({
-          cause: { reasons: [{ error: { reason: 'stripe request failed' } }] }
+          cause: { reasons: [{ error: { reason } }] }
         })
         expect(lines).toHaveLength(1)
         expect(decodeLine(lines[0] ?? '')).toMatchObject({
           annotations: {
             errorTag: 'CapabilityUnavailable',
-            causeTag: 'HttpClientError'
+            causeTag
           }
         })
       }).pipe(
@@ -232,8 +274,8 @@ describe('Stripe provider adapter', () => {
         ),
         Effect.ensuring(Effect.sync(() => errors.mockRestore()))
       )
-    }
-  )
+    })
+  }
 
   it.effect('reads authoritative subscription price and seat quantity', () => {
     const wire = vi.fn(() =>
@@ -265,21 +307,40 @@ describe('Stripe provider adapter', () => {
     }).pipe(Effect.provide(wireHttpClient(wire)))
   })
 
+  it.effect('classifies a non-JSON Stripe outage before decoding customer data', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        retrieveStripeCustomer({
+          secretKey: Redacted.make('sk_test_secret'),
+          customerId: 'cus_1'
+        })
+      )
+      expect(error.reason).toBe('stripe customer.retrieve http:503')
+    }).pipe(
+      Effect.provide(wireHttpClient(() => new Response('unavailable', { status: 503 })))
+    )
+  )
+
   it.effect(
     'makes seat quantity writes idempotent and rejects provider status failures',
     () => {
       const requests: Array<SentRequest> = []
       function wire(url: string, request: WireRequest) {
         requests.push({ ...request, url })
+        if (requests.length > 1) {
+          return new Response('unavailable', { status: 503 })
+        }
         return jsonResponse({ id: 'si_1' })
       }
       return Effect.gen(function* () {
-        yield* updateStripeSubscriptionItemQuantity({
+        const write = updateStripeSubscriptionItemQuantity({
           secretKey: Redacted.make('sk_test_secret'),
           subscriptionItemId: 'si_1',
           quantity: 5,
           idempotencyKey: 'seat-sync-wrk_1-5'
         })
+        yield* write
+        expect((yield* Effect.flip(write)).reason).toBe('stripe http:503')
         expect(requests[0]?.headers).toMatchObject({
           'idempotency-key': 'seat-sync-wrk_1-5'
         })
@@ -355,10 +416,23 @@ describe('Stripe webhook signature verification', () => {
       .join('')
   }
 
-  it('accepts a matching v1 from either side of a rotated signature list', async () => {
+  it('rejects tampering and wrong secrets and accepts either rotated v1 signature', async () => {
     const payload = '{"type":"checkout.session.completed"}'
     const valid = await signature('whsec_test', payload, nowSeconds)
     const invalid = '0'.repeat(valid.length)
+    const header = `t=${nowSeconds},v1=${valid}`
+    await expect(
+      verifyStripeSignature(
+        { secret: Redacted.make('whsec_other'), payload, header },
+        fixedNow
+      )
+    ).resolves.toBe(false)
+    await expect(
+      verifyStripeSignature(
+        { secret: Redacted.make('whsec_test'), payload: '{"type":"tampered"}', header },
+        fixedNow
+      )
+    ).resolves.toBe(false)
 
     for (const v1s of [
       [valid, invalid],
@@ -405,6 +479,10 @@ describe('Stripe webhook signature verification', () => {
     for (const header of [
       '',
       'garbage',
+      null,
+      'v1=abc',
+      't=123',
+      't=abc,v1=zz',
       `t=${nowSeconds},v0=${valid}`,
       `t=abc,v1=${valid}`
     ]) {

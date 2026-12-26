@@ -53,6 +53,7 @@ it.effect(
       expect(work).not.toHaveBeenCalled()
       expect(message.ack).not.toHaveBeenCalled()
       expect(message.retry).toHaveBeenCalledOnce()
+      expect(message.retry).toHaveBeenCalledWith({ delaySeconds: 60 })
       yield* Effect.promise(() => consumeBatch({}, batch, work))
       expect(message.ack).toHaveBeenCalledOnce()
     })

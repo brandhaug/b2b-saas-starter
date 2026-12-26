@@ -18,7 +18,7 @@ import {
   toRoutingDecision,
   type SsoConnection,
   type SsoConnectionDetail,
-  type SsoRoutingFields,
+  type SsoSignInTarget,
   type WorkspaceSsoBinding
 } from './workspace-sso-connections.ts'
 
@@ -54,13 +54,6 @@ const StoredConfig = Schema.Struct({
 const StoredConfigJson = Schema.fromJsonString(StoredConfig)
 const readStoredConfig = Schema.decodeUnknownOption(StoredConfigJson)
 
-function storedConfig(raw: string | null): Option.Option<typeof StoredConfig.Type> {
-  if (raw === null) {
-    return Option.none()
-  }
-  return readStoredConfig(raw)
-}
-
 /** The wire protocol a stored row speaks, decided once. */
 function protocolOf(row: { readonly samlConfig: string | null }): 'oidc' | 'saml' {
   if (row.samlConfig === null) {
@@ -70,9 +63,9 @@ function protocolOf(row: { readonly samlConfig: string | null }): 'oidc' | 'saml
 }
 
 /** The routing fields the shared sign-in resolution reads off a stored row. */
-function routingFields(row: ConnectionRow): SsoRoutingFields {
+function routingFields(row: ConnectionRow): SsoSignInTarget {
   return {
-    id: row.providerId,
+    providerId: row.providerId,
     protocol: protocolOf(row),
     domain: row.domain,
     workspaceId: row.workspaceId,
@@ -88,7 +81,7 @@ function routingFields(row: ConnectionRow): SsoRoutingFields {
  * practice: no read path composes them.
  */
 function toConnection(row: ConnectionRow): SsoConnection {
-  const config = storedConfig(row.oidcConfig)
+  const config = readStoredConfig(row.oidcConfig)
   let clientIdLastFour: string | null = null
   if (Option.isSome(config) && config.value.clientId !== undefined) {
     clientIdLastFour = config.value.clientId.slice(-4)
@@ -158,10 +151,10 @@ function samlDetail(
 function toDetail(row: ConnectionRow): SsoConnectionDetail {
   const protocol = protocolOf(row)
   if (protocol === 'saml') {
-    const config = storedConfig(row.samlConfig)
+    const config = readStoredConfig(row.samlConfig)
     return { ...toConnection(row), oidc: null, saml: samlDetail(config) }
   }
-  const config = storedConfig(row.oidcConfig)
+  const config = readStoredConfig(row.oidcConfig)
   return { ...toConnection(row), oidc: oidcDetail(config), saml: null }
 }
 

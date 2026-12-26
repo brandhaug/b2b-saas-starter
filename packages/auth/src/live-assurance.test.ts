@@ -9,6 +9,7 @@ import { vi } from 'vite-plus/test'
 import { Auth } from './index.ts'
 import { decodeUriSecret, nextTotpCode } from './test-totp.ts'
 import {
+  requireStoredSession,
   buildAuthLayer,
   enableTotp,
   provisionAuthD1,
@@ -50,20 +51,7 @@ function headersOf(headers: Headers) {
 }
 
 function readSession(headers: Headers) {
-  return Effect.gen(function* () {
-    const auth = yield* Auth.Tag
-    const current = yield* auth.api.getSession({ headers })
-    if (!current) {
-      return yield* Effect.die('Expected session')
-    }
-    const [stored] = yield* Effect.promise(() =>
-      provisioned.db.select().from(session).where(eq(session.id, current.session.id))
-    )
-    if (!stored) {
-      return yield* Effect.die('Expected stored session')
-    }
-    return stored
-  })
+  return requireStoredSession(provisioned.db, headers)
 }
 
 function backupChallenge(email: string) {

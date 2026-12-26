@@ -9,7 +9,9 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 
 export const Route = createFileRoute('/purchase')({
   validateSearch: purchaseSearch,
-  loaderDeps: ({ search }) => ({ intent: purchaseIntent(search.plan) }),
+  loaderDeps: ({ search }) => ({
+    intent: purchaseIntent(search.plan, search.interval)
+  }),
   beforeLoad: async ({ location }) => ({
     session: await requireSession(location.href)
   }),
@@ -25,7 +27,8 @@ export const Route = createFileRoute('/purchase')({
 function PurchaseRoute() {
   const { purchase, turnstileSiteKey } = Route.useLoaderData()
   const { session } = Route.useRouteContext()
-  const intent = purchaseIntent(Route.useSearch().plan)
+  const { plan, interval } = Route.useSearch()
+  const intent = purchaseIntent(plan, interval)
   return (
     <PurchasePage
       purchase={purchase}

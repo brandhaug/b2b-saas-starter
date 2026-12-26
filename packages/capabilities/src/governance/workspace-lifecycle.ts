@@ -3,7 +3,7 @@ import { AssistantDirectory } from '../assistant/directory.ts'
 import { Billing } from '../billing/billing.ts'
 import { Database } from '@b2b-saas-starter/db/service'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
-import { Context, Effect, Layer, Schema } from 'effect'
+import { Context, Effect, Layer } from 'effect'
 import { eq } from 'drizzle-orm'
 import { WorkspaceChangeRejected } from '../errors.ts'
 import {
@@ -24,17 +24,13 @@ import {
   recordSecurityEvidence,
   type SecurityEvidenceSink
 } from './security-recovery-evidence.ts'
-import { Workspace, toWorkspace } from './workspace-identity.ts'
+import { type Workspace, toWorkspace } from './workspace-identity.ts'
 import {
   WorkspaceSuspensionService,
   type WorkspaceSuspended
 } from './workspace-suspension.ts'
 
-export const CreatedWorkspace = Schema.Struct({
-  ...Workspace.fields,
-  planId: Schema.String
-})
-export type CreatedWorkspace = typeof CreatedWorkspace.Type
+export type CreatedWorkspace = Workspace
 
 /**
  * Who is creating. The creator's user id rides in the input because a
@@ -150,8 +146,7 @@ export function LiveWorkspaceLifecycle(
           const workspace = yield* readBySlug(input.slug)
           // Identity-keyed: no `WorkspaceContext` to read the attribution
           // from, so this one names the created workspace and its creator
-          // directly. The ADR 0051 non-atomicity `recordInWorkspace`
-          // documents applies here too.
+          // directly (ADR 0051).
           yield* recordCompletedAudit(
             audit,
             {

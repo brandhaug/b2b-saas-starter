@@ -1,7 +1,7 @@
 // Exercise serialized vendor outputs with real SDKs; fetch/transport are the capture boundaries.
 // Effect runtime bridges the promise-native telemetry HTTP transports under test.
 // oxlint-disable effect/noAsyncFunction, effect/noGlobals, starter/no-run-promise-in-tests
-import { Effect, Metric } from 'effect'
+import { Effect, Metric, Predicate, Schema } from 'effect'
 import { HttpClient, FetchHttpClient } from 'effect/http'
 import { describe, expect, it, vi } from 'vite-plus/test'
 import { withHttpInvocation } from './invocation.ts'
@@ -15,20 +15,14 @@ import {
 import { diagnosticErrorSummary, diagnosticFields } from './sanitization.ts'
 import { orUnavailable } from '@b2b-saas-starter/failure/capability'
 
-async function requestBody(init: RequestInit | undefined): Promise<string> {
-  const bytes = new Uint8Array(await new Response(init?.body).arrayBuffer())
-  if (new Headers(init?.headers).get('content-encoding') === 'gzip') {
-    const stream = new Response(bytes).body
-    if (stream) {
-      return new Response(stream.pipeThrough(new DecompressionStream('gzip'))).text()
-    }
-  }
-  return new TextDecoder().decode(bytes)
-}
+import { requestBody } from './otlp-test-support.ts'
 
+const decodePayload = Schema.decodeUnknownSync(Schema.fromJsonString(Schema.Json))
 const secret = 'SENSITIVE_SENTINEL_9'
 const traceId = '0af7651916cd43dd8448eb211c80319c'
 const sensitive = {
+  constructor: secret,
+  toString: secret,
   authorization: `Bearer ${secret}`,
   cookie: `session=${secret}`,
   password: secret,
@@ -70,6 +64,8 @@ describe('telemetry output policy', () => {
       billingUnresolvedMs: 900_001,
       billingTerminalFailure: true,
       billingDriftCount: 2,
+      billingConflictCount: 1,
+      billingDelayedCount: 3,
       candidates: 4,
       digests: 3,
       sent: 2,
@@ -77,7 +73,8 @@ describe('telemetry output policy', () => {
       notificationId: 'ntf_1',
       recipientUserId: 'usr_2',
       operation: 'billing.reconcile',
-      notificationEmailEnqueueReason: 'queue_rejected',
+      apiTokenLastUsed: 'failed',
+      notificationEmailEnqueueReason: 'recipients_unavailable',
       turnstileUnavailable: 'status_5xx',
       rateLimitCapacityRefused: true
     }
@@ -114,10 +111,30 @@ describe('telemetry output policy', () => {
         }
       })
       const emitted = payloads.join(',')
-      for (const [key, value] of Object.entries(facts)) {
-        expect(emitted).toContain(`"key":"${key}"`)
-        expect(emitted).toContain(String(value))
-      }
+      const attributes = expect.arrayContaining(
+        Object.entries(facts).map(([key, value]) => {
+          if (Predicate.isNumber(value)) {
+            return { key, value: { intValue: value } }
+          }
+          if (Predicate.isBoolean(value)) {
+            return { key, value: { boolValue: value } }
+          }
+          return { key, value: { stringValue: value } }
+        })
+      )
+      expect(payloads.map((body) => decodePayload(body))).toContainEqual(
+        expect.objectContaining({
+          resourceLogs: [
+            expect.objectContaining({
+              scopeLogs: [
+                expect.objectContaining({
+                  logRecords: [expect.objectContaining({ attributes })]
+                })
+              ]
+            })
+          ]
+        })
+      )
       expect(lines.join(',') + emitted).not.toContain(secret)
       expect(emitted).toContain('starter.requests')
     } finally {
@@ -275,13 +292,13 @@ describe('telemetry output policy', () => {
   })
 
   it('keeps a defect findable by name and frame without exporting its message', () => {
-    const summary = diagnosticErrorSummary(
-      [
-        `TypeError: cannot read ${secret} of undefined`,
-        '    at buildExport (/worker/src/queue-consumer.ts:118:9)',
-        '    at async run (/worker/src/index.ts:12:3)'
-      ].join('\n')
-    )
+    const error = new TypeError(`cannot read ${secret} of undefined`)
+    error.stack = [
+      error.toString(),
+      '    at buildExport (/worker/src/queue-consumer.ts:118:9)',
+      '    at async run (/worker/src/index.ts:12:3)'
+    ].join('\n')
+    const summary = diagnosticErrorSummary(error)
     expect(summary).toBe('TypeError-queue-consumer.ts-118-9')
     // The summary is scalar-allowlist shaped, so it survives console and OTLP serialization
     // instead of being dropped alongside the message it deliberately omits.
@@ -297,9 +314,28 @@ describe('telemetry output policy', () => {
     // A frame whose file is a data URL carries a payload, not a location.
     expect(
       diagnosticErrorSummary(
-        `Error: boom\n    at run (data:text/javascript,${secret}:1:1)`
+        Object.assign(new Error('boom'), {
+          stack: `Error: boom\n    at run (data:text/javascript,${secret}:1:1)`
+        })
       )
     ).toBe('Error')
+  })
+
+  it('does not mistake message text for a source location', async () => {
+    const error = new Error(`rejected\n    at route (/foo/${secret}.ts:12:34)`)
+    const output = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await Effect.runPromise(
+        Effect.exit(
+          withRequestScope({ service: 'api', event: 'api.request' }, Effect.die(error))
+        ).pipe(Effect.provide(WideEventLoggerLive))
+      )
+      expect(output).toHaveBeenCalledOnce()
+      expect(output.mock.calls[0]?.[0]).toContain('errorSummary')
+      expect(output.mock.calls[0]?.[0]).not.toContain(secret)
+    } finally {
+      output.mockRestore()
+    }
   })
 
   it('removes nested exceptions and annotation content from console and all OTLP signals', async () => {

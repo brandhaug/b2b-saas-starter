@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen } from '@testing-library/react'
 import { describe, expect, it } from 'vite-plus/test'
+import { deferred } from '@/test/deferred'
 import { renderWithRouter } from '@/test/router-harness'
 import { SsoPanel, type SsoPanelPorts } from '@/components/sso-panel'
 import { type SsoConnection } from '@b2b-saas-starter/capabilities/governance/workspace-sso-connections'
@@ -42,12 +43,15 @@ function recordingPorts({
   const calls = {
     create: new Array<unknown>(),
     update: new Array<unknown>(),
+    createCalled: deferred<undefined>(),
+    updateCalled: deferred<undefined>(),
     remove: new Array<unknown>(),
     test: new Array<unknown>()
   }
   const ports: SsoPanelPorts = {
     create: (input) => {
       calls.create.push(input)
+      calls.createCalled.resolve(undefined)
       if (createRejects) {
         return Promise.reject(new Error('The identity provider refused'))
       }
@@ -59,6 +63,7 @@ function recordingPorts({
     },
     update: (input) => {
       calls.update.push(input)
+      calls.updateCalled.resolve(undefined)
       // Only the fields the assertion reads come back; the panel never uses
       // this value, so a partial echo is enough for the double.
       return Promise.resolve(disabledExample)
@@ -98,6 +103,22 @@ async function renderPanel(
   return { ...rendered, calls }
 }
 
+async function submitOidc() {
+  fireEvent.change(await screen.findByLabelText('Email domain'), {
+    target: { value: 'northwind.test' }
+  })
+  fireEvent.change(screen.getByLabelText('Issuer'), {
+    target: { value: '  https://login.northwind.test  ' }
+  })
+  fireEvent.change(screen.getByLabelText('Client ID'), {
+    target: { value: 'client-wxyz' }
+  })
+  fireEvent.change(screen.getByLabelText('Client secret'), {
+    target: { value: 'sekrit' }
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
+}
+
 describe('SsoPanel', () => {
   it('shows the connection with its write-only credential echo', async () => {
     await renderPanel()
@@ -119,6 +140,17 @@ describe('SsoPanel', () => {
     expect(await screen.findByText('no such issuer')).not.toBeNull()
   })
 
+  it('flags endpoint changes without claiming sign-in has failed', async () => {
+    await renderPanel([disabledExample], OWNER, {
+      testResult: { outcome: 'endpoints_changed' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Test' }))
+    expect(
+      await screen.findByText('The provider lists different endpoints.')
+    ).not.toBeNull()
+    expect(screen.queryByText('Connection test failed.')).toBeNull()
+  })
+
   it('reports a passed test without a failure message', async () => {
     await renderPanel([disabledExample], OWNER, {
       testResult: { outcome: 'passed' }
@@ -131,7 +163,8 @@ describe('SsoPanel', () => {
   it('enable toggles call the update port with the flip', async () => {
     const { calls } = await renderPanel()
     fireEvent.click(screen.getByRole('button', { name: 'Enable' }))
-    await waitFor(() => expect(calls.update).toHaveLength(1))
+    await calls.updateCalled.promise
+    expect(calls.update).toHaveLength(1)
     expect(calls.update[0]).toMatchObject({
       workspaceSlug: 'starter-lab',
       providerId: 'sso_example_oidc',
@@ -142,7 +175,8 @@ describe('SsoPanel', () => {
   it('flipping require-SSO updates the toggle flag', async () => {
     const { calls } = await renderPanel()
     fireEvent.click(screen.getByRole('switch'))
-    await waitFor(() => expect(calls.update).toHaveLength(1))
+    await calls.updateCalled.promise
+    expect(calls.update).toHaveLength(1)
     expect(calls.update[0]).toMatchObject({ requireSso: true })
   })
 
@@ -161,20 +195,9 @@ describe('SsoPanel', () => {
 
   it('submits an OIDC connection with the form’s fields', async () => {
     const { calls } = await renderPanel([])
-    fireEvent.change(await screen.findByLabelText('Email domain'), {
-      target: { value: 'northwind.test' }
-    })
-    fireEvent.change(screen.getByLabelText('Issuer'), {
-      target: { value: 'https://login.northwind.test' }
-    })
-    fireEvent.change(screen.getByLabelText('Client ID'), {
-      target: { value: 'client-wxyz' }
-    })
-    fireEvent.change(screen.getByLabelText('Client secret'), {
-      target: { value: 'sekrit' }
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
-    await waitFor(() => expect(calls.create).toHaveLength(1))
+    await submitOidc()
+    await calls.createCalled.promise
+    expect(calls.create).toHaveLength(1)
     expect(calls.create[0]).toMatchObject({
       workspaceSlug: 'starter-lab',
       protocol: 'oidc',
@@ -193,13 +216,14 @@ describe('SsoPanel', () => {
       target: { value: 'northwind.test' }
     })
     fireEvent.change(screen.getByLabelText('Metadata URL'), {
-      target: { value: 'https://login.northwind.test/saml/metadata' }
+      target: { value: '  https://login.northwind.test/saml/metadata  ' }
     })
     fireEvent.change(screen.getByLabelText('Or paste the metadata XML'), {
       target: { value: '<EntityDescriptor>…</EntityDescriptor>' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
-    await waitFor(() => expect(calls.create).toHaveLength(1))
+    await calls.createCalled.promise
+    expect(calls.create).toHaveLength(1)
     // The URL wins whole: no metadataXml key rides along (the server schema
     // demands exactly one source).
     expect(calls.create[0]).toEqual({
@@ -209,6 +233,31 @@ describe('SsoPanel', () => {
       metadataUrl: 'https://login.northwind.test/saml/metadata',
       defaultWorkspaceRole: 'member'
     })
+  })
+
+  it('trims pasted SAML metadata and omits hidden OIDC credentials', async () => {
+    const { calls } = await renderPanel([])
+    fireEvent.change(await screen.findByLabelText('Client secret'), {
+      target: { value: 'private' }
+    })
+    fireEvent.click(screen.getByText('SAML'))
+    fireEvent.change(screen.getByLabelText('Email domain'), {
+      target: { value: ' northwind.test ' }
+    })
+    fireEvent.change(screen.getByLabelText('Or paste the metadata XML'), {
+      target: { value: '  <EntityDescriptor/>  ' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
+    await calls.createCalled.promise
+    expect(calls.create).toEqual([
+      {
+        workspaceSlug: 'starter-lab',
+        protocol: 'saml',
+        domain: 'northwind.test',
+        metadataXml: '<EntityDescriptor/>',
+        defaultWorkspaceRole: 'member'
+      }
+    ])
   })
 
   it('blocks SAML submission when neither metadata source is filled', async () => {
@@ -230,19 +279,7 @@ describe('SsoPanel', () => {
 
   it('keeps the values when the create fails', async () => {
     await renderPanel([], OWNER, { createRejects: true })
-    fireEvent.change(screen.getByLabelText('Email domain'), {
-      target: { value: 'northwind.test' }
-    })
-    fireEvent.change(screen.getByLabelText('Issuer'), {
-      target: { value: 'https://login.northwind.test' }
-    })
-    fireEvent.change(screen.getByLabelText('Client ID'), {
-      target: { value: 'client-wxyz' }
-    })
-    fireEvent.change(screen.getByLabelText('Client secret'), {
-      target: { value: 'sekrit' }
-    })
-    fireEvent.click(screen.getByRole('button', { name: 'Add connection' }))
+    await submitOidc()
     expect(await screen.findByText('Failed to add the connection')).not.toBeNull()
     expect(screen.getByLabelText('Email domain')).toHaveProperty(
       'value',

@@ -14,6 +14,7 @@ import {
   exportStorage,
   jsonBody,
   mcpClient,
+  callMcpTool as call,
   readyExport,
   seededWebHandler
 } from './test-utils.ts'
@@ -28,14 +29,6 @@ const env = {
 }
 const archive = new Uint8Array(gzipSync('workspace export'))
 
-const envelope = Schema.Struct({
-  result: Schema.Struct({
-    isError: Schema.optional(Schema.Boolean),
-    content: Schema.Array(
-      Schema.Struct({ type: Schema.Literal('text'), text: Schema.String })
-    )
-  })
-})
 const record = Schema.Struct({ id: Schema.String })
 const createdToken = Schema.Struct({
   id: Schema.String,
@@ -49,20 +42,6 @@ const queued = Schema.Struct({
 const secret = Schema.Struct({ signingSecret: Schema.String })
 const link = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
 
-function call(
-  client: ReturnType<typeof mcpClient>,
-  name: string,
-  args: Schema.Json = {}
-) {
-  return Effect.promise(() => client.rpc('tools/call', { name, arguments: args })).pipe(
-    Effect.flatMap((response) => jsonBody(response, Schema.Json)),
-    Effect.flatMap((body) => {
-      expect(body).toHaveProperty('result')
-      return Schema.decodeUnknownEffect(envelope)(body)
-    }),
-    Effect.map((body) => body.result)
-  )
-}
 function success<S extends Schema.Top>(
   client: ReturnType<typeof mcpClient>,
   name: string,

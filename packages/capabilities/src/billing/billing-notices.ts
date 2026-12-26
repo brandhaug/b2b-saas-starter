@@ -52,12 +52,17 @@ export function lifecycleNotices(
     next.firstFailedAt === null &&
     next.lastPaymentAt !== null
   ) {
+    let message =
+      'Payment succeeded. Paid access remains unavailable. Open Billing to review your subscription.'
+    if (effective.paid) {
+      message =
+        'Payment succeeded and the subscribed plan is available again. Any administrative suspension remains in effect.'
+    }
     notices.push({
       key: `recovered:${next.subscriptionId}:${next.lastPaymentAt}`,
       type: 'payment_recovered',
       title: 'Subscription payment recovered',
-      message:
-        'Payment succeeded and the subscribed plan is available again. Any administrative suspension remains in effect.'
+      message
     })
   }
   return notices

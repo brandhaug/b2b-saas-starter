@@ -1,4 +1,5 @@
 /* oxlint-disable anti-slop/no-runtime-typeof -- This regression tests the SDK's browser-constructor capability check. */
+import { waitForHydration } from './hydration'
 import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 import {
@@ -64,9 +65,7 @@ async function exercisePasskeyLifecycle(page: Page, context: BrowserContext) {
   const initialName = `E2E key ${identity}`
   const renamedName = `Renamed key ${identity}`
   await addVirtualAuthenticator(context)
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await expect(page.getByRole('heading', { name: 'Passkeys', level: 2 })).toBeVisible()
   await expect(page.getByText(/E2E shared authentication/).first()).toBeVisible()
   await page.getByLabel('Name a new passkey').fill(initialName)
@@ -94,14 +93,10 @@ async function exercisePasskeyLifecycle(page: Page, context: BrowserContext) {
   // SSR can expose the heading before the sign-in navigation has finished.
   // Wait for that destination before starting an unrelated full-page visit.
   await page.waitForURL('**/workspaces/starter-lab/settings')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
 
   await page.goto('/account')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page
     .getByRole('button', { name: `Remove ${renamedName} passkey`, exact: true })
     .click()

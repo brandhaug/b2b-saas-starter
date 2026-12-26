@@ -2,7 +2,7 @@
 
 Owner, admin, and member; the three Workspace Roles in the starter.
 
-Canonical: /en/docs/governance/workspace-roles
+Canonical: /docs/governance/workspace-roles
 Source: apps/web/content/docs/governance/workspace-roles.mdx
 Language: en
 

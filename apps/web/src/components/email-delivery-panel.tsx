@@ -38,58 +38,34 @@ export function EmailDeliveryPanel({
 
 function deliveryStatus(row: EmailDeliveryRow) {
   if (row.unconfirmed) {
-    return m.email_delivery_unconfirmed()
+    return 'unconfirmed'
   }
-  switch (row.status) {
-    case 'accepted': {
-      return m.email_delivery_accepted()
-    }
-    case 'delivered': {
-      return m.email_delivery_delivered()
-    }
-    case 'temporary_failure':
-    case 'delayed': {
-      return m.email_delivery_delayed()
-    }
-    case 'failed': {
-      return m.email_delivery_failed()
-    }
-    case 'suppressed': {
-      return m.email_delivery_suppressed()
-    }
-    case 'ambiguous': {
-      return m.email_delivery_ambiguous()
-    }
-    case 'logged': {
-      return m.email_delivery_logged()
-    }
-    case 'queued': {
-      return m.email_delivery_queued()
-    }
-  }
+  return row.status === 'temporary_failure' ? 'delayed' : row.status
 }
 
-function purposeLabel(purpose: EmailDeliveryRow['purpose']) {
-  switch (purpose) {
-    case 'verification': {
-      return m.email_delivery_verification()
-    }
-    case 'recovery': {
-      return m.email_delivery_recovery()
-    }
-    case 'security': {
-      return m.email_delivery_security()
-    }
-    case 'invitation': {
-      return m.email_delivery_invitation()
-    }
-    case 'notification': {
-      return m.email_delivery_notification()
-    }
-    case 'digest': {
-      return m.email_delivery_digest()
-    }
-  }
+const statusLabels = {
+  accepted: m.email_delivery_accepted,
+  delivered: m.email_delivery_delivered,
+  delayed: m.email_delivery_delayed,
+  failed: m.email_delivery_failed,
+  suppressed: m.email_delivery_suppressed,
+  ambiguous: m.email_delivery_ambiguous,
+  unconfirmed: m.email_delivery_unconfirmed,
+  logged: m.email_delivery_logged,
+  queued: m.email_delivery_queued
+} satisfies Record<ReturnType<typeof deliveryStatus>, () => string>
+
+const purposeLabels = {
+  verification: m.email_delivery_verification,
+  recovery: m.email_delivery_recovery,
+  security: m.email_delivery_security,
+  invitation: m.email_delivery_invitation,
+  notification: m.email_delivery_notification,
+  digest: m.email_delivery_digest
+} satisfies Record<EmailDeliveryRow['purpose'], () => string>
+
+function options(labels: Record<string, () => string>) {
+  return Object.entries(labels).map(([value, label]) => ({ value, label: label() }))
 }
 
 function failureReason(reason: string | null) {
@@ -115,6 +91,12 @@ function failureReason(reason: string | null) {
     case 'transport_unavailable': {
       return m.email_delivery_reason_unavailable()
     }
+    case 'render_failed': {
+      return m.email_delivery_reason_render_failed()
+    }
+    case 'acceptance_unknown': {
+      return m.email_delivery_reason_acceptance_unknown()
+    }
     case 'timeout': {
       return m.email_delivery_reason_timeout()
     }
@@ -134,7 +116,7 @@ function DeliveryStatus({ record }: { readonly record: EmailDeliveryRow }) {
   const reason = failureReason(record.reason)
   return (
     <div className="grid gap-1">
-      <span>{deliveryStatus(record)}</span>
+      <span>{statusLabels[deliveryStatus(record)]()}</span>
       {reason === null ? null : (
         <span className="text-sm text-muted-foreground">{reason}</span>
       )}
@@ -157,7 +139,7 @@ function deliveryColumns(): Array<DataTableColumnDef<EmailDeliveryRow>> {
     {
       accessorKey: 'purpose',
       header: m.email_delivery_purpose(),
-      cell: ({ row }) => purposeLabel(row.original.purpose)
+      cell: ({ row }) => purposeLabels[row.original.purpose]()
     },
     {
       accessorKey: 'status',
@@ -194,32 +176,15 @@ function deliveryFields(): ReadonlyArray<DataTableField<EmailDeliveryRow>> {
       id: 'purpose',
       label: m.email_delivery_purpose(),
       kind: 'select',
-      options: [
-        { value: 'verification', label: m.email_delivery_verification() },
-        { value: 'recovery', label: m.email_delivery_recovery() },
-        { value: 'security', label: m.email_delivery_security() },
-        { value: 'invitation', label: m.email_delivery_invitation() },
-        { value: 'notification', label: m.email_delivery_notification() },
-        { value: 'digest', label: m.email_delivery_digest() }
-      ],
+      options: options(purposeLabels),
       value: (row) => row.purpose
     },
     {
       id: 'status',
       label: m.status(),
       kind: 'select',
-      options: [
-        { value: 'accepted', label: m.email_delivery_accepted() },
-        { value: 'delivered', label: m.email_delivery_delivered() },
-        { value: 'temporary_failure', label: m.email_delivery_delayed() },
-        { value: 'delayed', label: m.email_delivery_delayed() },
-        { value: 'failed', label: m.email_delivery_failed() },
-        { value: 'suppressed', label: m.email_delivery_suppressed() },
-        { value: 'ambiguous', label: m.email_delivery_ambiguous() },
-        { value: 'logged', label: m.email_delivery_logged() },
-        { value: 'queued', label: m.email_delivery_queued() }
-      ],
-      value: (row) => row.status
+      options: options(statusLabels),
+      value: deliveryStatus
     },
     {
       id: 'updatedAt',

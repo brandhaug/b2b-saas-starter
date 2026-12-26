@@ -11,9 +11,7 @@ import { authRefusal } from './auth-refusal'
  * Which Better Auth endpoints perform each account action an impersonation
  * session may not (ADR 0054). The vocabulary is the capability's
  * (`IMPERSONATION_FORBIDDEN_ACTIONS`); this table is the app's mapping of the
- * plugin's paths onto it, in the same shape as the audit `EXCHANGE_ROWS` —
- * plain data, matched on the end of the pathname, so a new endpoint is a row.
- * All are POSTs.
+ * plugin's POST path suffixes onto it.
  */
 const FORBIDDEN_PATHS: ReadonlyArray<{
   readonly suffix: string

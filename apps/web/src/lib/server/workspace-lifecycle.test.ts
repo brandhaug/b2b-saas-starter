@@ -8,12 +8,14 @@ import {
 import type * as AuthModule from './auth'
 
 /** The verification stance the gate keys off; local dev leaves it open. */
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The Worker runtime supplies this virtual module at deployment.
 vi.mock('cloudflare:workers', () => ({
   env: { ENVIRONMENT: 'production', DB: undefined }
 }))
 
 const creator = vi.hoisted(() => ({ emailVerified: true }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   requireRequestSession: async () =>

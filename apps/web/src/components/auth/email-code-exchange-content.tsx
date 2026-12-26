@@ -10,34 +10,22 @@ import { MailIcon, ShieldCheckIcon } from 'lucide-react'
 import {
   sendEmailCodeWithAuthClient,
   sixDigitCodeValidator,
+  type SendEmailOneTimeCode,
   type EmailCodePurpose
 } from '@/components/auth/auth-client-ports'
 import { useTurnstileChallenge } from '@/components/auth/turnstile-challenge'
 import { emailValidator } from '@/components/auth/auth-validators'
-import { AuthCardForm } from '@/components/auth/auth-card-form'
+import { AuthCardForm, AuthForm } from '@/components/auth/auth-card-form'
 import { OtpCodeInput } from '@/components/auth/otp-code-input'
 import { AuthSubmitButton } from '@/components/auth/auth-submit-button'
 import { useResendCooldown } from '@/components/auth/use-resend-cooldown'
 import { ResendCodeButton } from '@/components/auth/resend-code-button'
-import { FormTextField } from '@/components/form-text-field'
+import { AuthEmailField } from '@/components/auth/auth-email-field'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { type AuthResult } from '@/lib/auth-result'
 import { authErrorCopy } from '@/lib/auth-error-copy'
 import { m } from '@b2b-saas-starter/i18n/messages'
-
-/**
- * The first hop of the exchange as the flow drives it: the address a code is
- * sent to and the flow's `purpose`. The envelope is Better Auth's
- * `{ data, error }`. A flow that already holds the address (the reset
- * page's fused request form) can override `send` to re-ask its own endpoint.
- */
-export type SendEmailCode = (input: {
-  readonly email: string
-  readonly purpose: EmailCodePurpose
-  /** The Turnstile widget's token — present only when Turnstile is configured. */
-  readonly turnstileToken?: string | undefined
-}) => Promise<AuthResult<unknown>>
 
 /**
  * The second hop of the exchange, as the flow drives it: the address a code
@@ -93,7 +81,7 @@ type EmailCodeFormApi = ReactFormExtendedApi<
  */
 export type EmailCodeExchangeProps = {
   readonly purpose: EmailCodePurpose
-  readonly send?: SendEmailCode
+  readonly send?: SendEmailOneTimeCode
   readonly verify: VerifyEmailCode
   readonly onVerified: () => void
   /** A code was already sent here — start on the code step. */
@@ -174,6 +162,7 @@ function useEmailCodeExchange({
         if (sentEmail === null) {
           return
         }
+        resending.reset()
         setSubmitError(null)
         const result = await verify({
           email: sentEmail,
@@ -200,6 +189,7 @@ function useEmailCodeExchange({
       if (sentEmail === null) {
         return
       }
+      verifying.reset()
       const sent = await challenge.send(request, {
         call: (turnstileToken) => send({ email: sentEmail, purpose, turnstileToken }),
         failure: m.public_auth_resend_code_failed(),
@@ -271,20 +261,7 @@ function EmailStepField({
 }) {
   return (
     <form.Field name="email" validators={{ onChange: emailValidator }}>
-      {(field) => (
-        <FormTextField
-          name={field.name}
-          label={m.form_email()}
-          type="email"
-          placeholder={m.email_placeholder()}
-          autoComplete="email"
-          value={field.state.value}
-          errors={field.state.meta.errors}
-          onBlur={field.handleBlur}
-          onChange={field.handleChange}
-          required
-        />
-      )}
+      {(field) => <AuthEmailField field={field} />}
     </form.Field>
   )
 }
@@ -408,15 +385,15 @@ export function EmailCodeExchangeCardContent(props: EmailCodeExchangeProps) {
         <CardTitle as="h2">{title}</CardTitle>
       </CardHeader>
       <CardContent className="grid gap-4">
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            event.stopPropagation()
-            void (exchange.step === 'email'
-              ? exchange.emailForm.handleSubmit()
-              : exchange.codeForm.handleSubmit())
-          }}
-          className="grid gap-4"
+        <AuthForm
+          form={exchange.step === 'email' ? exchange.emailForm : exchange.codeForm}
+          feedback={
+            exchange.submitError ? (
+              <p role="alert" className="text-sm text-destructive">
+                {exchange.submitError}
+              </p>
+            ) : null
+          }
         >
           {exchange.step === 'email' ? (
             <EmailStepField form={exchange.emailForm} />
@@ -432,12 +409,7 @@ export function EmailCodeExchangeCardContent(props: EmailCodeExchangeProps) {
           )}
           {exchange.challengeWidget}
           {submit}
-          {exchange.submitError ? (
-            <p role="alert" className="text-sm text-destructive">
-              {exchange.submitError}
-            </p>
-          ) : null}
-        </form>
+        </AuthForm>
       </CardContent>
     </Card>
   )

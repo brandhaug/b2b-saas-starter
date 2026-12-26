@@ -1,6 +1,6 @@
 # B2B SaaS Starter
 
-Public documentation generated from the MDX collection. Article bodies are English; /nb navigation does not translate them. URLs are origin-relative.
+Public documentation generated from the MDX collection. Article bodies are English; /no navigation does not translate them. URLs are origin-relative.
 
 ## Start with a task
 

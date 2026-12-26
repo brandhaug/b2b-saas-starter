@@ -19,22 +19,11 @@ import {
 } from './workspace-dashboard'
 import { presentNotifications } from './notification-presentation'
 
-/**
- * The checklist's developer-platform steps read the token and endpoint lists,
- * which the matrix withholds from a `member`. The projection cannot decide
- * that, so the loader does — the same decision `whenPermitted` makes for the
- * webhook segment, applied to two steps instead of one segment.
- */
-const progress = Effect.flatMap(
-  permitted({ apiToken: ['list'], webhook: ['list'] }),
-  (developerPlatform) => workspaceProgress({ developerPlatform })
-)
-
 const dashboardPayload: WorkspacePageFrame<WorkspaceDashboardPayload> = workspacePage(
   { notification: ['read'] },
   () =>
-    Effect.map(
-      Effect.all(
+    Effect.gen(function* () {
+      const { core, developerPlatform, ...soft } = yield* Effect.all(
         {
           core: workspaceOverview,
           webhooks: whenPermitted(
@@ -52,22 +41,26 @@ const dashboardPayload: WorkspacePageFrame<WorkspaceDashboardPayload> = workspac
           auditEvents: whenPermitted(
             { auditLog: ['read'] },
             Effect.flatMap(AuditEventLog, (log) =>
-              Effect.map(log.list(), (page) => page.items.slice(0, 5))
+              Effect.map(log.list({ limit: 5 }), (page) => page.items)
             )
           ),
-          progress
+          developerPlatform: permitted({ apiToken: ['list'], webhook: ['list'] })
         },
         { concurrency: 'unbounded' }
-      ),
-      (segments) => {
-        const { core, ...soft } = segments
-        return {
-          ...core,
-          notifications: presentNotifications(core.notifications),
-          ...soft
-        }
+      )
+      const progress = yield* workspaceProgress({
+        developerPlatform:
+          developerPlatform && soft.apiTokens !== null && soft.webhooks !== null
+            ? { tokenCount: soft.apiTokens.length, webhookCount: soft.webhooks.length }
+            : null
+      })
+      return {
+        ...core,
+        notifications: presentNotifications(core.notifications),
+        ...soft,
+        progress
       }
-    )
+    })
 )
 
 export async function loadWorkspaceDashboardHandler(

@@ -22,7 +22,10 @@ import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
  * two hooks, and the best-effort contract of the after-half.
  */
 
-function fixtureLifecycle(log: Array<string>): Layer.Layer<AccountLifecycle> {
+function fixtureLifecycle(
+  log: Array<string>,
+  recordFailure?: CapabilityUnavailable
+): Layer.Layer<AccountLifecycle> {
   const implementation: AccountLifecycleInterface = {
     planDeletion: (userId) =>
       Effect.sync(() => {
@@ -35,38 +38,13 @@ function fixtureLifecycle(log: Array<string>): Layer.Layer<AccountLifecycle> {
         return planFor()
       }),
     recordDeleted: (input) =>
-      Effect.sync(() => {
+      Effect.suspend(() => {
         log.push(`record:${input.userId}`)
+        if (recordFailure) {
+          return Effect.fail(recordFailure)
+        }
+        return Effect.void
       }),
-    deleteAccount: (input) =>
-      Effect.sync(() => {
-        log.push(`delete:${input.userId}`)
-        return planFor()
-      })
-  }
-  return Layer.succeed(AccountLifecycle)(implementation)
-}
-
-/** The same fixture, but the audit record fails — the after-hook's best-effort half. */
-function failingRecordLifecycle(log: Array<string>): Layer.Layer<AccountLifecycle> {
-  const implementation: AccountLifecycleInterface = {
-    planDeletion: (userId) =>
-      Effect.sync(() => {
-        log.push(`plan:${userId}`)
-        return planFor()
-      }),
-    prepareDeletion: (userId) =>
-      Effect.sync(() => {
-        log.push(`prepare:${userId}`)
-        return planFor()
-      }),
-    recordDeleted: () =>
-      Effect.fail(
-        new CapabilityUnavailable({
-          capability: 'account-lifecycle',
-          reason: 'test_store_down'
-        })
-      ),
     deleteAccount: (input) =>
       Effect.sync(() => {
         log.push(`delete:${input.userId}`)
@@ -184,8 +162,17 @@ describe('user delete hooks', () => {
   it('a failed audit record or email never fails the after-hook', async () => {
     const log: Array<string> = []
     const hooks = makeUserDeleteHooks({
-      runAccountLifecycle: makeRunner(failingRecordLifecycle(log)),
+      runAccountLifecycle: makeRunner(
+        fixtureLifecycle(
+          log,
+          new CapabilityUnavailable({
+            capability: 'account-lifecycle',
+            reason: 'test_store_down'
+          })
+        )
+      ),
       sendAccountDeletedEmail: async () => {
+        log.push('email')
         throw new Error('dispatcher down')
       }
     })
@@ -199,7 +186,6 @@ describe('user delete hooks', () => {
         request
       )
     ).resolves.toBeUndefined()
-    // The prepare ran; the record was attempted and its failure swallowed.
-    expect(log).toEqual(['prepare:usr_leaver'])
+    expect(log).toEqual(['prepare:usr_leaver', 'record:usr_leaver', 'email'])
   })
 })

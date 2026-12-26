@@ -50,7 +50,8 @@ export function platformUserAdminContractCases(
         const admin = yield* PlatformUserAdmin
         const users = yield* admin.listUsers
         const existing = users.find((each) => each.id === ids.existing)
-        expect(existing).toBeDefined()
+        expect(existing?.systemRole).toBe('user')
+        expect(users.find((user) => user.id === ids.admin)?.systemRole).toBe('admin')
         expect(users.some((each) => each.id === ids.unknown)).toBe(false)
       })
     },
@@ -160,6 +161,7 @@ export function platformUserAdminContractCases(
       assert: Effect.gen(function* () {
         const admin = yield* PlatformUserAdmin
         const audit = yield* AuditEventLog
+        const before = new Set((yield* audit.listGlobal).map((event) => event.id))
         const started = yield* admin.startImpersonation({
           userId: ids.existing,
           actorUserId: ids.admin
@@ -172,32 +174,35 @@ export function platformUserAdminContractCases(
         const events = yield* audit.listGlobal
         const trail = events.filter(
           (event) =>
+            !before.has(event.id) &&
             event.targetId === ids.existing &&
             event.eventType.startsWith('system_admin.impersonation_')
         )
-        expect(
-          trail.some(
-            (event) => event.eventType === 'system_admin.impersonation_started'
-          )
-        ).toBe(true)
-        expect(
-          trail.some(
-            (event) => event.eventType === 'system_admin.impersonation_stopped'
-          )
-        ).toBe(true)
-        // Both events name their admin: the wire row carries the actor's display
-        // name, never an empty attribution.
-        expect(trail.every((event) => event.actor.length > 0)).toBe(true)
+        expect(trail.map((event) => event.eventType).toSorted()).toEqual([
+          'system_admin.impersonation_started',
+          'system_admin.impersonation_stopped'
+        ])
+        expect(trail.map((event) => event.actor)).toEqual(['Sys Admin', 'Sys Admin'])
       })
     },
     {
-      name: 'refuses impersonating a System Admin',
+      name: 'refuses self impersonation and impersonation of another System Admin',
       assert: Effect.gen(function* () {
         const admin = yield* PlatformUserAdmin
-        const outcome = yield* Effect.exit(
+        const self = yield* Effect.result(
           admin.startImpersonation({ userId: ids.admin, actorUserId: ids.admin })
         )
-        expect(failureTag(outcome)).toBe('UserAdminRejected')
+        expect(self).toMatchObject({
+          _tag: 'Failure',
+          failure: { _tag: 'UserAdminRejected', reason: 'cannot_impersonate_self' }
+        })
+        const other = yield* Effect.result(
+          admin.startImpersonation({ userId: ids.admin, actorUserId: ids.existing })
+        )
+        expect(other).toMatchObject({
+          _tag: 'Failure',
+          failure: { _tag: 'UserAdminRejected', reason: 'cannot_impersonate_admin' }
+        })
       })
     },
     {

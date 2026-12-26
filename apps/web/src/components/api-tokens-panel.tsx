@@ -39,7 +39,10 @@ import {
 } from '@/components/ui/empty'
 import { formatTimestampOr } from '@/lib/format-date'
 import { viewerCan, type Viewer } from '@/lib/permissions'
-import { revokeApiTokenServerFn } from '@/lib/server/api-tokens'
+import {
+  revokeApiTokenServerFn,
+  type RevokeApiTokenInput
+} from '@/lib/server/api-tokens'
 import { useKeyedFailure } from '@/hooks/use-keyed-failure'
 import { useServerAction } from '@/hooks/use-server-action'
 import { m } from '@b2b-saas-starter/i18n/messages'
@@ -132,17 +135,8 @@ function useExpiryClock(tokens: ReadonlyArray<ApiToken>): number {
   return now
 }
 
-/**
- * Revoking a token, as a port. Injected rather than imported at the call site
- * so a test drives the panel with a real function of this shape instead of
- * replacing the module it lives in. The default is the production server
- * function, so every caller but a test passes nothing.
- */
 export type RevokeApiToken = (input: {
-  readonly data: {
-    readonly workspaceSlug: string
-    readonly tokenId: ApiTokenId
-  }
+  readonly data: RevokeApiTokenInput
 }) => Promise<boolean>
 
 /**
@@ -172,13 +166,15 @@ export function ApiTokensPanel({
   const now = useExpiryClock(tokens)
   const fields = tokenListFields()
   const { view, update } = useWorkspaceView()
-  const replacing = tokens.find((token) => token.id === view.record) ?? null
   // Revocation is irreversible, so it takes a click to arm and a second to
   // commit — the same two-step pattern the settings page's delete uses.
   const [confirmingId, setConfirmingId] = useState<string | null>(null)
 
   const canCreate =
     creation === 'visible' && viewerCan(viewer, { apiToken: ['create'] })
+  const replacing = canCreate
+    ? (tokens.find((token) => token.id === view.record) ?? null)
+    : null
   const canRevoke = viewerCan(viewer, { apiToken: ['revoke'] })
   // The loader owns the list, so the hook re-runs it on success rather than
   // mirroring the revoked row into local state.
@@ -240,6 +236,7 @@ export function ApiTokensPanel({
             deniedReason={m.token_mint_denied()}
           >
             <ApiTokenForm
+              key={workspaceSlug}
               workspaceSlug={workspaceSlug}
               onCreated={async () => {
                 await router.invalidate()
@@ -255,7 +252,7 @@ export function ApiTokensPanel({
         )
       }
     >
-      {canCreate && replacing ? (
+      {replacing ? (
         <ApiTokenReplacementForm
           key={`${workspaceSlug}:${replacing.id}`}
           workspaceSlug={workspaceSlug}
@@ -367,15 +364,10 @@ export function ApiTokensPanel({
                       </DropdownMenu>
                       {canRevoke && confirmingId === token.id ? (
                         <ConfirmButton
-                          // Tinted, not filled: revocation is destructive, and
-                          // the plain-foreground default read as less consequential
-                          // than the secondary "Replace" beside it.
-                          variant="destructive"
                           label={m.action_revoke()}
                           confirmLabel={m.action_confirm_revoke()}
-                          armed={confirmingId === token.id}
+                          armed
                           busy={revoke.pending || replacing !== null}
-                          onArm={() => setConfirmingId(token.id)}
                           onCancel={() => setConfirmingId(null)}
                           onConfirm={() => void revokeTokenOnRow(token.id)}
                         />

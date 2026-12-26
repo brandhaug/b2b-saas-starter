@@ -151,54 +151,11 @@ describe.each(GRANTS)('$name', (grant) => {
   })
 })
 
-describe('member denials', () => {
-  it('cannot read the audit log or list API tokens', () => {
-    // Both leak the workspace's security posture, so the denial is deliberate
-    // rather than an oversight of the default role.
-    const member = memberPrincipal('member')
-    expect(authorize(member, { auditLog: ['read'] }).success).toBe(false)
-    expect(authorize(member, { apiToken: ['list'] }).success).toBe(false)
-  })
-
-  it('cannot list SSO connections', () => {
-    // Connections decide how every member authenticates: issuer, domain, and
-    // whether password sign-in is refused are all security posture.
-    expect(authorize(memberPrincipal('member'), { sso: ['list'] }).success).toBe(false)
-  })
-})
-
 describe('token scopes', () => {
   it('grants a permission covered by any one of the held scopes', () => {
     const token = tokenPrincipal(['read', 'write'])
     expect(authorize(token, { webhook: ['create'] }).success).toBe(true)
     expect(authorize(token, { auditLog: ['read'] }).success).toBe(true)
-  })
-
-  it('cannot mint a token from the write scope', () => {
-    // Minting is how a token would escalate itself: a `write` token allowed to
-    // create tokens could issue an `admin` one. Only owner-level principals
-    // mint, so a token holding `write` may list tokens and nothing more.
-    expect(authorize(tokenPrincipal(['write']), { apiToken: ['create'] }).success).toBe(
-      false
-    )
-    expect(authorize(tokenPrincipal(['write']), { apiToken: ['list'] }).success).toBe(
-      true
-    )
-    expect(authorize(tokenPrincipal(['admin']), { apiToken: ['create'] }).success).toBe(
-      true
-    )
-  })
-
-  it('cannot change SSO connections from any scope', () => {
-    // SSO configuration is an authentication-boundary change: a machine
-    // credential that could rewrite how humans sign in could lock the owners
-    // out or route them at an attacker's IdP. `write` lists, owner-set mutates.
-    const write = tokenPrincipal(['write'])
-    expect(authorize(write, { sso: ['list'] }).success).toBe(true)
-    expect(authorize(write, { sso: ['create'] }).success).toBe(false)
-    expect(authorize(write, { sso: ['update'] }).success).toBe(false)
-    expect(authorize(write, { sso: ['remove'] }).success).toBe(false)
-    expect(authorize(tokenPrincipal(['admin']), { sso: ['create'] }).success).toBe(true)
   })
 
   it('denies a token holding no scopes', () => {

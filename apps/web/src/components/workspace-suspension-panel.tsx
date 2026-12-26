@@ -37,27 +37,48 @@ export type ReactivateWorkspace = (input: {
  * separate: the internal note is retained for audit/support work while the
  * customer explanation is the only copy exposed on the recovery surface.
  */
-export function WorkspaceSuspensionPanel({
-  workspaceId,
-  workspaceName,
-  suspension,
-  suspend,
-  reactivate
-}: {
+export function WorkspaceSuspensionPanel(props: SuspensionProps) {
+  return <SuspensionForm key={props.suspension.status} {...props} />
+}
+
+type SuspensionProps = {
   readonly workspaceId: WorkspaceId
   readonly workspaceName: string
   readonly suspension: WorkspaceSuspension
   readonly suspend: SuspendWorkspace
   readonly reactivate: ReactivateWorkspace
-}) {
+}
+
+type Reasons = { readonly internalReason: string; readonly customerExplanation: string }
+
+function SuspensionForm({
+  workspaceId,
+  workspaceName,
+  suspension,
+  suspend,
+  reactivate
+}: SuspensionProps) {
   const active = suspension.status === 'active'
+  function missingReason(values: Reasons) {
+    return (
+      !values.internalReason.trim() || (active && !values.customerExplanation.trim())
+    )
+  }
+
+  function disabled({
+    values,
+    isSubmitting
+  }: {
+    values: Reasons
+    isSubmitting: boolean
+  }) {
+    return isSubmitting || missingReason(values)
+  }
   const form = useForm({
     defaultValues: { internalReason: '', customerExplanation: '' },
     validators: {
       onSubmit: ({ value }) =>
-        !value.internalReason.trim() || (active && !value.customerExplanation.trim())
-          ? m.admin_workspace_internal_reason_hint()
-          : undefined
+        missingReason(value) ? m.admin_workspace_internal_reason_hint() : undefined
     },
     onSubmit: async ({ value }) => {
       await change.runAsync(value)
@@ -65,13 +86,7 @@ export function WorkspaceSuspensionPanel({
   })
 
   const change = useServerAction(
-    async ({
-      internalReason,
-      customerExplanation
-    }: {
-      readonly internalReason: string
-      readonly customerExplanation: string
-    }) => {
+    async ({ internalReason, customerExplanation }: Reasons) => {
       if (active) {
         return suspend({
           data: {
@@ -99,12 +114,7 @@ export function WorkspaceSuspensionPanel({
       onSubmit={(event) => {
         event.preventDefault()
         event.stopPropagation()
-        const { values, isSubmitting } = form.state
-        if (
-          isSubmitting ||
-          !values.internalReason.trim() ||
-          (active && !values.customerExplanation.trim())
-        ) {
+        if (disabled(form.state)) {
           return
         }
         void form.handleSubmit()
@@ -117,21 +127,12 @@ export function WorkspaceSuspensionPanel({
             {active ? m.admin_workspace_active() : m.admin_workspace_suspended()}
           </p>
         </div>
-        <form.Subscribe
-          selector={(state) => ({
-            values: state.values,
-            isSubmitting: state.isSubmitting
-          })}
-        >
-          {({ values, isSubmitting }) => (
+        <form.Subscribe selector={disabled}>
+          {(isDisabled) => (
             <Button
               type="submit"
               variant={active ? 'destructive' : 'default'}
-              disabled={
-                isSubmitting ||
-                !values.internalReason.trim() ||
-                (active && !values.customerExplanation.trim())
-              }
+              disabled={isDisabled}
             >
               {change.pending ? <Spinner data-icon="inline-start" /> : null}
               {active ? m.admin_workspace_suspend() : m.admin_workspace_reactivate()}

@@ -183,7 +183,6 @@ function TwoFactorChallengeContent({
               label={m.form_backup_code()}
               autoComplete="off"
               placeholder={m.backup_code_placeholder()}
-              maxLength={11}
               // oxlint-disable-next-line jsx-a11y/no-autofocus -- the challenge page has exactly one field, so focusing it cannot surprise anyone mid-task
               autoFocus
               value={field.state.value}

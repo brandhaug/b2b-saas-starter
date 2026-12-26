@@ -42,29 +42,6 @@ export const Route = createFileRoute('/verify-email')({
 function VerifyEmailRoute() {
   const { error, redirect } = Route.useSearch()
   const { turnstileSiteKey, emailVerified } = Route.useLoaderData()
-  return (
-    <VerifyEmailPage
-      error={error}
-      redirect={redirect}
-      emailVerified={emailVerified}
-      turnstileSiteKey={turnstileSiteKey}
-    />
-  )
-}
-
-export function VerifyEmailPage({
-  error,
-  redirect,
-  emailVerified = false,
-  turnstileSiteKey = null
-}: {
-  readonly redirect?: string | undefined
-  readonly error?: string | undefined
-  /** Server-confirmed session state; defaults to neutral when absent. */
-  readonly emailVerified?: boolean | undefined
-  /** Server-provided Turnstile site key; `null` renders no widget (provider-light). */
-  readonly turnstileSiteKey?: string | null | undefined
-}) {
   const router = useRouter()
   const verified = !error && emailVerified
   let title: ReactNode = m.auth_design_email_verification_pending()

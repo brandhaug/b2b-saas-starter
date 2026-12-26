@@ -1,6 +1,5 @@
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { makeBillingNotices } from './billing-notices.live.ts'
-import { decodeSubscriptionRow } from './subscription-row.ts'
 import {
   billingProviderEvents,
   billingSynchronization,
@@ -18,6 +17,8 @@ import {
   WebhookPublisher
 } from '../developer-platform/webhook-publisher.ts'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
+import { bestEffort } from '../internal/best-effort.ts'
+import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { newCapabilityId } from '../internal/ids.ts'
 import { makeBillingLease, type BillingLease } from './billing-lease.ts'
 import {
@@ -34,8 +35,6 @@ import {
 } from './synchronization-status.ts'
 import {
   billingStoreUnavailable,
-  planChangeMetadata,
-  seatChangeMetadata,
   type SubscriptionState,
   type ProcessProviderEventInput
 } from './billing.ts'
@@ -65,6 +64,16 @@ export function providerEventRowIn(
   )
 }
 
+/** Keep the original failure even if its fenced evidence write also fails. */
+export function recordBillingFailure(
+  effect: Effect.Effect<void, CapabilityUnavailable>
+) {
+  return bestEffort(effect, (error) => ({
+    billingOutcome: 'failure_recording_failed',
+    billingFailureReason: error.reason
+  }))
+}
+
 /** The atomic storage boundary shared by webhook, queue, and scheduled work. */
 export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function* () {
   const db = yield* Database
@@ -80,12 +89,6 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
         .select({
           planId: workspaces.planId,
           subscription: workspaceSubscriptions,
-          customerId: workspaceSubscriptions.stripeCustomerId,
-          subscriptionId: workspaceSubscriptions.stripeSubscriptionId,
-          itemId: workspaceSubscriptions.stripeSubscriptionItemId,
-          quantity: workspaceSubscriptions.seatQuantity,
-          // The whole subscription row rides along above; these are the
-          // routing columns the workflow compares directly.
           unresolvedSince: billingSynchronization.unresolvedSince,
           failureCount: billingSynchronization.failureCount
         })
@@ -220,11 +223,7 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
       )
     }
     yield* leases.fencedBatch(lease, statements)
-    const state = yield* read(lease.workspaceId)
-    let unresolvedMs = 0
-    if (state?.unresolvedSince !== null && state?.unresolvedSince !== undefined) {
-      unresolvedMs = Date.parse(now) - Date.parse(state.unresolvedSince)
-    }
+    const unresolvedMs = Date.parse(now) - Date.parse(previous?.unresolvedSince ?? now)
     yield* annotateWideEvent({
       workspaceId: lease.workspaceId,
       stripeEventId: input?.providerEventId,
@@ -239,6 +238,7 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
   const commit = Effect.fn('Billing.commitSynchronization')(function* (
     lease: BillingLease,
     before: NonNullable<Effect.Success<ReturnType<typeof read>>>,
+    previous: SubscriptionState | null,
     decision: Extract<BillingStateDecision, { kind: 'resolved' }>,
     desiredQuantity: number,
     input: ProcessProviderEventInput | undefined,
@@ -257,7 +257,6 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
     }
     const synchronizationStatus = nextSynchronizationStatus({
       kind: 'commit',
-      verified: decision.verified,
       seatsAligned: desiredQuantity === next.seatQuantity
     })
     let nextAttemptMinutes = 5
@@ -266,11 +265,10 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
     }
     const statements: Array<BatchStatement> = []
     const drift: Array<string> = []
-    const detail = {
-      source: 'reconciliation',
-      ...input?.detail,
+    const detail = { source: 'reconciliation' }
+    Object.assign(detail, input?.detail, {
       providerEventId: input?.providerEventId ?? null
-    }
+    })
     if (reason !== undefined) {
       Object.assign(detail, { reason })
     }
@@ -288,18 +286,18 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
           eventType: 'billing.plan_changed',
           targetType: 'workspace',
           targetId: lease.workspaceId,
-          metadata: planChangeMetadata(effectivePlanId, detail)
+          metadata: { planId: effectivePlanId, ...detail }
         })
       )
     }
     if (
-      before.customerId !== next.customerId ||
-      before.subscriptionId !== next.subscriptionId ||
-      before.itemId !== next.subscriptionItemId
+      (previous?.customerId ?? null) !== next.customerId ||
+      (previous?.subscriptionId ?? null) !== next.subscriptionId ||
+      (previous?.subscriptionItemId ?? null) !== next.subscriptionItemId
     ) {
       drift.push('subscription_linkage')
     }
-    if ((before.quantity ?? 0) !== next.seatQuantity) {
+    if ((previous?.seatQuantity ?? 0) !== next.seatQuantity) {
       drift.push('seat_quantity')
       statements.push(
         yield* audit.prepareRecord({
@@ -309,7 +307,7 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
           eventType: 'billing.seats_changed',
           targetType: 'workspace',
           targetId: lease.workspaceId,
-          metadata: seatChangeMetadata(next.seatQuantity, detail)
+          metadata: { quantity: next.seatQuantity, ...detail }
         })
       )
     }
@@ -394,10 +392,6 @@ export const makeBillingSyncStore = Effect.fn('Billing.makeSyncStore')(function*
           })
           .where(eq(billingProviderEvents.providerEventId, input.providerEventId))
       )
-    }
-    let previous: SubscriptionState | null = null
-    if (before.subscription !== null) {
-      previous = yield* unavailable(decodeSubscriptionRow(before.subscription))
     }
     statements.push(...(yield* notices.prepare(lease.workspaceId, previous, next, now)))
     yield* leases.fencedBatch(lease, statements)

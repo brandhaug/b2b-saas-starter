@@ -1,4 +1,5 @@
 /* oxlint-disable effect/noNewPromise -- These promises execute in the browser realm against native Web Animations and requestAnimationFrame APIs, without the application Effect runtime. */
+import { waitForHydration } from './hydration'
 import { expect, test, type Page } from '@playwright/test'
 
 async function slowMotion(page: Page) {
@@ -21,9 +22,7 @@ test('an opening FAQ reverses from its current height without jumping', async ({
   page
 }) => {
   await page.goto('/')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   const question = page.locator('#faq').getByRole('button').nth(1)
   await question.scrollIntoViewIfNeeded()
 
@@ -57,6 +56,7 @@ test('an opening FAQ reverses from its current height without jumping', async ({
     return { before, full, after: content.getBoundingClientRect().height }
   })
   expect(heights.before).toBeLessThan(heights.full)
+  expect(heights.after).toBeGreaterThan(0)
   expect(heights.after).toBeLessThanOrEqual(heights.before + 1)
   await expect(question).toHaveAttribute('aria-expanded', 'false')
   await expect(panel).toBeHidden()
@@ -64,9 +64,7 @@ test('an opening FAQ reverses from its current height without jumping', async ({
 
 test('a confirmation stays centered while it fades out', async ({ page }) => {
   await page.goto('/demo/settings')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Delete workspace', exact: true }).click()
   const dialog = page.getByRole('alertdialog', { includeHidden: true })
   await expect(dialog).toBeVisible()

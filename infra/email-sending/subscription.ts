@@ -175,22 +175,19 @@ export const makeEmailSendingLifecycle = Effect.fn('EmailSending.makeLifecycle')
         if (!value) {
           value = yield* find(props)
         }
-        const desired: Omit<Queues.PatchSubscriptionRequest, 'subscriptionId'> = {
+        const desired = {
           accountId,
           name: props.name,
           enabled: true,
           events,
           destination: { type: 'queues.queue', queueId: props.queueId }
-        }
+        } satisfies Omit<Queues.PatchSubscriptionRequest, 'subscriptionId'>
+        const expectedId = value?.id
         if (!value) {
           value = yield* run(
             'POST',
             Queues.createSubscription({
-              accountId,
-              name: props.name,
-              enabled: true,
-              events,
-              destination: { type: 'queues.queue', queueId: props.queueId },
+              ...desired,
               source: {
                 type: 'email.sending',
                 zoneId: props.zoneId,
@@ -203,14 +200,12 @@ export const makeEmailSendingLifecycle = Effect.fn('EmailSending.makeLifecycle')
           !value.enabled ||
           !sameEvents(value.events)
         ) {
-          const updated = yield* run(
+          value = yield* run(
             'PATCH',
             Queues.patchSubscription({ ...desired, subscriptionId: value.id })
           ).pipe(Effect.flatMap(decode))
-          yield* assertObserved(updated, props, value.id)
-          value = updated
         }
-        yield* assertObserved(value, props)
+        yield* assertObserved(value, props, expectedId)
         if (!value.enabled || !sameEvents(value.events) || value.name !== props.name) {
           return yield* failure(
             'reconcile',

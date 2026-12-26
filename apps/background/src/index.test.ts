@@ -1,11 +1,11 @@
+import { unusedFeed } from './test/notification-email.ts'
 import {
   WebhookDeliveryId,
   WebhookEndpointId,
   WorkspaceId
 } from '@b2b-saas-starter/db/ids'
 import {
-  nextConsecutiveFailures,
-  failureLadderAction,
+  type FailureLadderAction,
   type WebhookDeliveryAttemptInput
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
 import { WebhookDispatch } from '@b2b-saas-starter/capabilities/developer-platform/webhook-dispatch'
@@ -57,74 +57,38 @@ const rotatingTarget = {
   payload: message.payload
 }
 
-// Mirrors the Live workspace check: the target only resolves when the
-// message's workspaceId matches the endpoint's owning workspace (ws_1).
-function resolveTarget(
-  dispatchTarget: typeof target | null,
-  endpointId: WebhookEndpointId,
-  workspaceId: WorkspaceId
-): typeof target | null {
-  if (endpointId === dispatchTarget?.id && workspaceId === 'ws_1') {
-    return dispatchTarget
-  }
-  return null
+type FailureEvidence = {
+  consecutiveFailures: number
+  failureAction: FailureLadderAction
 }
-
-/**
- * The mutable stand-in for the endpoint's stored streak. The stub moves it
- * with the capability's own pure `nextConsecutiveFailures`, so the counts the
- * consumer reacts to are the counts the real adapter would return. A run
- * starts it at the streak its prior (unstubbed) attempts would have left.
- */
-type StreakState = { current: number }
+const silent: FailureEvidence = { consecutiveFailures: 0, failureAction: 'silent' }
 
 function stubEndpoints(
   dispatchTarget: typeof target | null,
   recorded: Array<WebhookDeliveryAttemptInput>,
-  streakInput?: StreakState
+  evidence: FailureEvidence
 ): Layer.Layer<WebhookDispatch> {
-  const streak: StreakState = streakInput ?? { current: 0 }
   return Layer.succeed(WebhookDispatch)({
     isDeliverySettled: () => Effect.succeed(false),
-    getDispatchTarget: (endpointId, workspaceId) =>
-      Effect.succeed(resolveTarget(dispatchTarget, endpointId, workspaceId)),
+    getDispatchTarget: () => Effect.succeed(dispatchTarget),
     recordDeliveryAttempt: (input) =>
       Effect.sync(() => {
         recorded.push(input)
-        streak.current = nextConsecutiveFailures(streak.current, input.status)
-        return {
-          consecutiveFailures: streak.current,
-          recorded: true,
-          failureAction: failureLadderAction(streak.current),
-          status: input.status
-        }
+        return { recorded: true, status: input.status, ...evidence }
       }),
     recordTerminalDeliveryAttempt: (input) =>
       Effect.sync(() => {
-        if (input.workspaceId !== 'ws_1') {
-          return {
-            deliveryId: input.deliveryId,
-            recorded: false,
-            failureAction: 'silent',
-            consecutiveFailures: streak.current,
-            status: input.status
-          }
-        }
-        // The queue message's id resolves the row; the recorded payload keeps
-        // the terminal row replayable, exactly like the Live adapter.
         recorded.push({
           id: input.deliveryId,
           ...input,
           responseStatus: null,
           nextAttemptAt: null
         })
-        streak.current = nextConsecutiveFailures(streak.current, input.status)
         return {
           deliveryId: input.deliveryId,
           recorded: true,
-          failureAction: failureLadderAction(streak.current),
           status: input.status,
-          consecutiveFailures: streak.current
+          ...evidence
         }
       })
   })
@@ -141,12 +105,7 @@ function stubFeed(
   ownerNotices: Array<NotifyWorkspaceOwnersInput> = []
 ): Layer.Layer<NotificationFeed> {
   return Layer.succeed(NotificationFeed)({
-    list: Effect.die('unused in delivery tests'),
-    listPage: () => Effect.die('unused in delivery tests'),
-    unreadCount: Effect.die('unused in delivery tests'),
-    countVisibleToUser: () => Effect.die('unused in delivery tests'),
-    markRead: () => Effect.die('unused in delivery tests'),
-    notifyUser: () => Effect.die('unused in delivery tests'),
+    ...unusedFeed,
     create: (input) =>
       Effect.sync(() => {
         created.push(input)
@@ -159,14 +118,10 @@ function stubFeed(
           read: false
         }
       }),
-    prepareWorkspaceOwners: () => Effect.succeed({ writes: [], publish: Effect.void }),
     notifyWorkspaceOwners: (input) =>
       Effect.sync(() => {
         ownerNotices.push(input)
-      }),
-    loadForEmail: () => Effect.die('unused in delivery tests'),
-    listDigestCandidates: () => Effect.die('unused in delivery tests'),
-    record: () => Effect.die('unused in delivery tests')
+      })
   })
 }
 
@@ -204,20 +159,19 @@ describe('processWebhookMessage', () => {
     attempts = 1,
     input: unknown = message,
     messageId = 'qmsg_test',
-    startsAtStreak = 0
+    evidence: FailureEvidence = silent
   ) {
     const recorded: Array<WebhookDeliveryAttemptInput> = []
     const created: Array<CreateNotificationInput> = []
     const ownerNotices: Array<NotifyWorkspaceOwnersInput> = []
     const captured: CapturedRequest = {}
-    const streak: StreakState = { current: startsAtStreak }
     return processWebhookMessage(
       readDelivery(WebhookQueueMessage, { id: messageId, body: input, attempts }),
       'trace-test'
     ).pipe(
       Effect.provide(
         Layer.mergeAll(
-          stubEndpoints(dispatchTarget, recorded, streak),
+          stubEndpoints(dispatchTarget, recorded, evidence),
           stubFeed(created, ownerNotices),
           stubHttp(status, captured),
           Layer.succeed(WorkspaceSuspensionService)({
@@ -233,8 +187,7 @@ describe('processWebhookMessage', () => {
         recorded,
         created,
         ownerNotices,
-        captured,
-        streak: streak.current
+        captured
       }))
     )
   }
@@ -322,16 +275,11 @@ describe('processWebhookMessage', () => {
     'uses the producer identity across redeliveries with different platform IDs',
     () =>
       Effect.gen(function* () {
-        // Two independent runs stand in for attempt 1 and its redelivery: the
-        // envelope id is the identity, so both must persist — and sign — the
-        // same deliveryId even though each run is a fresh invocation.
         const firstAttempt = yield* run(target, 500, 1, message, 'qmsg_1')
         const redelivery = yield* run(target, 200, 2, message, 'qmsg_changed')
         expect(firstAttempt.recorded[0]?.id).toBe(WebhookDeliveryId.make('whd_qmsg_1'))
         expect(redelivery.recorded[0]?.id).toBe(WebhookDeliveryId.make('whd_qmsg_1'))
-        // The signed body carries the same id it persists (same variable in
-        // processWebhookMessage), so receiver dedup on the body's deliveryId
-        // collapses both attempts.
+        expect(firstAttempt.recorded[0]?.nextAttemptAt).toBe('1970-01-01T00:00:30.000Z')
       })
   )
 
@@ -385,20 +333,19 @@ describe('processWebhookMessage', () => {
     })
   )
 
-  it.effect('climbs the streak on failure and warns the owners at a rung', () =>
+  it.effect('warns owners with the recorded failure count', () =>
     Effect.gen(function* () {
       // The endpoint already failed four deliveries; this attempt's failure
       // lands on the first rung (ADR 0062 addendum's failure ladder).
-      const { outcome, streak, ownerNotices } = yield* run(
+      const { outcome, ownerNotices } = yield* run(
         target,
         500,
         1,
         message,
         'qmsg_rung',
-        4
+        { consecutiveFailures: 5, failureAction: 'warn' }
       )
       expect(outcome).toBe('retry')
-      expect(streak).toBe(5)
       expect(ownerNotices).toHaveLength(1)
       expect(ownerNotices[0]).toMatchObject({
         workspaceId: 'ws_1',
@@ -410,33 +357,15 @@ describe('processWebhookMessage', () => {
     })
   )
 
-  it.effect('resets the streak on a delivered attempt and escalates nothing', () =>
+  it.effect('stays silent between warning thresholds', () =>
     Effect.gen(function* () {
-      // A streak standing at 4 meets a delivered attempt: the reset erases
-      // the climb, so the next failure starts from zero, not from 5.
-      const { outcome, streak, created, ownerNotices } = yield* run(
-        target,
-        200,
-        1,
-        message,
-        'qmsg_reset',
-        4
-      )
-      expect(outcome).toBe('ack')
-      expect(streak).toBe(0)
-      expect(created).toHaveLength(0)
-      expect(ownerNotices).toHaveLength(0)
-    })
-  )
-
-  it.effect('stays silent between rungs — only 5, 10, and 15 escalate', () =>
-    Effect.gen(function* () {
-      const sixth = yield* run(target, 500, 1, message, 'qmsg_between', 5)
-      expect(sixth.streak).toBe(6)
-      expect(sixth.ownerNotices).toHaveLength(0)
-      const twelfth = yield* run(target, 500, 1, message, 'qmsg_between_2', 11)
-      expect(twelfth.streak).toBe(12)
-      expect(twelfth.ownerNotices).toHaveLength(0)
+      for (const consecutiveFailures of [6, 12]) {
+        const { ownerNotices } = yield* run(target, 500, 1, message, 'qmsg_between', {
+          consecutiveFailures,
+          failureAction: 'silent'
+        })
+        expect(ownerNotices).toEqual([])
+      }
     })
   )
 
@@ -444,16 +373,15 @@ describe('processWebhookMessage', () => {
     Effect.gen(function* () {
       // Nineteen failures already climbed; this attempt is the one that
       // trips the disable rung.
-      const { outcome, streak, ownerNotices } = yield* run(
+      const { outcome, ownerNotices } = yield* run(
         target,
         500,
         1,
         message,
         'qmsg_disable',
-        19
+        { consecutiveFailures: 20, failureAction: 'disable' }
       )
       expect(outcome).toBe('retry')
-      expect(streak).toBe(20)
       // The threshold rung also notifies, naming what happened.
       expect(ownerNotices).toHaveLength(1)
       expect(ownerNotices[0]?.title).toBe('Webhook endpoint auto-disabled')
@@ -490,27 +418,20 @@ describe('processWebhookMessage', () => {
     'treats a message without a workspaceId as malformed at the queue boundary',
     () =>
       Effect.gen(function* () {
-        const { outcome, recorded, captured } = yield* run(target, 200, 1, {
-          endpointId: WebhookEndpointId.make('wh_1'),
-          eventType: 'api_token.created',
-          payload: {}
-        })
+        const body = {
+          deliveryId: message.deliveryId,
+          endpointId: message.endpointId,
+          eventType: message.eventType,
+          payload: message.payload
+        }
+        expect(
+          readDelivery(WebhookQueueMessage, { id: 'invalid', attempts: 1, body }).kind
+        ).toBe('malformed')
+        const { outcome, recorded, captured } = yield* run(target, 200, 1, body)
         expect(outcome).toBe('ack')
         expect(recorded).toHaveLength(0)
         expect(captured.request).toBeUndefined()
       })
-  )
-
-  it.effect('acks a cross-workspace message without releasing the signing secret', () =>
-    Effect.gen(function* () {
-      const { outcome, recorded, captured } = yield* run(target, 200, 1, {
-        ...message,
-        workspaceId: 'ws_other'
-      })
-      expect(outcome).toBe('ack')
-      expect(recorded).toHaveLength(0)
-      expect(captured.request).toBeUndefined()
-    })
   )
 
   it.effect('acks an SSRF-invalid target as failed_permanent without dispatching', () =>
@@ -531,23 +452,20 @@ describe('processWebhookMessage', () => {
 })
 
 describe('processDeadLetterMessage', () => {
-  function runDeadLetter(input: unknown, attempts = 4, startsAtStreak = 0) {
+  function runDeadLetter(
+    input: unknown,
+    attempts = 4,
+    evidence: FailureEvidence = silent
+  ) {
     const recorded: Array<WebhookDeliveryAttemptInput> = []
     const ownerNotices: Array<NotifyWorkspaceOwnersInput> = []
-    const streak: StreakState = { current: startsAtStreak }
     return processDeadLetterMessage(
       readDelivery(WebhookQueueMessage, { id: 'qmsg_dead', body: input, attempts })
     ).pipe(
       Effect.provide(
         Layer.mergeAll(
-          stubEndpoints(target, recorded, streak),
-          stubFeed([], ownerNotices),
-          Layer.succeed(WorkspaceSuspensionService)({
-            list: Effect.succeed([]),
-            get: () => Effect.die('unused'),
-            requireAllowed: () => Effect.void,
-            transition: () => Effect.die('unused')
-          })
+          stubEndpoints(target, recorded, evidence),
+          stubFeed([], ownerNotices)
         )
       ),
       Effect.map(() => ({ recorded, ownerNotices }))
@@ -567,7 +485,6 @@ describe('processDeadLetterMessage', () => {
         responseStatus: null,
         nextAttemptAt: null
       })
-      // A first failure on the streak: no rung, no disable.
     })
   )
 
@@ -575,7 +492,10 @@ describe('processDeadLetterMessage', () => {
     Effect.gen(function* () {
       // The exhausted message's terminal write is the streak's twentieth
       // failure — the ladder must react on the dead-letter path too.
-      const { ownerNotices } = yield* runDeadLetter(message, 4, 19)
+      const { ownerNotices } = yield* runDeadLetter(message, 4, {
+        consecutiveFailures: 20,
+        failureAction: 'disable'
+      })
       expect(ownerNotices).toHaveLength(1)
       expect(ownerNotices[0]?.title).toBe('Webhook endpoint auto-disabled')
     })

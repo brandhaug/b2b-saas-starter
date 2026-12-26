@@ -12,47 +12,17 @@ import {
 } from '@b2b-saas-starter/infra'
 import { Context, Layer } from 'effect'
 
-// Thin config module over @b2b-saas-starter/rate-limit: the binding names and
-// fallback limits come from `@b2b-saas-starter/infra` — the same records the
-// Alchemy bindings are emitted from (a plain
-// leaf module, safe for the client bundle) — so this file owns only the
-// mechanism wiring. The mechanism (Cloudflare binding dispatch, module-scope
-// in-memory fallback, degraded-mode telemetry, clientKey) lives in the shared
-// package. The module-scope fallback store matters here: the auth route
-// rebuilds the layer per request, so per-layer state would reset on every
-// request and never limit anything.
-
-// The env type is derived from the infra name record, not spelled: renaming a
-// binding in infra renames the key here and in Alchemy
-// together, and a bucket added to infra surfaces here the moment its row is
-// written.
 export type RateLimitBindings = Readonly<
   Partial<Record<WebRateLimitBindingName, CloudflareRateLimit>>
 >
 
 export { clientKey }
 
-// The web app's auth buckets are the infra table's `web*` union — the same
-// rows the worker's rate-limit bindings are generated from.
-type AuthRateLimitBucket = WebRateLimitBucket
-
-export type RateLimiterInterface = GenericRateLimiterInterface<AuthRateLimitBucket>
+export type RateLimiterInterface = GenericRateLimiterInterface<WebRateLimitBucket>
 
 export class RateLimiter extends Context.Service<RateLimiter, RateLimiterInterface>()(
   '@b2b-saas-starter/web/RateLimiter'
 ) {}
-
-// The numbers live beside the specs in infra (the `auth_sign_in` budget is
-// tight on purpose — see the note on `webRateLimitTuning` there); the
-// annotation fails the build if a bucket ever lacks a row.
-const FALLBACK_LIMITS: Record<AuthRateLimitBucket, number> = webFallbackLimits
-
-function pickBinding(
-  env: RateLimitBindings,
-  bucket: AuthRateLimitBucket
-): CloudflareRateLimit | undefined {
-  return env[webRateLimitBindingNames[bucket]]
-}
 
 /**
  * Path suffixes that carry credential material and so land in the tight
@@ -94,7 +64,7 @@ const AUTH_SIGN_IN_SUFFIXES = [
 export function authRateLimitBucket(
   method: string,
   pathname: string
-): AuthRateLimitBucket {
+): WebRateLimitBucket {
   if (method === 'POST') {
     for (const suffix of AUTH_SIGN_IN_SUFFIXES) {
       if (pathname.endsWith(suffix)) {
@@ -108,8 +78,8 @@ export function authRateLimitBucket(
 export function makeRateLimiterLayer(env: RateLimitBindings): Layer.Layer<RateLimiter> {
   return Layer.succeed(RateLimiter)(
     makeRateLimiter({
-      binding: (bucket) => pickBinding(env, bucket),
-      fallbackLimits: FALLBACK_LIMITS
+      binding: (bucket) => env[webRateLimitBindingNames[bucket]],
+      fallbackLimits: webFallbackLimits
     })
   )
 }

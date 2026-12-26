@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
@@ -8,10 +10,6 @@ import * as m from '@b2b-saas-starter/i18n/messages'
 // The page calls the client module directly, so its reset endpoint is a
 // double on the mocked module. The router is real, so the redirect
 // assertion reads the resulting location.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const resetPassword = vi.mocked(authClient.resetPassword)
 

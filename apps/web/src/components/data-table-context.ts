@@ -1,9 +1,8 @@
 import { createContext, use, type ReactNode } from 'react'
-import { type PaginationState } from '@tanstack/react-table'
 
 export type DataTableContextValue = {
   readonly globalFilter: string
-  readonly pagination: PaginationState
+  readonly pageIndex: number
   readonly setGlobalFilter: (value: string) => void
   readonly previousPage: () => void
   readonly nextPage: () => void

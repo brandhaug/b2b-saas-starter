@@ -129,13 +129,30 @@ describe('makeRateLimiter fallback capacity', () => {
     })
   )
 
+  it.effect('resets an exhausted key behind a live key after a clock rollback', () =>
+    Effect.gen(function* () {
+      const bucket = 'clock-rollback'
+      const limiter = capped(bucket)
+      yield* TestClock.setTime(1000)
+      yield* limiter.take({ bucket, key: 'live' })
+      yield* TestClock.setTime(0)
+      const request = { bucket, key: 'exhausted' }
+      expect(yield* limiter.take(request)).toBe(true)
+      expect(yield* limiter.take(request)).toBe(true)
+      expect(yield* limiter.take(request)).toBe(false)
+      yield* TestClock.adjust('60 seconds')
+      expect(yield* limiter.take(request)).toBe(true)
+    })
+  )
   it.effect('frees room as the window expires', () =>
     Effect.gen(function* () {
       const limiter = capped('capacity-expiry')
       for (const key of ['a', 'b', 'c']) {
         expect(yield* limiter.take({ bucket: 'capacity-expiry', key })).toBe(true)
       }
-      yield* TestClock.adjust('61 seconds')
+      expect(yield* limiter.take({ bucket: 'capacity-expiry', key: 'a' })).toBe(true)
+      expect(yield* limiter.take({ bucket: 'capacity-expiry', key: 'a' })).toBe(false)
+      yield* TestClock.adjust('60 seconds')
       expect(yield* limiter.take({ bucket: 'capacity-expiry', key: 'd' })).toBe(true)
       expect(yield* limiter.take({ bucket: 'capacity-expiry', key: 'e' })).toBe(true)
       expect(yield* limiter.take({ bucket: 'capacity-expiry', key: 'a' })).toBe(true)
@@ -156,10 +173,18 @@ describe('makeRateLimiter with a Cloudflare binding', () => {
 
   it.effect('falls back to the in-memory store when the binding call fails', () =>
     Effect.gen(function* () {
-      const limiter = makeRateLimiter(
-        config(() => ({ limit: () => Promise.reject(new Error('boom')) }))
-      )
-      expect(yield* limiter.take({ bucket: 'write', key: uniqueKey() })).toBe(true)
+      const request = { bucket: 'binding-error', key: uniqueKey() } as const
+      const limiter = makeRateLimiter({
+        binding: () => ({ limit: () => Promise.reject(new Error('boom')) }),
+        fallbackLimits: { 'binding-error': 1 }
+      })
+      expect(yield* limiter.take(request)).toBe(true)
+      expect(yield* limiter.take(request)).toBe(false)
+      expect(yield* References.CurrentLogAnnotations).toMatchObject({
+        rateLimitBucket: request.bucket,
+        rateLimitDegraded: true,
+        rateLimitFallback: 'binding_error'
+      })
     })
   )
 })

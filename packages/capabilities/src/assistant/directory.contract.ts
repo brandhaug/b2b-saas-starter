@@ -1,5 +1,4 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { TestClock } from 'effect/testing'
 import { Clock, Effect, Result } from 'effect'
 import { expect } from '@effect/vitest'
@@ -82,14 +81,15 @@ export function assistantDirectoryContractCases() {
           creatorUserId: UserId.make('owner'),
           limit: 2
         })
-        expect(page.items).toHaveLength(2)
+        expect(page.items.map((row) => row.id)).toEqual(['directory-c', 'directory-b'])
         const next = yield* directory.list({
           workspaceId: WorkspaceId.make('workspace'),
           creatorUserId: UserId.make('owner'),
           limit: 2,
           cursor: page.nextCursor ?? undefined
         })
-        expect(next.items).toHaveLength(1)
+        expect(next.items.map((row) => row.id)).toEqual(['directory-a'])
+        expect(next.nextCursor).toBeNull()
         yield* directory.fence({ creatorUserId: UserId.make('owner') })
         expect(
           (yield* directory.list({
@@ -97,7 +97,7 @@ export function assistantDirectoryContractCases() {
             creatorUserId: UserId.make('owner')
           })).items
         ).toHaveLength(0)
-        expect(yield* directory.pendingCleanup()).toHaveLength(3)
+        expect(yield* directory.takePendingCleanup()).toHaveLength(3)
         yield* directory.completeCleanup('directory-a')
         expect((yield* directory.get('directory-a'))?.deletedAt).toEqual(
           expect.any(String)
@@ -141,7 +141,9 @@ export function assistantDirectoryContractCases() {
         yield* directory.completeCleanup('tombstone-once')
         expect(yield* directory.get('tombstone-once')).toEqual(cleaned)
         expect(
-          (yield* directory.pendingCleanup()).some((row) => row.id === 'tombstone-once')
+          (yield* directory.takePendingCleanup()).some(
+            (row) => row.id === 'tombstone-once'
+          )
         ).toBe(false)
       })
     },
@@ -200,20 +202,22 @@ export function assistantDirectoryContractCases() {
           { concurrency: 'unbounded' }
         )
         expect(outcomes.filter(Result.isSuccess)).toHaveLength(3)
-        expect(outcomes.filter(Result.isFailure)).toHaveLength(1)
+        expect(outcomes.filter(Result.isFailure)).toMatchObject([
+          {
+            failure: {
+              _tag: 'AssistantAdmissionRefused',
+              reason: 'concurrency_limit',
+              retryAfterSeconds: 630
+            }
+          }
+        ])
         const accepted = outcomes.find(Result.isSuccess)
         if (!accepted || !Result.isSuccess(accepted)) {
-          return yield* new CapabilityUnavailable({
-            capability: 'assistant-contract',
-            reason: 'No accepted reservation'
-          })
+          expect.fail('No accepted reservation')
         }
         const input = inputs.find((candidate) => candidate.id === accepted.success.id)
         if (!input) {
-          return yield* new CapabilityUnavailable({
-            capability: 'assistant-contract',
-            reason: 'Missing fixture input'
-          })
+          expect.fail('Missing fixture input')
         }
         expect((yield* admission.reserve(input)).id).toBe(accepted.success.id)
         yield* admission.commit(input.id)
@@ -224,10 +228,7 @@ export function assistantDirectoryContractCases() {
           return outcome !== undefined && Result.isFailure(outcome)
         })
         if (!refused) {
-          return yield* new CapabilityUnavailable({
-            capability: 'assistant-contract',
-            reason: 'No refused reservation'
-          })
+          expect.fail('No refused reservation')
         }
         expect((yield* admission.reserve(refused)).id).toBe(refused.id)
         yield* directory.fence({ conversationId: refused.conversationId })
@@ -257,7 +258,20 @@ export function assistantDirectoryContractCases() {
           rateLimit: 20
         }
         yield* admission.reserve(input)
-        yield* TestClock.adjust('32 seconds')
+        yield* TestClock.adjust('2 seconds')
+        expect(
+          yield* admission
+            .reserve({ ...input, id: 'expiry-next', deadline: now + 60_000 })
+            .pipe(Effect.result)
+        ).toMatchObject({
+          _tag: 'Failure',
+          failure: {
+            _tag: 'AssistantAdmissionRefused',
+            reason: 'concurrency_limit',
+            retryAfterSeconds: 29
+          }
+        })
+        yield* TestClock.adjust('30 seconds')
         expect(yield* admission.reconcileExpired()).toBe(1)
         expect(yield* admission.reconcileExpired()).toBe(0)
         expect((yield* admission.commit(input.id).pipe(Effect.result))._tag).toBe(
@@ -291,12 +305,16 @@ export function assistantDirectoryContractCases() {
           activeLimit: 3,
           rateLimit: 20
         }
-        for (let index = 0; index < 20; index += 1) {
-          const id = `rate-${index}`
-          yield* admission.reserve({ ...input, id })
-          yield* admission.commit(id)
-          yield* admission.release(id)
-        }
+        yield* Effect.forEach(
+          Array.from({ length: input.rateLimit }, (_, index) => `rate-${index}`),
+          (id) =>
+            Effect.gen(function* () {
+              yield* admission.reserve({ ...input, id })
+              yield* admission.commit(id)
+              yield* admission.release(id)
+            }),
+          { concurrency: input.activeLimit, discard: true }
+        )
         const refusal = yield* admission
           .reserve({ ...input, id: 'rate-last' })
           .pipe(Effect.result)

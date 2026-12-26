@@ -58,30 +58,15 @@ type BackgroundBindingTypes = {
 export type Env = Partial<Omit<ServerEnv, BackgroundBindingName>> &
   Readonly<Partial<{ [B in BackgroundBindingName]: BackgroundBindingTypes[B] }>>
 
-/**
- * Structural subset of a Cloudflare queue `Message`: the untrusted body plus
- * the message id and the attempt count. `id` is required because the platform
- * guarantees one for every delivered message and the consumers' row identity
- * derives from it — an envelope without an id cannot name the delivery it
- * stands for. This is what the batch loop hands the consumers;
- * `readDelivery` turns it into the decoded delivery they work from.
- */
+// The platform ID is telemetry. Producer-stamped IDs identify durable rows.
 export type QueueEnvelope = {
   readonly id: string
   readonly body: unknown
   readonly attempts: number
 }
 
-/**
- * One queue message after the boundary decode, which runs exactly once per
- * delivery: the platform's own fields plus either the decoded message or the
- * named terminal outcome `malformed`.
- *
- * `malformed` is terminal by construction — redelivery can never fix a body's
- * shape — so both consumers record it on the wide event and ack. The trace
- * continuation reads the same decode, so an undecodable body simply starts
- * its own trace.
- */
+// Decode once for work and trace continuation. Malformed messages start a
+// new trace and ack because redelivery cannot repair the body.
 export type QueueDelivery<M> = {
   readonly id: string
   readonly attempts: number
@@ -99,24 +84,13 @@ export function readDelivery<S extends Schema.ConstraintDecoder<unknown>>(
   return { ...platform, kind: 'message', message: decoded.success }
 }
 
-/**
- * How every consumer reports a malformed body: its own terminal outcome plus
- * the reason, on the wide event the scope is already holding. Nothing else is
- * recorded — an undecodable body names no row to attach evidence to. Lives
- * here beside `readDelivery`, which is what produces the `malformed` kind, so
- * the six consumers cannot spell the same terminal arm six ways.
- */
+// Malformed bodies carry no trusted row identity for durable evidence.
 export function annotateMalformed(
   outcome: string
 ): Effect.Effect<void, never, Scope.Scope> {
   return Effect.annotateLogsScoped({ outcome, skipReason: 'malformed_message' })
 }
 
-/**
- * The upstream trace to continue, if the producer stamped a `traceparent` on
- * the message. Reads the delivery the consumer already decoded; a malformed
- * body carries no trusted `traceparent`, so it simply starts its own trace.
- */
 function queueParentSpan<M extends { traceparent?: string | undefined }>(
   delivery: QueueDelivery<M>
 ) {

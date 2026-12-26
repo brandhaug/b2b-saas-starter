@@ -22,6 +22,7 @@ import {
   provideMcpWorkspace,
   type McpCaller
 } from './mcp-caller.ts'
+import { annotateRequestFailure } from './request-guards.ts'
 import { CurrentMcpRequest } from './mcp-credential-gate.ts'
 import { mcpMutationOperations } from './mcp-mutations.ts'
 import { READ_OPERATIONS, readOperations } from './operations.ts'
@@ -32,16 +33,16 @@ export function mcpDiscoveryDocument(): McpDiscovery {
     name: MCP_SERVER_NAME,
     resources: [OVERVIEW_RESOURCE_URI],
     tools: [
-      ...readOperations().map(toolProjection),
-      ...mcpMutationOperations().map(mutationToolProjection)
+      ...readOperations.map(toolProjection),
+      ...mcpMutationOperations.map(mutationToolProjection)
     ]
   }
 }
 
 /** Discovery reuses execution authorization without invoking the operation. */
 function operationVisible(env: ApiEnv, caller: McpCaller, target: string) {
-  const read = readOperations().find((operation) => operation.toolName === target)
-  const mutation = mcpMutationOperations().find(
+  const read = readOperations.find((operation) => operation.toolName === target)
+  const mutation = mcpMutationOperations.find(
     (operation) => operation.toolName === target
   )
   let operation = read ?? mutation
@@ -61,7 +62,15 @@ function operationVisible(env: ApiEnv, caller: McpCaller, target: string) {
     authorizeMcpOperation(caller, operation.permission, requiredScope).pipe(
       Effect.scoped
     )
-  ).pipe(Effect.isSuccess)
+  ).pipe(
+    Effect.as(true),
+    Effect.catchTags({
+      AuthorizationDenied: () => Effect.succeed(false),
+      WorkspaceNotFound: () => Effect.succeed(false),
+      WorkspaceSuspended: () => Effect.succeed(false),
+      StrongAuthenticationRequired: () => Effect.succeed(false)
+    })
+  )
 }
 
 export const scopedMcpDiscovery = Effect.fn('Mcp.discovery')(function* (
@@ -109,7 +118,13 @@ export function discoveryVisibility(env: ApiEnv) {
         }
         return Effect.flatMap(CurrentMcpRequest, ({ caller }) =>
           operationVisible(env, caller, target)
-        ).pipe(Effect.provideContext(services))
+        ).pipe(
+          // The protocol visibility callback cannot fail. Keep unavailable targets hidden.
+          Effect.catchTag('CapabilityUnavailable', (error) =>
+            annotateRequestFailure(error).pipe(Effect.as(false))
+          ),
+          Effect.provideContext(services)
+        )
       }
     })
   )

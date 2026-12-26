@@ -2,11 +2,11 @@ import { type AccountDeletionPlan } from '@b2b-saas-starter/capabilities/governa
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
 
-import { type AccountPagePayload } from './account.effects'
 import { type NotificationPreferenceRow } from './notification-preferences'
 
 /** The composed `/account` loader payload: the plan plus the preference rows. */
-export type AccountPageData = AccountPagePayload & {
+export type AccountPageData = {
+  readonly deletionPlan: AccountDeletionPlan
   readonly preferences: ReadonlyArray<NotificationPreferenceRow>
 }
 

@@ -36,6 +36,8 @@ export type InvitationStatus = typeof InvitationStatus.Type
  *   pending invitation dies by `expiresAt`, a terminal one by `terminalAt`.
  *   The `invitations` rule in `retention-rules.ts` composes that CASE from
  *   these exports.
+ * - Migration 20261226114843_identity_invitation_delivery adds
+ *   workspace_invitations_pending_email_uidx for pending rows, including expired ones.
  */
 
 /** The status a new invitation is born with — the plugin's only creation status. */

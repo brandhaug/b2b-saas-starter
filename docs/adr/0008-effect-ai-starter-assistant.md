@@ -25,8 +25,13 @@ reconnectable streaming in one conversation Durable Object. The capability-owned
 execution workflow covers current authority before generation and every event,
 metadata updates, deadlines, failure classification, terminal transitions and
 quota release. The host supplies its ledger, event delivery and output
-persistence. Finalization persists partial output before recording the terminal
-outcome, including on cancellation. The SQLite adapter retains AIChatAgent
+persistence. If storage fails after admission and before execution starts, the
+host uses the authorized conversation ID to record the interruption and release
+quota, even when the ledger identity is unreadable.
+Finalization attempts to persist partial output even on cancellation. If the
+write fails, the run records a storage interruption and releases its quota.
+The scheduled authority check retries pending output after the stream settles,
+preserving committed Stop decisions without invoking the model again. The SQLite adapter retains AIChatAgent
 hooks, pending-output recovery, sockets and scheduled authority checks. SDK wire
 types stay at that adapter; existing Assistant Tasks, approvals and application
 services retain their ownership.

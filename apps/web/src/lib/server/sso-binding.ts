@@ -59,39 +59,41 @@ type SsoUpdateBody = {
  */
 export const webSsoBinding: WorkspaceSsoBinding = {
   create: async (input) => {
-    const body: SsoRegisterBody = {
-      providerId: input.providerId,
-      issuer: input.issuer,
-      domain: input.domain,
-      organizationId: input.workspaceId,
-      // Connections are born disabled; the owner enables one after a
-      // successful test (ADR 0069).
-      enabled: false,
-      defaultWorkspaceRole: input.defaultWorkspaceRole
-    }
-    if (input.protocol === 'oidc') {
-      body.oidcConfig = {
-        clientId: input.clientId,
-        // The plugin body is the one place the client secret is unwrapped.
-        clientSecret: Redacted.value(input.clientSecret),
-        // PKCE on: the plugin defaults it on, and a stated `true` cannot
-        // drift when the default changes.
-        pkce: true,
-        skipDiscovery: true,
-        authorizationEndpoint: input.endpoints.authorizationEndpoint,
-        tokenEndpoint: input.endpoints.tokenEndpoint,
-        jwksEndpoint: input.endpoints.jwksEndpoint
+    await sessionCall((api, headers) => {
+      const body: SsoRegisterBody = {
+        providerId: input.providerId,
+        issuer: input.issuer,
+        domain: input.domain,
+        organizationId: input.workspaceId,
+        // Connections are born disabled; the owner enables one after a
+        // successful test (ADR 0069).
+        enabled: false,
+        defaultWorkspaceRole: input.defaultWorkspaceRole
       }
-      if (input.endpoints.userInfoEndpoint !== undefined) {
-        body.oidcConfig.userInfoEndpoint = input.endpoints.userInfoEndpoint
+      if (input.protocol === 'oidc') {
+        body.oidcConfig = {
+          clientId: input.clientId,
+          // The plugin body is the one place the client secret is unwrapped.
+          clientSecret: Redacted.value(input.clientSecret),
+          // PKCE on: the plugin defaults it on, and a stated `true` cannot
+          // drift when the default changes.
+          pkce: true,
+          skipDiscovery: true,
+          authorizationEndpoint: input.endpoints.authorizationEndpoint,
+          tokenEndpoint: input.endpoints.tokenEndpoint,
+          jwksEndpoint: input.endpoints.jwksEndpoint
+        }
+        if (input.endpoints.userInfoEndpoint !== undefined) {
+          body.oidcConfig.userInfoEndpoint = input.endpoints.userInfoEndpoint
+        }
+      } else {
+        body.samlConfig = {
+          entryPoint: input.entryPoint,
+          idpMetadata: { metadata: input.metadataXml }
+        }
       }
-    } else {
-      body.samlConfig = {
-        entryPoint: input.entryPoint,
-        idpMetadata: { metadata: input.metadataXml }
-      }
-    }
-    await sessionCall((api, headers) => api.registerSSOProvider({ body, headers }))
+      return api.registerSSOProvider({ body, headers })
+    })
   },
   update: async (input) => {
     // Rest keeps the optional fields exactly as the capability passed them;
@@ -99,16 +101,16 @@ export const webSsoBinding: WorkspaceSsoBinding = {
     // plugin merges a partial oidcConfig over the stored one, so a
     // credential rotation replaces exactly the pair it names.
     const { oidcCredentials, ...body } = input
-    const pluginBody: SsoUpdateBody = { ...body }
-    if (oidcCredentials !== undefined) {
-      pluginBody.oidcConfig = {
-        clientId: oidcCredentials.clientId,
-        clientSecret: Redacted.value(oidcCredentials.clientSecret)
+    await sessionCall((api, headers) => {
+      const pluginBody: SsoUpdateBody = { ...body }
+      if (oidcCredentials !== undefined) {
+        pluginBody.oidcConfig = {
+          clientId: oidcCredentials.clientId,
+          clientSecret: Redacted.value(oidcCredentials.clientSecret)
+        }
       }
-    }
-    await sessionCall((api, headers) =>
-      api.updateSSOProvider({ body: pluginBody, headers })
-    )
+      return api.updateSSOProvider({ body: pluginBody, headers })
+    })
   },
   remove: async (input) => {
     await sessionCall((api, headers) =>

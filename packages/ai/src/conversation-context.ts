@@ -25,6 +25,7 @@ export type ConversationEvidence = Schema.Schema.Type<typeof ConversationEvidenc
 const failureDescriptions = {
   output_limit: 'reached its output limit',
   provider: 'could not complete because the model provider failed',
+  storage: 'was interrupted by a storage failure',
   stopped: 'was stopped explicitly',
   interrupted: 'was interrupted before completion'
 }
@@ -32,7 +33,13 @@ const failureDescriptions = {
 const FailureObservation = Schema.Struct({
   questionId: Schema.String.check(Schema.isMaxLength(128)),
   attemptId: Schema.String.check(Schema.isMaxLength(128)),
-  reason: Schema.Literals(['output_limit', 'provider', 'stopped', 'interrupted'])
+  reason: Schema.Literals([
+    'output_limit',
+    'provider',
+    'storage',
+    'stopped',
+    'interrupted'
+  ])
 })
 
 /** History contains one authorized successful answer per completed question. */

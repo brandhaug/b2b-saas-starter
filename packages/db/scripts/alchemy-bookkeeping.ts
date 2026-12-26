@@ -8,10 +8,10 @@
 // Pure string/SQL helpers plus one JSON decoder: no wrangler spawn, so
 // scripts can share them without inheriting a process.
 import { createHash } from 'node:crypto'
-import { timestampPrefixMillis } from '@alchemy.run/sql/Migrations/Utils'
+import { sqlLiteral, timestampPrefixMillis } from '@alchemy.run/sql/Migrations/Utils'
 import { Schema } from 'effect'
 
-export { sqlLiteral } from '@alchemy.run/sql/Migrations/Utils'
+export { sqlLiteral }
 
 // The exact CREATE TABLE alchemy runs on first contact with a database.
 export const ENSURE_BOOKKEEPING_TABLE = `CREATE TABLE IF NOT EXISTS __alchemy_migrations (
@@ -23,30 +23,45 @@ export const ENSURE_BOOKKEEPING_TABLE = `CREATE TABLE IF NOT EXISTS __alchemy_mi
 );`
 
 /** The bookkeeping row alchemy writes for one applied migration. */
-export type BookkeepingRecord = {
+type BookkeepingRecord = {
   readonly hash: string
   readonly createdAtMillis: number | null
 }
 
-export function bookkeepingRecord(name: string, sql: string): BookkeepingRecord {
+function bookkeepingRecord(name: string, sql: string): BookkeepingRecord {
   return {
     hash: createHash('sha256').update(sql).digest('hex'),
     createdAtMillis: timestampPrefixMillis(name) ?? null
   }
 }
 
-// Parses drizzle's sqlite dialect: backticked table names. Drives the
-// baseline's existence markers.
-export function tablesCreatedBy(sql: string): Array<string> {
-  const tables: Array<string> = []
+// SQLite preserves the generated CREATE statements in sqlite_schema without
+// their trailing semicolons. Exact matching deliberately leaves reformatted
+// definitions and migrations with data changes or other side effects pending.
+export function baselineStatement(name: string, sql: string): string | undefined {
+  const definitions: Array<string> = []
+  let hasTable = false
   for (const statement of sql.split('--> statement-breakpoint')) {
-    const table = statement.match(/CREATE TABLE (?:IF NOT EXISTS )?`([^`]+)`/)?.[1]
-    if (!table) {
-      continue
+    const definition = statement.trim().replace(/;$/u, '')
+    if (definition.includes(';')) {
+      return undefined
     }
-    tables.push(table)
+    if (definition.startsWith('CREATE TABLE ')) {
+      hasTable = true
+    } else if (!/^CREATE (?:UNIQUE )?INDEX /u.test(definition)) {
+      return undefined
+    }
+    definitions.push(`(${sqlLiteral(definition)})`)
   }
-  return tables
+  if (!hasTable) {
+    return undefined
+  }
+
+  const { hash, createdAtMillis } = bookkeepingRecord(name, sql)
+  return `INSERT INTO __alchemy_migrations (hash, created_at, name, applied_at)
+SELECT ${sqlLiteral(hash)}, ${createdAtMillis ?? 'NULL'}, ${sqlLiteral(name)}, datetime('now')
+WHERE NOT EXISTS (SELECT 1 FROM __alchemy_migrations WHERE name = ${sqlLiteral(name)})
+  AND NOT EXISTS (VALUES ${definitions.join(',')} EXCEPT SELECT sql FROM sqlite_schema);`
 }
 
 // Wrangler's `--json` output for a row-returning statement: one batch per

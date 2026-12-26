@@ -61,12 +61,6 @@ export const Route = createFileRoute('/account')({
   head: () => ({ meta: [{ title: pageTitle(m.public_meta_account()) }] })
 })
 
-/**
- * The route's thin wrapper: reads the context and loader data the router
- * resolved, and hands them to the page. The page itself lives in
- * `components/account-page.tsx` — a page exported from the route file would
- * pin its import graph into the route tree every page preloads.
- */
 function AccountRoute() {
   const { session } = Route.useRouteContext()
   const { redirect } = Route.useSearch()
@@ -87,7 +81,7 @@ function AccountRoute() {
       preferences={preferences}
       connections={connections}
       ownedConversations={ownedConversations}
-      currentSessionToken={currentSession.data?.session.token ?? ''}
+      currentSessionToken={currentSession.data?.session.token}
     />
   )
 }

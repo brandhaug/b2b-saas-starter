@@ -1,6 +1,8 @@
+import { workspaceSsoConnections } from '@b2b-saas-starter/db/schema/workspaces'
+import { eq } from 'drizzle-orm'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { Database } from '@b2b-saas-starter/db/service'
-import { Effect, Option, Redacted } from 'effect'
+import { DateTime, Effect, Option, Redacted } from 'effect'
 import { describe, expect, layer } from '@effect/vitest'
 
 import {
@@ -24,15 +26,23 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             'live-lab',
             Effect.gen(function* () {
               const sso = yield* SsoConnections
+              const db = yield* Database
+              const oldestFirst = [
+                'sso_live_disabled',
+                'sso_live_oidc',
+                'sso_live_saml'
+              ]
+              for (const [index, id] of oldestFirst.entries()) {
+                yield* db
+                  .update(workspaceSsoConnections)
+                  .set({
+                    createdAt: DateTime.toDateUtc(DateTime.makeUnsafe(index * 1000))
+                  })
+                  .where(eq(workspaceSsoConnections.providerId, id))
+              }
               const connections = yield* sso.list
               const ids = connections.map((connection) => connection.id)
-              // Newest first: the three fixtures share one timestamp, so the
-              // storage order shows through (the SQL sort is stable).
-              expect(ids).toEqual([
-                'sso_live_oidc',
-                'sso_live_disabled',
-                'sso_live_saml'
-              ])
+              expect(ids).toEqual(oldestFirst.toReversed())
               const oidc = connections.find(
                 (connection) => connection.id === 'sso_live_oidc'
               )
