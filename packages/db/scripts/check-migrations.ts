@@ -10,9 +10,6 @@
 //    `no_changes` means a schema edit lacks its migration.
 //
 // Usage: node scripts/check-migrations.ts
-//
-// Like scripts/migrate.ts, this is a Node CLI entry point outside any Effect
-// runtime; its exit code is the contract with the `db:check` package script.
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

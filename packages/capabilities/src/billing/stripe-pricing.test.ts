@@ -5,6 +5,17 @@ import { displayedBillingPlans, validatedStripePrice } from './stripe-pricing.ts
 import { billingConfigured } from './billing-config.ts'
 import { testPrice } from './provider-test-fixtures.ts'
 import { wireHttpClient } from '@b2b-saas-starter/failure/http-client'
+import { narrowedCauseTag } from '@b2b-saas-starter/failure/narrowing'
+
+it.effect('keeps price IDs out of schema failure diagnostics', () =>
+  Effect.gen(function* () {
+    const error = yield* Effect.flip(
+      validatedStripePrice(Redacted.make('sk_test'), 'price_private')
+    )
+    expect(error.reason).toBe('stripe price.retrieve invalid response')
+    expect(narrowedCauseTag(error)).toBe('SchemaError')
+  }).pipe(Effect.provide(wireHttpClient(() => Response.json({}))))
+)
 
 it.effect(
   'displays the configured monthly unit price and handles zero/two/three-decimal currencies',

@@ -10,14 +10,11 @@ import { CloudflareEnvironment } from '@alchemy.run/cloudflare'
 import { Credentials } from '@distilled.cloud/cloudflare/Credentials'
 import { SendingSubdomainProvider } from '@alchemy.run/cloudflare/Email'
 import * as Drift from 'alchemy/Drift'
-import { PropExpr, ResourceExpr } from 'alchemy/Output'
 import * as Plan from 'alchemy/Plan'
-import { type ResourceLike } from 'alchemy/Resource'
 import { Stack } from 'alchemy/Stack'
 import { Stage } from 'alchemy/Stage'
 import { isActionState, State } from 'alchemy/State'
 import { inMemoryState } from 'alchemy/State/InMemoryState'
-import { type CreatedResourceState } from 'alchemy/State/ResourceState'
 import { Effect, Layer, Redacted } from 'effect'
 import { HttpClient, HttpClientResponse } from 'effect/http'
 import { test } from 'vite-plus/test'
@@ -25,6 +22,8 @@ import {
   EmailSendingPrivacyProvider,
   EmailSendingSubscriptionProvider
 } from '../infra/email-sending.ts'
+
+import { row, emailResources } from './email-fixture.ts'
 
 const accountId = 'a'.repeat(32)
 const zoneId = 'b'.repeat(32)
@@ -65,81 +64,12 @@ const zonePath = `/zones/${zoneId}`
 const sendersPath = `${zonePath}/email/sending/subdomains`
 const subscriptionsPath = `/accounts/${accountId}/event_subscriptions/subscriptions`
 
-type TestResource = ResourceLike<
-  string,
-  Record<string, unknown>,
-  object,
-  undefined,
-  undefined,
-  undefined
->
-
-function resource(
-  id: string,
-  type: string,
-  props: Record<string, unknown>
-): TestResource {
-  return {
-    FQN: id,
-    LogicalId: id,
-    Type: type,
-    Props: props,
-    RemovalPolicy: 'destroy',
-    Namespace: undefined,
-    Adopt: undefined,
-    Mode: undefined,
-    RequiresImplementation: undefined,
-    FormerFqns: undefined,
-    Attributes: {},
-    Binding: undefined,
-    Providers: undefined,
-    Lookup: undefined
-  }
-}
-
-function row(
-  value: TestResource,
-  props: Record<string, unknown>,
-  attr: Record<string, unknown>,
-  downstream: Array<string>
-): CreatedResourceState {
-  return {
-    status: 'created',
-    namespace: undefined,
-    fqn: value.FQN,
-    logicalId: value.LogicalId,
-    instanceId: value.FQN,
-    resourceType: value.Type,
-    props,
-    attr,
-    providerVersion: 0,
-    bindings: [],
-    downstream,
-    removalPolicy: 'destroy'
-  }
-}
-
 function stackFixture() {
-  const sender = resource('sender', 'Cloudflare.Email.SendingSubdomain', senderProps)
-  const senderOutput = new ResourceExpr<
-    typeof senderProps & { subdomainId: string; enabled: boolean }
-  >(sender)
-  const privacy = resource('privacy', 'Starter.EmailSendingPrivacy', {
-    accountId,
-    zoneId: new PropExpr(senderOutput, 'zoneId'),
-    subdomainId: new PropExpr(senderOutput, 'subdomainId'),
-    domain: new PropExpr(senderOutput, 'name'),
-    senderState: {
-      enabled: new PropExpr(senderOutput, 'enabled'),
-      previewEnabled: new PropExpr(senderOutput, 'previewEnabled')
-    }
-  })
-  const privacyOutput = new ResourceExpr<typeof privacyProps>(privacy)
-  const delivery = resource('subscription', 'Starter.EmailSendingSubscription', {
-    ...subscriptionProps,
-    zoneId: new PropExpr(privacyOutput, 'zoneId'),
-    domain: new PropExpr(privacyOutput, 'domain')
-  })
+  const {
+    sender,
+    privacy,
+    subscription: delivery
+  } = emailResources(senderProps, subscriptionProps)
   return {
     stack: {
       name: 'email-recovery',

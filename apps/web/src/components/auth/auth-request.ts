@@ -53,17 +53,24 @@ function createRequestScope() {
 type RequestScope = ReturnType<typeof createRequestScope>
 export const AuthRequestContext = createContext<RequestScope | null>(null)
 
-export function useAuthRequestScope() {
+export function useAuthRequestScope(shared?: RequestScope | null) {
   const router = useRouter()
-  // oxlint-disable-next-line react/hook-use-state -- the request owner has the mounted screen's lifetime and is never replaced
-  const [scope] = useState(createRequestScope)
+  const [local, setLocal] = useState(() => (shared ? null : createRequestScope()))
+  const scope = shared ?? local ?? createRequestScope()
+  // If a shared owner disappears without unmounting, start an independent lifetime.
+  if (!shared && !local) {
+    setLocal(scope)
+  }
   useEffect(() => {
+    if (shared) {
+      return
+    }
     const unsubscribe = router.subscribe('onBeforeNavigate', () => scope.cancel())
     return () => {
       unsubscribe()
       scope.cancel()
     }
-  }, [router, scope])
+  }, [router, scope, shared])
   return scope
 }
 
@@ -74,8 +81,7 @@ type AuthRequestTask = (
 /** Query owns network status; the lease fences callbacks and same-tick duplicates. */
 export function useAuthRequest(failureMessage: string, ownScope?: RequestScope) {
   const inherited = useContext(AuthRequestContext)
-  const local = useAuthRequestScope()
-  const scope = ownScope ?? inherited ?? local
+  const scope = useAuthRequestScope(ownScope ?? inherited)
   const lifetime = useRef<Scope.Closeable | null>(null)
   useEffect(
     () => () => {

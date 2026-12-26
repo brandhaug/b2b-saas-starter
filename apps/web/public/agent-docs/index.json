@@ -5,253 +5,253 @@
       "id": "docs/architecture/effect-v4-backbone",
       "title": "Effect v4 backbone",
       "description": "Shared Effect services, schemas, errors, and HTTP contracts.",
-      "canonicalUrl": "/en/docs/architecture/effect-v4-backbone",
+      "canonicalUrl": "/docs/architecture/effect-v4-backbone",
       "markdownUrl": "/agent-docs/architecture/effect-v4-backbone.md",
       "sourcePath": "apps/web/content/docs/architecture/effect-v4-backbone.mdx",
-      "digest": "sha256:6a543ddff905678a3c903dbffb83274395239690e0a22be532ec4a1a065402c6"
+      "digest": "sha256:dff2ff56c0034d1e9dea93fd94c9c7f9c811bf028d8d4dc5590375079ceae502"
     },
     {
       "id": "docs/architecture/overview",
       "title": "Architecture overview",
       "description": "How the web worker, API worker, background worker, D1, conversation Durable Objects, and Effect capabilities fit together.",
-      "canonicalUrl": "/en/docs/architecture/overview",
+      "canonicalUrl": "/docs/architecture/overview",
       "markdownUrl": "/agent-docs/architecture/overview.md",
       "sourcePath": "apps/web/content/docs/architecture/overview.mdx",
-      "digest": "sha256:d94307896dc37d6bb1a64038a7e8df55b2f0b845720f1fd1854894afe74bb3d6"
+      "digest": "sha256:00c00b21a2df13868b898c640130977b3efdf4b474c228520b72dcefcced1e21"
     },
     {
       "id": "docs/architecture/workers",
       "title": "Workers",
       "description": "The three Workers in the starter and what each one owns.",
-      "canonicalUrl": "/en/docs/architecture/workers",
+      "canonicalUrl": "/docs/architecture/workers",
       "markdownUrl": "/agent-docs/architecture/workers.md",
       "sourcePath": "apps/web/content/docs/architecture/workers.mdx",
-      "digest": "sha256:af52c12f30e7c33d1a761393318fc4bbf5b15389d09899104d99d7e91b6f40ba"
+      "digest": "sha256:a6ffd7a62ec2b1a03e5c16bfa148ad3f1546db363d8af0204c554ab0e3abf981"
     },
     {
       "id": "docs/capability-interfaces/api-tokens",
       "title": "API tokens",
       "description": "Workspace-scoped credentials with expiry, guided replacement, and revocation.",
-      "canonicalUrl": "/en/docs/capability-interfaces/api-tokens",
+      "canonicalUrl": "/docs/capability-interfaces/api-tokens",
       "markdownUrl": "/agent-docs/capability-interfaces/api-tokens.md",
       "sourcePath": "apps/web/content/docs/capability-interfaces/api-tokens.mdx",
-      "digest": "sha256:ac7fa240019f3f5b64e15310ad2e2a2822ef9531e2fd6400bdc64efd1d698c6b"
+      "digest": "sha256:9bbce02900f96108a1a4a49265c6f8325f04d38671146fa80bde7418b7d926cb"
     },
     {
       "id": "docs/capability-interfaces/assistant-conversations",
       "title": "Private Assistant Conversations",
       "description": "Saved questions, explicit retries, private access, and member-authorized REST observation.",
-      "canonicalUrl": "/en/docs/capability-interfaces/assistant-conversations",
+      "canonicalUrl": "/docs/capability-interfaces/assistant-conversations",
       "markdownUrl": "/agent-docs/capability-interfaces/assistant-conversations.md",
       "sourcePath": "apps/web/content/docs/capability-interfaces/assistant-conversations.mdx",
-      "digest": "sha256:1107f68f0ff256dd9619c23d2ae2afd1175309de33d453728a103b972b21a4d5"
+      "digest": "sha256:046ce0d5c597493571257bb48ca7e9b7f0fdc22e926042903a58436cdf351604"
     },
     {
       "id": "docs/capability-interfaces/mcp-server",
       "title": "MCP server",
       "description": "The same capabilities exposed as MCP tools and resources for AI clients, with OAuth for people and API Tokens for scripts.",
-      "canonicalUrl": "/en/docs/capability-interfaces/mcp-server",
+      "canonicalUrl": "/docs/capability-interfaces/mcp-server",
       "markdownUrl": "/agent-docs/capability-interfaces/mcp-server.md",
       "sourcePath": "apps/web/content/docs/capability-interfaces/mcp-server.mdx",
-      "digest": "sha256:197659885e17f06b3e314c86f35b657d005d87449cce5a50d0b538361bada141"
+      "digest": "sha256:03fdd4c208abf4db7996dd9f87d04f651d04ad0ee44c898ae003876b0cf15ac9"
     },
     {
       "id": "docs/capability-interfaces/rest-api",
       "title": "REST API",
       "description": "Effect HttpApi exposed by the API Worker, generated OpenAPI, and the error model.",
-      "canonicalUrl": "/en/docs/capability-interfaces/rest-api",
+      "canonicalUrl": "/docs/capability-interfaces/rest-api",
       "markdownUrl": "/agent-docs/capability-interfaces/rest-api.md",
       "sourcePath": "apps/web/content/docs/capability-interfaces/rest-api.mdx",
-      "digest": "sha256:f196ed76fa43692886fd16b66a1b873e5df55a88db207867eb49e11cfc6f5572"
+      "digest": "sha256:d0a17eee238b60ddc5ce08f6ed850b82f92c0ef4382c77c1eecebe72d5bb3130"
     },
     {
       "id": "docs/capability-interfaces/sdk",
       "title": "Typed client",
       "description": "Derive a typed client from the same HttpApi contract the API Worker serves; no codegen, no shipped SDK package.",
-      "canonicalUrl": "/en/docs/capability-interfaces/sdk",
+      "canonicalUrl": "/docs/capability-interfaces/sdk",
       "markdownUrl": "/agent-docs/capability-interfaces/sdk.md",
       "sourcePath": "apps/web/content/docs/capability-interfaces/sdk.mdx",
-      "digest": "sha256:56b2e42859732f50d0ff173b190a1443896662cf774d48f8a9226d1756529758"
+      "digest": "sha256:8ce99971137cd3d2521f7d89b0ab457ab36437ceed8442ee4b20e9e7877bbe9b"
     },
     {
       "id": "docs/getting-started/cloudflare-deployment",
       "title": "Cloudflare deployment",
       "description": "Deploy the starter to Cloudflare Workers, D1, Durable Objects, Queues, and Email Service using Alchemy.",
-      "canonicalUrl": "/en/docs/getting-started/cloudflare-deployment",
+      "canonicalUrl": "/docs/getting-started/cloudflare-deployment",
       "markdownUrl": "/agent-docs/getting-started/cloudflare-deployment.md",
       "sourcePath": "apps/web/content/docs/getting-started/cloudflare-deployment.mdx",
-      "digest": "sha256:48a6ae9e737afbbf4fcbeb94f2b474b0823fa4d32671c89269568a6ef9a0a5be"
+      "digest": "sha256:51f103b44856bdebd7aaf67d10e5760d3c331384cadf9474ee366ba37895e7af"
     },
     {
       "id": "docs/getting-started/first-business-feature",
       "title": "First business feature",
       "description": "Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.",
-      "canonicalUrl": "/en/docs/getting-started/first-business-feature",
+      "canonicalUrl": "/docs/getting-started/first-business-feature",
       "markdownUrl": "/agent-docs/getting-started/first-business-feature.md",
       "sourcePath": "apps/web/content/docs/getting-started/first-business-feature.mdx",
-      "digest": "sha256:3c21ce6f7c62195ee6ca11fa321950d10eef21a8a2bfa4b6101c5faac72f7ee7"
+      "digest": "sha256:6464ddbc88888db8767fd1648edb5f62343d09406f38ee74bf53ce2a174d3e01"
     },
     {
       "id": "docs/getting-started/optional-providers",
       "title": "Optional providers and env",
       "description": "How env-gated providers work; exact variables, where to set them, and how to verify activation.",
-      "canonicalUrl": "/en/docs/getting-started/optional-providers",
+      "canonicalUrl": "/docs/getting-started/optional-providers",
       "markdownUrl": "/agent-docs/getting-started/optional-providers.md",
       "sourcePath": "apps/web/content/docs/getting-started/optional-providers.mdx",
-      "digest": "sha256:4ef66ca352c52b9c4d8dec8664213cd488c65d37c3b68c2f6d3d8e8ba392dab5"
+      "digest": "sha256:cc0891e158218df5352b82b00222127f1be641b23dba0d07bb1b2f67561f171d"
     },
     {
       "id": "docs/getting-started/quickstart",
       "title": "Quickstart",
       "description": "Install, seed, and run the starter locally.",
-      "canonicalUrl": "/en/docs/getting-started/quickstart",
+      "canonicalUrl": "/docs/getting-started/quickstart",
       "markdownUrl": "/agent-docs/getting-started/quickstart.md",
       "sourcePath": "apps/web/content/docs/getting-started/quickstart.mdx",
-      "digest": "sha256:5910b97e15fbb9b549117b0f25df286314e76e4c1d890061778ce622bd4b6595"
+      "digest": "sha256:f2998af6f54ae606afaf83b5f0addef85dd3e2834a1b5d598528f6e861a84bd8"
     },
     {
       "id": "docs/getting-started/seed-workspace",
       "title": "Seed workspace",
       "description": "A deterministic workspace that boots the reference application with realistic state.",
-      "canonicalUrl": "/en/docs/getting-started/seed-workspace",
+      "canonicalUrl": "/docs/getting-started/seed-workspace",
       "markdownUrl": "/agent-docs/getting-started/seed-workspace.md",
       "sourcePath": "apps/web/content/docs/getting-started/seed-workspace.mdx",
-      "digest": "sha256:eb0a85e32cd4f11b71fbad8645a994e55adf3a8c336148ca413f8976a2e7f25f"
+      "digest": "sha256:f61081c2ddf7e92434dbb4990431c0b3c8e4b605937c5802da405c4aa67c7067"
     },
     {
       "id": "docs/governance/account-deletion",
       "title": "Account deletion",
       "description": "Self-service deletion with password re-authentication, and the ownership rule that decides what happens to each workspace.",
-      "canonicalUrl": "/en/docs/governance/account-deletion",
+      "canonicalUrl": "/docs/governance/account-deletion",
       "markdownUrl": "/agent-docs/governance/account-deletion.md",
       "sourcePath": "apps/web/content/docs/governance/account-deletion.mdx",
-      "digest": "sha256:490262e4c0274bd5685a34cab5560aa4980a8cf7e6eab37d9866059df2d68fa5"
+      "digest": "sha256:df27a0c66875089081e5e990f528d49323f952f2edd19c866f2be62ec5a445a3"
     },
     {
       "id": "docs/governance/data-export",
       "title": "Workspace data export",
       "description": "Request, download, and retain a workspace archive.",
-      "canonicalUrl": "/en/docs/governance/data-export",
+      "canonicalUrl": "/docs/governance/data-export",
       "markdownUrl": "/agent-docs/governance/data-export.md",
       "sourcePath": "apps/web/content/docs/governance/data-export.mdx",
-      "digest": "sha256:bbdda62b36f219f1029a12d399d0e104a8e673deab0e231a08a1ec8f004b92c3"
+      "digest": "sha256:d4c638fc2872f6090fa1072fce03341bc26167aa933e18f7dbc320c0e29b7a19"
     },
     {
       "id": "docs/governance/members-invitations",
       "title": "Members and invitations",
       "description": "How users join a workspace and what happens at each step.",
-      "canonicalUrl": "/en/docs/governance/members-invitations",
+      "canonicalUrl": "/docs/governance/members-invitations",
       "markdownUrl": "/agent-docs/governance/members-invitations.md",
       "sourcePath": "apps/web/content/docs/governance/members-invitations.mdx",
-      "digest": "sha256:0c2818e4ad37928599ab2ba11da8ee4c97bbcf7837e8066cd5b34f99edb3f5ed"
+      "digest": "sha256:e2a5df6c8667388fbe1bf4d7071f29c89a9e0ee25268f16bc25d422c21e15e4f"
     },
     {
       "id": "docs/governance/onboarding-checklist",
       "title": "Onboarding checklist",
       "description": "The dashboard's setup steps, derived from live workspace state and dismissable by owners and admins.",
-      "canonicalUrl": "/en/docs/governance/onboarding-checklist",
+      "canonicalUrl": "/docs/governance/onboarding-checklist",
       "markdownUrl": "/agent-docs/governance/onboarding-checklist.md",
       "sourcePath": "apps/web/content/docs/governance/onboarding-checklist.mdx",
-      "digest": "sha256:be4c121148215e0d680c8ec967d08445ddf8090b2c20b22c2eae4952c8569404"
+      "digest": "sha256:2a13a4030c16d087eec621e2cf2c3e26784e5d931893fbcea23180ad0ff98457"
     },
     {
       "id": "docs/governance/passkeys",
       "title": "Passkeys",
       "description": "WebAuthn passkeys for sign-in and the account, and how they interact with two-factor.",
-      "canonicalUrl": "/en/docs/governance/passkeys",
+      "canonicalUrl": "/docs/governance/passkeys",
       "markdownUrl": "/agent-docs/governance/passkeys.md",
       "sourcePath": "apps/web/content/docs/governance/passkeys.mdx",
-      "digest": "sha256:c6535e704319940c2c0a043cc32428ffa47ea7b4a5d97e300e996c6c6a9be045"
+      "digest": "sha256:5d04eb8f4e98ceae9a3ab1c1059263b074dbf85ec79bd1384788388002642c76"
     },
     {
       "id": "docs/governance/personal-data-export",
       "title": "Personal data export",
       "description": "What an authenticated account export contains and omits.",
-      "canonicalUrl": "/en/docs/governance/personal-data-export",
+      "canonicalUrl": "/docs/governance/personal-data-export",
       "markdownUrl": "/agent-docs/governance/personal-data-export.md",
       "sourcePath": "apps/web/content/docs/governance/personal-data-export.mdx",
-      "digest": "sha256:eef2ab15dea3818b864f6a4dd3a1f5ea92be506caa8a1f8680a0f745ec7b18e4"
+      "digest": "sha256:cd25054a004afe9a3a22a70757e26255e2a5ac86d2a542fa07c8417afad425d5"
     },
     {
       "id": "docs/governance/single-sign-on",
       "title": "Single sign-on",
       "description": "Workspace-scoped SAML and OIDC connections, domain routing, and provisioning.",
-      "canonicalUrl": "/en/docs/governance/single-sign-on",
+      "canonicalUrl": "/docs/governance/single-sign-on",
       "markdownUrl": "/agent-docs/governance/single-sign-on.md",
       "sourcePath": "apps/web/content/docs/governance/single-sign-on.mdx",
-      "digest": "sha256:0913183e8cc361a4e081b0871ef4b401891fde057b3a04c63bf188aa5f795122"
+      "digest": "sha256:ddd48c13097724c68d866794845cdfd1039b968b655b47acdbd7ae46527f1511"
     },
     {
       "id": "docs/governance/system-admin",
       "title": "System admin",
       "description": "Global user management via Better Auth's admin plugin, distinct from any Workspace Role.",
-      "canonicalUrl": "/en/docs/governance/system-admin",
+      "canonicalUrl": "/docs/governance/system-admin",
       "markdownUrl": "/agent-docs/governance/system-admin.md",
       "sourcePath": "apps/web/content/docs/governance/system-admin.mdx",
-      "digest": "sha256:8e7632d09c5187e7125e5edb1b2afa7b5e400ac62a325df5f3068118884de90e"
+      "digest": "sha256:7613a46ab43b0fa74fcf82528253a8d3ddc42a333451c80331c796e5caafa959"
     },
     {
       "id": "docs/governance/workspace-roles",
       "title": "Workspace roles",
       "description": "Owner, admin, and member; the three Workspace Roles in the starter.",
-      "canonicalUrl": "/en/docs/governance/workspace-roles",
+      "canonicalUrl": "/docs/governance/workspace-roles",
       "markdownUrl": "/agent-docs/governance/workspace-roles.md",
       "sourcePath": "apps/web/content/docs/governance/workspace-roles.mdx",
-      "digest": "sha256:5367c2d8809a0c301d0d672983d14cfb42ee4b2d09677834ea5219ff0207de09"
+      "digest": "sha256:ad667baeed077eac4ef51eeda989458715fe9720a96798591f02be64990b597a"
     },
     {
       "id": "docs/integrations/cloudflare-observability",
       "title": "Cloudflare observability and Web Analytics",
       "description": "Native Worker error tracking and optional analytics.",
-      "canonicalUrl": "/en/docs/integrations/cloudflare-observability",
+      "canonicalUrl": "/docs/integrations/cloudflare-observability",
       "markdownUrl": "/agent-docs/integrations/cloudflare-observability.md",
       "sourcePath": "apps/web/content/docs/integrations/cloudflare-observability.mdx",
-      "digest": "sha256:4c7e121d135e583da84cabdbd670e33a67226a93d8ea79127b5a55c4efb535dd"
+      "digest": "sha256:491000a60fdd8248c739f5c5e78c5c9cfc91bc9a5f714a383ca5a958ea13ebae"
     },
     {
       "id": "docs/integrations/social-sign-in",
       "title": "Social sign-in",
       "description": "Env-gated GitHub and Google sign-in; exact variables, OAuth callback URLs, account linking, and the audit trail.",
-      "canonicalUrl": "/en/docs/integrations/social-sign-in",
+      "canonicalUrl": "/docs/integrations/social-sign-in",
       "markdownUrl": "/agent-docs/integrations/social-sign-in.md",
       "sourcePath": "apps/web/content/docs/integrations/social-sign-in.mdx",
-      "digest": "sha256:df8be407fac58aee00942af826aadce482b2d60640e2602a6416cde70a9090c8"
+      "digest": "sha256:1b007ca8f804dacc18cc6d0c6519737d867a38eee740748311dc9ceb5da1da60"
     },
     {
       "id": "docs/integrations/stripe-billing",
       "title": "Stripe billing integration",
       "description": "Optional Stripe billing with verified lifecycle state, durable checkout, replay-safe webhooks, and scheduled reconciliation.",
-      "canonicalUrl": "/en/docs/integrations/stripe-billing",
+      "canonicalUrl": "/docs/integrations/stripe-billing",
       "markdownUrl": "/agent-docs/integrations/stripe-billing.md",
       "sourcePath": "apps/web/content/docs/integrations/stripe-billing.mdx",
-      "digest": "sha256:a48d8123b0d700b68ffbe8e523a4d7c2b68a0128ccf7ba606d2600eccd895de8"
+      "digest": "sha256:12097062948dea2f95dac31dace5cd913f436f5d94cd16226f1bc3616393a324"
     },
     {
       "id": "docs/operations/audit-events",
       "title": "Audit events and notifications",
       "description": "Persisted governance records and user-facing messages for workspace activity.",
-      "canonicalUrl": "/en/docs/operations/audit-events",
+      "canonicalUrl": "/docs/operations/audit-events",
       "markdownUrl": "/agent-docs/operations/audit-events.md",
       "sourcePath": "apps/web/content/docs/operations/audit-events.mdx",
-      "digest": "sha256:0b63925329e3d4f8e3e211da8e4791b512dfa855ef8945e6475909f6274da648"
+      "digest": "sha256:7779b087123c54363941a7c379955ec7ff2bbf08bb093b0fad46e98fbf933bad"
     },
     {
       "id": "docs/operations/notification-emails",
       "title": "Notification emails and the daily digest",
       "description": "Per-user, per-kind email preferences, the instant-email queue, and the 08:00 UTC digest cron.",
-      "canonicalUrl": "/en/docs/operations/notification-emails",
+      "canonicalUrl": "/docs/operations/notification-emails",
       "markdownUrl": "/agent-docs/operations/notification-emails.md",
       "sourcePath": "apps/web/content/docs/operations/notification-emails.mdx",
-      "digest": "sha256:8cfb8ae5c3bafc7ca50fd83b8b16aa43db5e2a0ad3733080510cebc929bd4de0"
+      "digest": "sha256:65b6c16b7a4ccde16b8b4d13703a15736243d70308f5e12b12910d502c38e97a"
     },
     {
       "id": "docs/operations/outbound-webhooks",
       "title": "Outbound webhooks",
       "description": "Workspace Webhook Endpoints, Cloudflare Queues, attempt history, retries, replays, and secret rotation.",
-      "canonicalUrl": "/en/docs/operations/outbound-webhooks",
+      "canonicalUrl": "/docs/operations/outbound-webhooks",
       "markdownUrl": "/agent-docs/operations/outbound-webhooks.md",
       "sourcePath": "apps/web/content/docs/operations/outbound-webhooks.mdx",
-      "digest": "sha256:4c1d0eeeb651972f5897e39bb46c4a57dc26476f6ce66b6e2326479bddd71c6d"
+      "digest": "sha256:ee82bb04988a837df216284ff2d4838bcb7739f36f1bc5a95570cb6fdbac49dc"
     }
   ]
 }

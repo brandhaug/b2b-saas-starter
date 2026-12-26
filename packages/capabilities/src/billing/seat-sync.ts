@@ -52,14 +52,14 @@ const SeatSyncQueueReasonSchema = Schema.Literals([
  * Message enqueued per membership-changing mutation. The background worker's
  * seat-sync consumer imports this schema, so producer and consumer share one
  * wire shape — the same contract `WebhookQueueMessage` holds for deliveries.
- * The `kind` discriminant names the billing queue's one message type, so the
- * queue can grow more billing work without a second decode becoming ambiguous.
+ * The billing queue also carries Stripe provider events.
  */
 export const SeatSyncQueueMessage = Schema.Struct({
   kind: Schema.Literal('billing.seat_sync'),
   workspaceId: WorkspaceId,
   reason: SeatSyncQueueReasonSchema,
   operatorId: Schema.optionalKey(Schema.String),
+  operatorRequestId: Schema.optionalKey(Schema.NonEmptyString),
   recovery: Schema.optionalKey(SeatSyncRecoveryEvidence),
   traceparent: Schema.optionalKey(Schema.String)
 })

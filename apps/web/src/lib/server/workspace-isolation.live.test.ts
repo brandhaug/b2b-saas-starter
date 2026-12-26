@@ -21,6 +21,7 @@ import type * as DashboardModule from './workspace-dashboard.effects'
 // Only session lookup and Worker bindings are substituted. The handlers resolve
 // membership and permissions through the production Live capabilities on local D1.
 const actor = vi.hoisted(() => ({ userId: 'usr_owner' }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
 )
@@ -41,6 +42,7 @@ function execute(sql: string, ...values: ReadonlyArray<string>) {
 
 beforeAll(async () => {
   const DB = await database.runPromise(TestD1)
+  // oxlint-disable-next-line starter/no-vite-module-mocking -- Bind the suite’s migrated D1 before loading the Worker adapters.
   vi.doMock('cloudflare:workers', () => ({ env: { DB } }))
   // Session lookup is this suite's authentication substitute. Supply matching
   // persisted, verified sessions so the real authorization guard remains active.

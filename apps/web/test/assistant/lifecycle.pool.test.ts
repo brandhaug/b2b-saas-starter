@@ -32,7 +32,7 @@ it.live(
       expect(before.alarm).toBeNull()
       expect(before.connections).toBe(0)
       expect(reservations).toHaveLength(1)
-      expect(reservations[0]?.released_at).not.toBeNull()
+      expect(reservations[0]?.released_at).toEqual(expect.any(Number))
       yield* Effect.promise(() => evictDurableObject(host.stub))
       expect(yield* host.history()).toEqual(completed)
       expect((yield* host.evidence()).instance).not.toBe(before.instance)

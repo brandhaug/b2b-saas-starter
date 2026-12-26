@@ -25,12 +25,99 @@ export class WorkspaceAssistantConversation extends ConversationHost {
   private persistenceGate: Deferred.Deferred<boolean> | undefined
   private persistenceWaiting = false
   private pauseAfterWrite = false
+  private failStartupIdentity = false
 
   constructor(ctx: AgentContext, env: Env) {
     super(ctx, env)
     const fetch = this.fetch.bind(this)
     this.fetch = async (request) => {
       const action = new URL(request.url).pathname.split('/').at(-1)
+      if (action === 'ledger-probe') {
+        const ledger = new ConversationLedger(ctx.storage)
+        // oxlint-disable-next-line starter/no-run-promise-in-tests -- test-only Worker bridge to SQLite
+        const result = await Effect.runPromise(
+          Effect.gen(function* () {
+            const createdAt = '2026-09-15T12:00:00.000Z'
+            const question = { id: 'first', text: 'One', taskId: null, createdAt }
+            const attempt: ConversationAttempt = {
+              id: 'answer',
+              questionId: question.id,
+              createdAt,
+              deadline: 600_000,
+              status: 'Accepted',
+              reason: null,
+              completedAt: null,
+              provider: null,
+              modelId: null,
+              providerRequestId: null,
+              finishReason: null,
+              inputTokens: null,
+              outputTokens: null,
+              omittedExchanges: 0,
+              evidence: null
+            }
+            const empty = {
+              latest: yield* ledger.latestAttempt(),
+              active: yield* ledger.active(),
+              question: yield* ledger.question('absent'),
+              attempt: yield* ledger.attempt('absent'),
+              execution: (yield* ledger
+                .input('absent', Schema.Unknown)
+                .pipe(Effect.flip)).reason
+            }
+            const input = {
+              key: 'one',
+              hash: 'hash',
+              acceptance: { question, attempt, joined: false },
+              execution: {}
+            }
+            yield* ledger.accept(input)
+            const conflicts = yield* Effect.forEach(
+              [
+                { key: 'one', id: 'other' },
+                { key: 'other', id: 'answer' }
+              ],
+              ({ key, id }) =>
+                ledger
+                  .accept({
+                    ...input,
+                    key,
+                    acceptance: {
+                      question: { ...question, id: 'second' },
+                      attempt: { ...attempt, id, questionId: 'second' },
+                      joined: false
+                    }
+                  })
+                  .pipe(
+                    Effect.flip,
+                    Effect.map((error) => error.reason)
+                  )
+            )
+            const stopped = yield* ledger.update({
+              ...attempt,
+              status: 'Stopped',
+              reason: 'stopped',
+              completedAt: createdAt
+            })
+            return {
+              empty,
+              conflicts,
+              stopped,
+              questions: (yield* ledger.questions()).map((q) => q.id),
+              attempts: (yield* ledger.attempts()).map((a) => a.id),
+              previous: (yield* ledger.previous('one'))?.acceptance.attempt.id,
+              overwrite: yield* ledger.update({
+                ...attempt,
+                status: 'Completed',
+                completedAt: createdAt
+              }),
+              missing: yield* ledger.update({ ...attempt, id: 'absent' }),
+              status: (yield* ledger.attempt(attempt.id))?.status
+            }
+          })
+        )
+        return Response.json(result)
+      }
       if (action === 'seed-transcript') {
         const input = decodeSeedInput(await request.json())
         const ledger = new ConversationLedger(ctx.storage)
@@ -236,6 +323,10 @@ export class WorkspaceAssistantConversation extends ConversationHost {
       if (action === 'abort-object') {
         ctx.abort('Injected object interruption')
       }
+      if (action === 'fail-startup-identity') {
+        this.failStartupIdentity = true
+        return new Response(null, { status: 204 })
+      }
       if (action === 'observers-open') {
         return new Response(null, {
           status: [...this.getConnections()].length > 0 ? 204 : 404
@@ -261,6 +352,16 @@ export class WorkspaceAssistantConversation extends ConversationHost {
       }
       return fetch(request)
     }
+  }
+
+  override onChatMessage(...args: Parameters<ConversationHost['onChatMessage']>) {
+    if (this.failStartupIdentity) {
+      this.failStartupIdentity = false
+      this.ctx.storage.sql.exec(
+        'ALTER TABLE assistant_identity RENAME TO unavailable_identity'
+      )
+    }
+    return super.onChatMessage(...args)
   }
 
   override async persistMessages(

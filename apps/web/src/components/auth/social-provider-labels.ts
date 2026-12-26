@@ -1,3 +1,4 @@
+import { m } from '@b2b-saas-starter/i18n/messages'
 import { type SocialProviderId } from '@/components/auth/auth-client-ports'
 
 /**
@@ -15,10 +16,7 @@ export const SOCIAL_PROVIDER_LABELS = {
 /** Human label for a remembered login method id ('email', 'github', …). */
 export function loginMethodLabel(method: string): string {
   if (method === 'email' || method === 'credential') {
-    return 'email and password'
-  }
-  if (method === 'username') {
-    return 'username'
+    return m.login_method_email_password()
   }
   if (method === 'github') {
     return SOCIAL_PROVIDER_LABELS.github

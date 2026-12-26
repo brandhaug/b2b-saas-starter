@@ -34,6 +34,19 @@ describe('responseSessionCookies', () => {
     )
   })
 
+  it('ignores other cookie names, values and attributes containing session_token', () => {
+    expect(
+      responseSessionCookies(
+        withCookies([
+          'x-better-auth.session_token=other',
+          'better-auth.session_token.suffix=other',
+          'csrf=better-auth.session_token=value',
+          'other=opaque; Path=/session_token'
+        ])
+      )
+    ).toBeNull()
+  })
+
   it('returns null when no session was minted — a failure redirect lands here too', () => {
     expect(
       responseSessionCookies(withCookies(['better-auth.csrf_token=csrf; Path=/']))

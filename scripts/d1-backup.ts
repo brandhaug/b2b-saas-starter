@@ -5,8 +5,6 @@
  * authenticated object is the completion record. Retention and freshness use
  * completion records, so an interrupted upload cannot displace a usable day.
  */
-// This CLI coordinates Node child-process and timer promises outside the app runtime.
-// oxlint-disable effect/noNewPromise
 import { execFile } from 'node:child_process'
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto'
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
@@ -15,7 +13,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { parseArgs, promisify } from 'node:util'
 
-import { Predicate, Schema } from 'effect'
+import { Schema } from 'effect'
 import { isSecureEndpoint } from '../packages/env/src/transport.ts'
 import { remoteDatabaseIdFromList } from '../packages/db/scripts/wrangler-d1.ts'
 import { requiredEnv } from './lib/env.ts'
@@ -51,8 +49,7 @@ const S3ListingSchema = Schema.Struct({
   Contents: Schema.optionalKey(
     Schema.Array(
       Schema.Struct({
-        Key: Schema.String,
-        LastModified: Schema.optionalKey(Schema.String)
+        Key: Schema.String
       })
     )
   )
@@ -86,17 +83,14 @@ type RestoreOptions = {
 
 type S3Object = {
   readonly Key: string
-  readonly LastModified?: string | undefined
 }
 
 export type CompletedBackup = {
   readonly evidence: BackupEvidence
   readonly completionKey: string
-  readonly lastModified: string
 }
 
 type CommandOptions = {
-  readonly maxBuffer?: number
   readonly env?: NodeJS.ProcessEnv
 }
 
@@ -158,7 +152,7 @@ async function runCommand(
 ): Promise<string> {
   const result = await exec(command, args, {
     cwd: ROOT,
-    maxBuffer: options.maxBuffer ?? 10 * 1024 * 1024,
+    maxBuffer: 10 * 1024 * 1024,
     env: options.env ?? process.env
   })
   return result.stdout
@@ -278,50 +272,51 @@ async function readCompletion(
   database: string,
   completion: S3Object,
   work: string,
-  position: number
+  position: number,
+  key: Buffer
 ): Promise<CompletedBackup | undefined> {
   const objectKey = completion.Key.slice(0, -COMPLETION_SUFFIX.length)
-  if (!completionKeyPattern(database).test(completion.Key)) {
-    return undefined
-  }
   const path = join(work, `completion-${position}.enc`)
+  await downloadObject(completion.Key, path)
+  const contents = await readFile(path)
   try {
-    await downloadObject(completion.Key, path)
-    const plaintext = decryptBackup(await readFile(path), keyFromEnvironment())
+    const plaintext = decryptBackup(contents, key)
     const evidence = decodeEvidence(JSON.parse(plaintext.toString('utf8')))
     validateEvidence(evidence, database, objectKey)
     return {
       evidence,
-      completionKey: completion.Key,
-      lastModified: completion.LastModified ?? evidence.completedAt
+      completionKey: completion.Key
     }
   } catch {
     return undefined
   }
 }
 
-async function completedBackups(
-  database: string,
-  work: string
-): Promise<ReadonlyArray<CompletedBackup>> {
+async function listBackups(database: string, work: string) {
+  const key = keyFromEnvironment()
   const objects = await listObjects(database)
   const keys = new Set(objects.map((object) => object.Key))
-  const completions = objects.filter(
-    (object) =>
-      completionKeyPattern(database).test(object.Key) &&
-      keys.has(object.Key.slice(0, -COMPLETION_SUFFIX.length))
-  )
-  const decoded = await Promise.all(
-    completions.map((completion, index) =>
-      readCompletion(database, completion, work, index)
-    )
-  )
-  return decoded.filter(Predicate.isNotUndefined)
+  const pattern = completionKeyPattern(database)
+  const completions = objects.filter((object) => pattern.test(object.Key))
+  const complete: Array<CompletedBackup> = []
+  const markers: Array<CompletedBackup> = []
+  for (const [index, completion] of completions.entries()) {
+    // oxlint-disable-next-line no-await-in-loop -- no AWS child may outlive the temporary directory on failure
+    const candidate = await readCompletion(database, completion, work, index, key)
+    if (candidate === undefined) {
+      continue
+    }
+    if (keys.has(candidate.evidence.objectKey)) {
+      complete.push(candidate)
+    } else {
+      markers.push(candidate)
+    }
+  }
+  return { complete, markers }
 }
 
 export function retentionPlan(
-  completed: ReadonlyArray<CompletedBackup>,
-  retentionDays = RETENTION_DAYS
+  completed: ReadonlyArray<CompletedBackup>
 ): ReadonlyArray<CompletedBackup> {
   const byDay = new Map<string, CompletedBackup>()
   for (const candidate of completed) {
@@ -337,7 +332,7 @@ export function retentionPlan(
   const keep = new Set(
     [...byDay.entries()]
       .toSorted(([left], [right]) => right.localeCompare(left))
-      .slice(0, retentionDays)
+      .slice(0, RETENTION_DAYS)
       .map(([, candidate]) => candidate.evidence.objectKey)
   )
   return completed.filter((candidate) => !keep.has(candidate.evidence.objectKey))
@@ -346,6 +341,19 @@ export function retentionPlan(
 async function remoteDatabaseId(database: string): Promise<string> {
   const raw = await retry(wranglerBin(), ['d1', 'list', '--json', `--config=${CONFIG}`])
   return remoteDatabaseIdFromList(raw, database)
+}
+
+async function uploadAndConfirm(path: string, key: string) {
+  const bucket = requiredEnv('BACKUP_S3_BUCKET')
+  await aws([
+    's3',
+    'cp',
+    path,
+    `s3://${bucket}/${key}`,
+    ...s3Args(),
+    '--only-show-errors'
+  ])
+  await aws(['s3api', 'head-object', '--bucket', bucket, '--key', key, ...s3Args()])
 }
 
 export async function backup(
@@ -381,23 +389,7 @@ export async function backup(
     const objectKey = `${objectPrefix(database)}${stamp}.sql.enc`
     const encryptedPath = join(work, 'database.sql.enc')
     await writeFile(encryptedPath, encrypted, { mode: 0o600 })
-    await aws([
-      's3',
-      'cp',
-      encryptedPath,
-      `s3://${requiredEnv('BACKUP_S3_BUCKET')}/${objectKey}`,
-      ...s3Args(),
-      '--only-show-errors'
-    ])
-    await aws([
-      's3api',
-      'head-object',
-      '--bucket',
-      requiredEnv('BACKUP_S3_BUCKET'),
-      '--key',
-      objectKey,
-      ...s3Args()
-    ])
+    await uploadAndConfirm(encryptedPath, objectKey)
     const completedAt = new Date().toISOString()
     const evidence: BackupEvidence = {
       schema: 1,
@@ -421,23 +413,7 @@ export async function backup(
       { mode: 0o600 }
     )
     const completionKey = `${objectKey}${COMPLETION_SUFFIX}`
-    await aws([
-      's3',
-      'cp',
-      completionPath,
-      `s3://${requiredEnv('BACKUP_S3_BUCKET')}/${completionKey}`,
-      ...s3Args(),
-      '--only-show-errors'
-    ])
-    await aws([
-      's3api',
-      'head-object',
-      '--bucket',
-      requiredEnv('BACKUP_S3_BUCKET'),
-      '--key',
-      completionKey,
-      ...s3Args()
-    ])
+    await uploadAndConfirm(completionPath, completionKey)
     await prune(database)
     console.log(JSON.stringify(evidence))
     if (!evidence.exportWithinBudget) {
@@ -457,22 +433,32 @@ export async function prune(
   requiredEnv('BACKUP_S3_BUCKET')
   const work = await mkdtemp(join(tmpdir(), 'd1-prune-'))
   try {
-    const expired = retentionPlan(await completedBackups(database, work))
-    await Promise.all(
-      expired.flatMap((candidate) =>
-        [candidate.evidence.objectKey, candidate.completionKey].map((key) =>
-          aws([
-            's3api',
-            'delete-object',
-            '--bucket',
-            requiredEnv('BACKUP_S3_BUCKET'),
-            '--key',
-            key,
-            ...s3Args()
-          ])
-        )
-      )
-    )
+    const { complete, markers } = await listBackups(database, work)
+    const expired = retentionPlan(complete)
+    function remove(key: string) {
+      return aws([
+        's3api',
+        'delete-object',
+        '--bucket',
+        requiredEnv('BACKUP_S3_BUCKET'),
+        '--key',
+        key,
+        ...s3Args()
+      ])
+    }
+    // A retained marker makes payload deletion retryable. Resume only authenticated
+    // markers that would still be pruned if the payload existed.
+    // oxlint-disable no-await-in-loop -- stop at the first failed deletion and preserve its recovery marker
+    for (const marker of markers) {
+      if (retentionPlan([...complete, marker]).includes(marker)) {
+        await remove(marker.completionKey)
+      }
+    }
+    for (const candidate of expired) {
+      await remove(candidate.evidence.objectKey)
+      await remove(candidate.completionKey)
+    }
+    // oxlint-enable no-await-in-loop
     return expired.length
   } finally {
     await rm(work, { recursive: true, force: true })
@@ -495,7 +481,7 @@ export async function freshness(
 ): Promise<void> {
   const work = await mkdtemp(join(tmpdir(), 'd1-freshness-'))
   try {
-    const completed = await completedBackups(database, work)
+    const { complete: completed } = await listBackups(database, work)
     const candidates = completed.toSorted(
       (left, right) =>
         timestampFromObjectKey(database, right.evidence.objectKey) -
@@ -550,7 +536,7 @@ async function verifyLocalRestore(
     wranglerBin(),
     [
       ...common,
-      "--command=SELECT (SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table') AS tableCount, (SELECT COUNT(*) FROM user) AS userCount, (SELECT COUNT(*) FROM organization) AS workspaceCount, (SELECT COUNT(*) FROM member) AS membershipCount, (SELECT COUNT(*) FROM session) AS sessionCount, (SELECT COUNT(*) FROM member AS m LEFT JOIN user AS u ON u.id = m.userId LEFT JOIN organization AS o ON o.id = m.organizationId WHERE u.id IS NULL OR o.id IS NULL) AS orphanMembershipCount, (SELECT COUNT(*) FROM session AS s LEFT JOIN user AS u ON u.id = s.userId WHERE u.id IS NULL) AS orphanSessionCount"
+      "--command=SELECT (SELECT COUNT(*) FROM sqlite_schema WHERE type = 'table') AS tableCount, (SELECT COUNT(*) FROM user) AS userCount, (SELECT COUNT(*) FROM workspaces) AS workspaceCount, (SELECT COUNT(*) FROM workspace_members) AS membershipCount, (SELECT COUNT(*) FROM session) AS sessionCount, (SELECT COUNT(*) FROM workspace_members AS m LEFT JOIN user AS u ON u.id = m.userId LEFT JOIN workspaces AS o ON o.id = m.workspaceId WHERE u.id IS NULL OR o.id IS NULL) AS orphanMembershipCount, (SELECT COUNT(*) FROM session AS s LEFT JOIN user AS u ON u.id = s.userId WHERE u.id IS NULL) AS orphanSessionCount"
     ],
     { env: environment }
   )
@@ -572,6 +558,7 @@ export async function restore(
 ): Promise<void> {
   const key = keyFromEnvironment()
   const work = await mkdtemp(join(tmpdir(), 'd1-restore-'))
+  let report: string
   try {
     const encryptedPath = join(work, 'database.sql.enc')
     if (input.startsWith('s3://')) {
@@ -604,35 +591,34 @@ export async function restore(
         { env: environment }
       )
       const counts = await verifyLocalRestore(persist, work)
-      console.log(
-        JSON.stringify({
-          drill: true,
-          database,
-          isolatedStoreRemoved: true,
-          verifiedBytes: sql.length,
-          integrity: 'application_checks_passed',
-          ...counts
-        })
-      )
-      return
+      report = JSON.stringify({
+        drill: true,
+        database,
+        isolatedStoreRemoved: true,
+        verifiedBytes: sql.length,
+        integrity: 'application_checks_passed',
+        ...counts
+      })
+    } else {
+      const expectedTarget = `${requiredEnv('CLOUDFLARE_ACCOUNT_ID')}/${database}`
+      if (options.confirmTarget !== expectedTarget) {
+        throw new Error(`remote restore requires --confirm-target=${expectedTarget}`)
+      }
+      const databaseId = await remoteDatabaseId(database)
+      await runCommand(wranglerBin(), [
+        'd1',
+        'execute',
+        databaseId,
+        '--remote',
+        `--config=${CONFIG}`,
+        `--file=${sqlPath}`
+      ])
+      report = JSON.stringify({ drill: false, database, restoredBytes: sql.length })
     }
-    const expectedTarget = `${requiredEnv('CLOUDFLARE_ACCOUNT_ID')}/${database}`
-    if (options.confirmTarget !== expectedTarget) {
-      throw new Error(`remote restore requires --confirm-target=${expectedTarget}`)
-    }
-    const databaseId = await remoteDatabaseId(database)
-    await runCommand(wranglerBin(), [
-      'd1',
-      'execute',
-      databaseId,
-      '--remote',
-      `--config=${CONFIG}`,
-      `--file=${sqlPath}`
-    ])
-    console.log(JSON.stringify({ drill: false, database, restoredBytes: sql.length }))
   } finally {
     await rm(work, { recursive: true, force: true })
   }
+  console.log(report)
 }
 
 export async function pitrDrill(

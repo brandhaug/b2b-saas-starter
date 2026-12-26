@@ -28,6 +28,11 @@ export type DismissOnboardingChecklist = (input: {
   readonly data: { readonly workspaceSlug: string }
 }) => Promise<boolean>
 
+type RequiredStepId = Extract<
+  WorkspaceProgressStepId,
+  'invite_member' | 'enable_two_factor'
+>
+
 /**
  * Where each step is completed. The projection owns the step vocabulary and
  * the completion facts; the web app owns labels and destinations, the way it
@@ -40,28 +45,13 @@ function stepCopy() {
       to: '/workspaces/$workspaceSlug/members',
       search: { action: 'invite' }
     },
-    create_api_token: {
-      label: m.onboarding_create_api_token(),
-      to: '/workspaces/$workspaceSlug/api-tokens',
-      search: { action: 'create' }
-    },
-    add_webhook_endpoint: {
-      label: m.onboarding_add_webhook_endpoint(),
-      to: '/workspaces/$workspaceSlug/webhooks',
-      search: { action: 'create' }
-    },
     enable_two_factor: {
       label: m.onboarding_enable_two_factor(),
       to: '/account',
       search: {}
-    },
-    choose_plan: {
-      label: m.onboarding_choose_plan(),
-      to: '/workspaces/$workspaceSlug/billing',
-      search: {}
     }
   } satisfies Record<
-    WorkspaceProgressStepId,
+    RequiredStepId,
     {
       readonly label: string
       readonly to: WorkspaceNavTarget | '/account'
@@ -154,11 +144,11 @@ export function OnboardingChecklist({
   const canCreateToken = viewerCan(viewer, { apiToken: ['create'] })
   const canCreateWebhook = viewerCan(viewer, { webhook: ['create'] })
   const canReadAudit = viewerCan(viewer, { auditLog: ['read'] })
-  const requiredIds = canInvite
-    ? new Set<WorkspaceProgressStepId>(['invite_member', 'enable_two_factor'])
-    : new Set<WorkspaceProgressStepId>(['enable_two_factor'])
   const requiredSteps = progress.steps
-    .filter((step) => requiredIds.has(step.id))
+    .filter(
+      (step): step is typeof step & { readonly id: RequiredStepId } =>
+        step.id === 'enable_two_factor' || (step.id === 'invite_member' && canInvite)
+    )
     .toSorted((a, b) => Number(a.complete) - Number(b.complete))
 
   // The loader owns `dismissedAt`; the hook re-runs it on success. The local

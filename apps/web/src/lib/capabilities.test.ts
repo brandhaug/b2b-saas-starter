@@ -6,7 +6,7 @@ import { UserId } from '@b2b-saas-starter/db/ids'
 import { fixtureAuthModule } from '@/test/fixture-session'
 import { ApiTokenRegistry } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { Effect } from 'effect'
-import { assertType, describe, expect, it, vi } from 'vite-plus/test'
+import { assert, assertType, describe, expect, it, vi } from 'vite-plus/test'
 import { ForbiddenError } from './capability-error'
 import { runWorkspaceCapabilities } from './capabilities'
 import { requireWorkspacePermission } from './server/authorize'
@@ -18,6 +18,7 @@ import {
   WorkspaceContext
 } from '@b2b-saas-starter/capabilities/workspace-context'
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./server/auth', () => fixtureAuthModule({}, { userId: 'usr_martin' }))
 
 /**
@@ -74,14 +75,11 @@ describe('runWorkspaceCapabilities authorization', () => {
       code: 'workspace_billing_obligations',
       details: {}
     })
-    if (uiErrorAdapter.test(refusal)) {
-      const serialized = uiErrorAdapter.toSerializable(refusal)
-      expect(
-        causeMessage(uiErrorAdapter.fromSerializable(serialized), 'fallback')
-      ).toBe(
-        'This workspace has unresolved billing activity. Review billing or contact support before deleting it.'
-      )
-    }
+    assert(uiErrorAdapter.test(refusal))
+    const serialized = uiErrorAdapter.toSerializable(refusal)
+    expect(causeMessage(uiErrorAdapter.fromSerializable(serialized), 'fallback')).toBe(
+      'This workspace has unresolved billing activity. Review billing or contact support before deleting it.'
+    )
   })
 
   it('attributes a run with no signed-in user to the system, never to a user', async () => {

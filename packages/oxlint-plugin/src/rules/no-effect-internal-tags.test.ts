@@ -4,6 +4,17 @@ import { createRuleHarness } from '../../test/harness.ts'
 const rule = createRuleHarness('starter/no-effect-internal-tags')
 
 describe('starter/no-effect-internal-tags', () => {
+  for (const tag of ['Die', 'Fail', 'Interrupt']) {
+    rule.invalid(
+      `names the current guard for ${tag}`,
+      `import * as C from 'effect/Cause'; const matches = reason._tag === '${tag}'`,
+      (messages) => assert.include(messages, `Cause.is${tag}Reason`)
+    )
+  }
+  rule.valid(
+    'ignores obsolete tree and Either tags',
+    "import {Cause,Result} from 'effect'; value._tag === 'Left' || value._tag === 'Right' || value._tag === 'Both' || value._tag === 'Sequential'"
+  )
   rule.valid(
     'allows the public guards',
     `

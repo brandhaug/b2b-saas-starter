@@ -1,16 +1,18 @@
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { currentTraceparent } from '@b2b-saas-starter/logger'
-import { Database } from '@b2b-saas-starter/db/service'
+import { Database, RawD1, batchResults } from '@b2b-saas-starter/db/service'
+import { bestEffort } from '../internal/best-effort.ts'
 import { notifications } from '@b2b-saas-starter/db/schema/notifications'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
-import { DateTime, Effect, Layer, Option, Schema } from 'effect'
+import { Array as Arr, DateTime, Effect, Layer, Option, Schema, Result } from 'effect'
 import {
   and,
   count,
   desc,
   eq,
   gte,
+  getTableColumns,
   inArray,
   isNotNull,
   isNull,
@@ -21,7 +23,7 @@ import {
 } from 'drizzle-orm'
 import { clampPageLimit, cutKeysetPage } from '../internal/keyset-cursor.ts'
 import { keysetResume } from '../internal/keyset-query.ts'
-import { countInIdChunks } from '../internal/d1-id-list.ts'
+import { countInIdChunks, D1_BOUND_PARAMETER_LIMIT } from '../internal/d1-id-list.ts'
 
 import {
   CapabilityUnavailable,
@@ -30,17 +32,15 @@ import {
 import { newCapabilityId } from '../internal/ids.ts'
 
 import { WorkspaceContext, type Actor } from '../workspace-context.ts'
-import {
-  enqueueInstantEmails,
-  type EmailQueueRecipient
-} from './notification-fan-out.ts'
+import { enqueueInstantEmails } from './notification-fan-out.ts'
 import {
   NotificationFeed,
   type DigestWindow,
   type Notification,
   type NotificationEmailContext,
   type NotifyWorkspaceOwnersInput,
-  type PreparedWorkspaceOwnerNotifications,
+  type PreparedNotifications,
+  type NotificationRecipient,
   type NotificationFeedOptions,
   type NotificationWorkspace
 } from './notification-feed.ts'
@@ -75,7 +75,7 @@ function toNotification(row: NotificationRow): Notification {
   return base
 }
 
-function toRecipient(row: UserRow): EmailQueueRecipient {
+function toRecipient(row: UserRow): NotificationRecipient {
   return {
     userId: row.id,
     email: row.email,
@@ -111,9 +111,26 @@ function visibleToUserCondition(viewerUserId: UserId | undefined) {
   return or(isNull(notifications.userId), eq(notifications.userId, viewerUserId))
 }
 
+// Account notices remain personal even when copied into a former workspace.
+const emailWorkspace = and(
+  eq(workspaces.id, notifications.workspaceId),
+  eq(notifications.accountLevel, false)
+)
+
+const eligibleForEmail = and(
+  eq(notifications.emailEligible, true),
+  or(
+    eq(notifications.accountLevel, true),
+    isNull(notifications.workspaceId),
+    isNull(notifications.userId),
+    sql`EXISTS (SELECT 1 FROM workspace_members member WHERE member.workspaceId = ${notifications.workspaceId} AND member.userId = ${notifications.userId})`
+  )
+)
+
 /** Unread rows created inside `[since, until)`. */
 function digestFilter(window: DigestWindow) {
   return and(
+    eligibleForEmail,
     isNull(notifications.readAt),
     gte(notifications.createdAt, window.since),
     lt(notifications.createdAt, window.until)
@@ -124,16 +141,31 @@ const unavailable = orUnavailable('notification-feed')
 
 export function LiveNotificationFeed(
   options: NotificationFeedOptions = {}
-): Layer.Layer<NotificationFeed, never, Database | NotificationPreferences> {
+): Layer.Layer<NotificationFeed, never, Database | RawD1 | NotificationPreferences> {
   return Layer.effect(NotificationFeed)(
     Effect.gen(function* () {
       const db = yield* Database
+      const d1 = yield* RawD1
+      function commit(writes: Parameters<typeof batchResults>[0]) {
+        return unavailable(batchResults(writes).pipe(Effect.provideService(RawD1, d1)))
+      }
+      function insertRows(rows: ReadonlyArray<NotificationRow>) {
+        // Each projected column consumes one D1 parameter per row.
+        const perInsert = Math.floor(
+          D1_BOUND_PARAMETER_LIMIT / Object.keys(getTableColumns(notifications)).length
+        )
+        return commit(
+          Arr.chunksOf(rows, perInsert).map((chunk) =>
+            db.insert(notifications).values(chunk)
+          )
+        )
+      }
       const preferences = yield* NotificationPreferences
 
       /** Every member of a workspace, as email recipients. */
       function membersOf(
         workspaceId: WorkspaceId
-      ): Effect.Effect<ReadonlyArray<EmailQueueRecipient>, CapabilityUnavailable> {
+      ): Effect.Effect<ReadonlyArray<NotificationRecipient>, CapabilityUnavailable> {
         return unavailable(
           db
             .select({ user })
@@ -147,7 +179,7 @@ export function LiveNotificationFeed(
       function ownersOf(
         workspaceId: WorkspaceId,
         audience: 'owners' | 'owners_and_admins' = 'owners'
-      ): Effect.Effect<ReadonlyArray<EmailQueueRecipient>, CapabilityUnavailable> {
+      ): Effect.Effect<ReadonlyArray<NotificationRecipient>, CapabilityUnavailable> {
         let roleCondition = eq(workspaceMembers.role, 'owner')
         if (audience === 'owners_and_admins') {
           roleCondition = inArray(workspaceMembers.role, ['owner', 'admin'])
@@ -164,7 +196,7 @@ export function LiveNotificationFeed(
       /** The one user a targeted row reaches, if the account still exists. */
       function userById(
         userId: UserId
-      ): Effect.Effect<EmailQueueRecipient | null, CapabilityUnavailable> {
+      ): Effect.Effect<NotificationRecipient | null, CapabilityUnavailable> {
         return unavailable(db.select().from(user).where(eq(user.id, userId))).pipe(
           Effect.map((rows) => {
             const row = rows[0]
@@ -183,7 +215,7 @@ export function LiveNotificationFeed(
        */
       function recipientsOf(
         row: Pick<NotificationRow, 'workspaceId' | 'userId'>
-      ): Effect.Effect<ReadonlyArray<EmailQueueRecipient>, CapabilityUnavailable> {
+      ): Effect.Effect<ReadonlyArray<NotificationRecipient>, CapabilityUnavailable> {
         if (row.userId !== null) {
           return Effect.map(userById(row.userId), (recipient) => {
             if (recipient === null) {
@@ -198,6 +230,27 @@ export function LiveNotificationFeed(
         return membersOf(row.workspaceId)
       }
 
+      const publishRow = Effect.fn('NotificationFeed.publish')(function* (
+        row: NotificationRow
+      ) {
+        if (options.emailQueue === undefined) {
+          return
+        }
+        const recipients = yield* bestEffort(recipientsOf(row), () => ({
+          notificationEmailEnqueue: 'failed',
+          notificationEmailEnqueueReason: 'recipients_unavailable'
+        }))
+        if (Result.isFailure(recipients)) {
+          return
+        }
+        yield* enqueueInstantEmails(options.emailQueue, preferences, {
+          notificationId: row.id,
+          kind: row.kind,
+          recipients: recipients.success,
+          traceparent: yield* currentTraceparent
+        })
+      })
+
       // oxlint-disable-next-line starter/named-effect-operation -- shared step inside the prepareWorkspaceOwners and notifyWorkspaceOwners spans
       const prepareOwners = Effect.fnUntraced(function* (
         input: NotifyWorkspaceOwnersInput
@@ -209,7 +262,7 @@ export function LiveNotificationFeed(
         // the background producer holds.
         const created: Array<{
           row: NotificationRow
-          owner: EmailQueueRecipient
+          owner: NotificationRecipient
         }> = []
         for (const owner of owners) {
           created.push({
@@ -222,6 +275,8 @@ export function LiveNotificationFeed(
               title: input.title,
               message: input.message,
               event: input.event ?? null,
+              emailEligible: true,
+              accountLevel: false,
               readAt: null,
               createdAt
             }
@@ -254,30 +309,34 @@ export function LiveNotificationFeed(
       )(function* (
         input: NotifyWorkspaceOwnersInput,
         condition?: SQL
-      ): Effect.fn.Return<PreparedWorkspaceOwnerNotifications, CapabilityUnavailable> {
+      ): Effect.fn.Return<PreparedNotifications, CapabilityUnavailable> {
         const prepared = yield* prepareOwners(input)
-        const writes = prepared.created.map(({ row }) =>
-          db.insert(notifications).select(
-            db
-              .select({
-                id: sql<string>`${row.id}`.as('id'),
-                workspaceId: sql<string | null>`${row.workspaceId}`.as('workspaceId'),
-                userId: sql<string | null>`${row.userId}`.as('userId'),
-                kind: sql`${row.kind}`.as('kind'),
-                title: sql<string>`${row.title}`.as('title'),
-                message: sql<string>`${row.message}`.as('message'),
-                event: sql`${encodeJson(row.event)}`.as('event'),
-                readAt: sql<string | null>`NULL`.as('readAt'),
-                createdAt: sql<string>`${row.createdAt}`.as('createdAt')
-              })
-              .from(sql`(select 1)`)
-              .where(condition)
-          )
-        )
-        // The rows ride the producer's batch, so there is nothing left to
-        // commit here.
-        return { writes, publish: prepared.publish }
+        return {
+          writes: prepared.created.map(({ row }) => conditionalInsert(row, condition)),
+          publish: prepared.publish
+        }
       })
+
+      function conditionalInsert(row: NotificationRow, condition?: SQL) {
+        return db.insert(notifications).select(
+          db
+            .select({
+              id: sql<string>`${row.id}`.as('id'),
+              workspaceId: sql<string | null>`${row.workspaceId}`.as('workspaceId'),
+              userId: sql<string | null>`${row.userId}`.as('userId'),
+              kind: sql`${row.kind}`.as('kind'),
+              title: sql<string>`${row.title}`.as('title'),
+              message: sql<string>`${row.message}`.as('message'),
+              event: sql`${encodeJson(row.event)}`.as('event'),
+              emailEligible: sql<boolean>`1`.as('emailEligible'),
+              accountLevel: sql<boolean>`0`.as('accountLevel'),
+              readAt: sql<string | null>`NULL`.as('readAt'),
+              createdAt: sql<string>`${row.createdAt}`.as('createdAt')
+            })
+            .from(sql`(select 1)`)
+            .where(condition)
+        )
+      }
 
       return {
         list: Effect.gen(function* () {
@@ -366,11 +425,9 @@ export function LiveNotificationFeed(
           }
           const ctx = yield* WorkspaceContext
           const readAt = yield* DateTime.now
-          // The visibility filter scopes the write exactly like the read: an
-          // id the actor cannot see is never stamped. One statement, and
-          // the rows it returns are the count — a select-then-update pair
-          // would report rows another request stamped in between.
-          const stamped = yield* unavailable(
+          // Reserve bindings for readAt, workspace and actor. A repeated id in
+          // another chunk is already read by the time its UPDATE executes.
+          const writes = Arr.chunksOf(ids, D1_BOUND_PARAMETER_LIMIT - 3).map((chunk) =>
             db
               .update(notifications)
               .set({ readAt: DateTime.formatIso(readAt) })
@@ -378,12 +435,12 @@ export function LiveNotificationFeed(
                 and(
                   visibilityFilter(ctx.workspace.id, ctx.actor),
                   isNull(notifications.readAt),
-                  inArray(notifications.id, [...ids])
+                  inArray(notifications.id, chunk)
                 )
               )
-              .returning({ id: notifications.id })
           )
-          return stamped.length
+          const results = yield* commit(writes)
+          return results.reduce((total, result) => total + result.meta.changes, 0)
         }),
         create: Effect.fn('NotificationFeed.create')(function* (input) {
           let id: string
@@ -401,6 +458,8 @@ export function LiveNotificationFeed(
             title: input.title,
             message: input.message,
             event: input.event ?? null,
+            emailEligible: true,
+            accountLevel: false,
             readAt: null,
             createdAt
           }
@@ -428,14 +487,7 @@ export function LiveNotificationFeed(
               reason: 'notification_disappeared'
             })
           }
-          const recipients = yield* recipientsOf(row)
-          const traceparent = yield* currentTraceparent
-          yield* enqueueInstantEmails(options.emailQueue, preferences, {
-            notificationId: id,
-            kind: input.kind,
-            recipients,
-            traceparent
-          })
+          yield* publishRow(row)
           return toNotification(row)
         }),
         record: Effect.fn('NotificationFeed.record')(function* (input) {
@@ -452,6 +504,7 @@ export function LiveNotificationFeed(
               title: input.title,
               message: input.message,
               event: input.event ?? null,
+              emailEligible: false,
               readAt: null,
               createdAt
             })
@@ -464,9 +517,6 @@ export function LiveNotificationFeed(
               .from(workspaceMembers)
               .where(eq(workspaceMembers.userId, input.userId))
           )
-          if (memberships.length === 0) {
-            return
-          }
           const createdAt = DateTime.formatIso(yield* DateTime.now)
           const rows: Array<NotificationRow> = []
           for (const membership of memberships) {
@@ -478,33 +528,36 @@ export function LiveNotificationFeed(
               title: input.title,
               message: input.message,
               event: input.event ?? null,
+              emailEligible: rows.length === 0,
+              accountLevel: true,
               readAt: null,
               createdAt
             })
           }
-          // `memberships.length === 0` returned above, so the insert is
-          // never empty — but say it in code, not in a non-null assertion.
           const [firstRow] = rows
           if (firstRow === undefined) {
             return
           }
-          yield* unavailable(db.insert(notifications).values(rows))
-          // One event, one email: the extra rows are feed copies across the
-          // user's other workspaces, not additional messages. Channel
-          // resolution stays with the fan-out helper.
-          const recipient = yield* userById(input.userId)
-          const recipients: Array<EmailQueueRecipient> = []
-          if (recipient !== null) {
-            recipients.push(recipient)
-          }
-          const traceparent = yield* currentTraceparent
-          yield* enqueueInstantEmails(options.emailQueue, preferences, {
-            notificationId: firstRow.id,
-            kind: input.kind,
-            recipients,
-            traceparent
-          })
+          yield* insertRows(rows)
+          yield* publishRow(firstRow)
         }),
+        prepareRecipient: Effect.fn('NotificationFeed.prepareRecipient')(
+          function* (input, condition) {
+            const row: NotificationRow = {
+              ...input,
+              id: yield* newCapabilityId('not'),
+              event: input.event ?? null,
+              readAt: null,
+              createdAt: DateTime.formatIso(yield* DateTime.now),
+              emailEligible: true,
+              accountLevel: false
+            }
+            return {
+              writes: [conditionalInsert(row, condition)],
+              publish: publishRow(row)
+            }
+          }
+        ),
         prepareWorkspaceOwners,
         notifyWorkspaceOwners: Effect.fn('NotificationFeed.notifyWorkspaceOwners')(
           function* (input) {
@@ -512,9 +565,7 @@ export function LiveNotificationFeed(
             if (prepared.created.length === 0) {
               return
             }
-            yield* unavailable(
-              db.insert(notifications).values(prepared.created.map(({ row }) => row))
-            )
+            yield* insertRows(prepared.created.map(({ row }) => row))
             yield* prepared.publish
           }
         ),
@@ -524,8 +575,8 @@ export function LiveNotificationFeed(
               db
                 .select({ notification: notifications, workspace: workspaces })
                 .from(notifications)
-                .leftJoin(workspaces, eq(workspaces.id, notifications.workspaceId))
-                .where(eq(notifications.id, notificationId))
+                .leftJoin(workspaces, emailWorkspace)
+                .where(and(eq(notifications.id, notificationId), eligibleForEmail))
             )
             const found = rows[0]
             // Read since it was enqueued: the recipient has already seen it.
@@ -563,7 +614,7 @@ export function LiveNotificationFeed(
                     })
                     .from(notifications)
                     .innerJoin(user, eq(user.id, notifications.userId))
-                    .leftJoin(workspaces, eq(workspaces.id, notifications.workspaceId))
+                    .leftJoin(workspaces, emailWorkspace)
                     .where(and(digestFilter(window), isNotNull(notifications.userId)))
                 ),
                 unavailable(

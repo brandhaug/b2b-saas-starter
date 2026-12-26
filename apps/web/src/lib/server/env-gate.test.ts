@@ -1,3 +1,4 @@
+import { deferred } from '@/test/deferred'
 import { type RequiredEnvProblem } from '@b2b-saas-starter/env/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { enforceRequiredEnvAudit, InsecureProductionEnvError } from './env-gate.ts'
@@ -11,6 +12,7 @@ const { env } = vi.hoisted(() => ({
   }
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The Worker runtime supplies this virtual module at deployment.
 vi.mock('cloudflare:workers', () => ({ env }))
 
 describe('enforceRequiredEnvAudit', () => {
@@ -101,16 +103,10 @@ describe('production configuration gate', () => {
   })
 
   it('waits for diagnostic export before rejecting the invocation', async () => {
-    let startExport: (() => void) | undefined
-    let finishExport: (() => void) | undefined
-    const started = new Promise<void>((resolve) => {
-      startExport = resolve
-    })
-    const flush = new Promise<void>((resolve) => {
-      finishExport = resolve
-    })
+    const { promise: started, resolve: startExport } = deferred<undefined>()
+    const { promise: flush, resolve: finishExport } = deferred<undefined>()
     onExport = () => {
-      startExport?.()
+      startExport(undefined)
       return flush
     }
     const { enforceRequiredEnvOnce } = await import('./env-gate.ts')
@@ -124,9 +120,12 @@ describe('production configuration gate', () => {
         settled = true
         return error
       })
-    await started
-    expect(settled).toBe(false)
-    finishExport?.()
+    try {
+      await started
+      expect(settled).toBe(false)
+    } finally {
+      finishExport(undefined)
+    }
     expect(await request).toHaveProperty('message', 'Service unavailable')
   })
 })

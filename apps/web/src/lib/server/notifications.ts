@@ -1,3 +1,4 @@
+import { type UserId } from '@b2b-saas-starter/db/ids'
 import { type Notification } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
@@ -30,8 +31,6 @@ export const markNotificationsReadServerFn = createServerFn({ method: 'POST' })
     return markNotificationsReadHandler(data)
   })
 
-export function notificationsQueryKey(
-  workspaceSlug: string
-): readonly ['notifications', string] {
-  return ['notifications', workspaceSlug]
+export function notificationsQueryKey(actorUserId: UserId, workspaceSlug: string) {
+  return ['notifications', actorUserId, workspaceSlug] as const
 }

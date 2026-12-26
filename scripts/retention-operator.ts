@@ -14,8 +14,7 @@ import {
 import {
   approveRetentionPolicy,
   retentionPolicyDigest,
-  retentionPolicyFromEnv,
-  validateRetentionPolicy
+  retentionPolicyFromEnv
 } from '@b2b-saas-starter/capabilities/governance/retention-policy'
 import { RawD1, type D1Binding } from '@b2b-saas-starter/db/service'
 import { Effect, Layer, Option, Schema } from 'effect'
@@ -29,7 +28,6 @@ const ROOT = join(import.meta.dirname, '..')
 const LOCAL_CONFIG = join(ROOT, 'packages', 'db', 'wrangler.jsonc')
 const LOCAL_PERSIST = join(ROOT, 'packages', 'db', '.wrangler', 'state', 'v3')
 const PREVIEW_TTL_MS = 24 * 60 * 60 * 1000
-const decodeStringOption = Schema.decodeUnknownOption(Schema.String)
 const decodeFailureReason = Schema.decodeUnknownOption(
   Schema.Struct({ reason: Schema.String })
 )
@@ -89,12 +87,8 @@ export type OperatorDependencies = {
   readonly write?: (text: string) => void
 }
 
-function value(input: string | boolean | undefined): string | undefined {
-  const decoded = Option.getOrUndefined(decodeStringOption(input))
-  if (decoded === undefined) {
-    return undefined
-  }
-  const normalized = decoded.trim()
+function value(input: string | undefined): string | undefined {
+  const normalized = input?.trim() ?? ''
   if (normalized.length === 0) {
     return undefined
   }
@@ -190,32 +184,14 @@ function parseCli(rawArgs: ReadonlyArray<string>): Options {
 function previewPolicy(environment: Environment, target: Target) {
   const previewEnvironment = {
     ...environment,
+    RETENTION_POLICY_TARGET: target.key,
     RETENTION_CLEANUP_ENABLED: 'false',
     RETENTION_RECOVERY_VERIFIED: 'false',
     RETENTION_POLICY_APPROVAL_DIGEST: undefined,
     RETENTION_PREVIEW_DIGEST: undefined,
     RETENTION_RECOVERY_EVIDENCE: undefined
   }
-  return Effect.map(
-    retentionPolicyFromEnv(previewEnvironment),
-    (configured) =>
-      ({
-        version: configured.version,
-        target: target.key,
-        auditDays: configured.auditDays,
-        notificationDays: configured.notificationDays,
-        invitationDays: configured.invitationDays,
-        tokenDays: configured.tokenDays,
-        exportDays: configured.exportDays,
-        billingDays: configured.billingDays,
-        emailDays: configured.emailDays,
-        unresolvedEmailDays: configured.unresolvedEmailDays,
-        batchSize: configured.batchSize,
-        workBudget: configured.workBudget,
-        destructiveEnabled: false,
-        recoveryVerified: false
-      }) satisfies RetentionPolicyType
-  )
+  return retentionPolicyFromEnv(previewEnvironment)
 }
 
 function remoteEnvironment(environment: Environment): void {
@@ -298,7 +274,6 @@ function runPreview(d1: D1Binding, policy: RetentionPolicyType, now: Date) {
   const layer = LiveRetention.pipe(Layer.provide(Layer.succeed(RawD1, d1)))
   return Effect.runPromise(
     Effect.gen(function* () {
-      yield* validateRetentionPolicy(policy)
       const retention = yield* Retention
       return yield* retention.run({ mode: 'preview', policy, now })
     }).pipe(Effect.provide(layer))

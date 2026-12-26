@@ -1,0 +1,1 @@
+ALTER TABLE `assistant_conversations` ADD `cleanup_attempted_at` integer;

@@ -1,4 +1,5 @@
 import {
+  WorkspaceId,
   ApiTokenId,
   WebhookDeliveryId,
   WebhookEndpointId
@@ -6,7 +7,7 @@ import {
 import { webhookCompletionCases } from './webhook-attempt-completion.contract.ts'
 import { type NotificationFeed } from '../notifications/notification-feed.ts'
 import { webhookAttemptHistoryCases } from './webhook-attempt-history.contract.ts'
-import { Effect, Exit } from 'effect'
+import { Effect } from 'effect'
 import { type AuditActorTypeValue } from '@b2b-saas-starter/db/enums'
 import { expect } from '@effect/vitest'
 import { failureTag } from '../internal/failure-tag.ts'
@@ -68,15 +69,6 @@ export type DeveloperPlatformContractCase = {
     | AuditEventLog
     | WorkspaceContext
     | NotificationFeed
-  >
-}
-
-export type PlanLimitContractCase = {
-  readonly name: string
-  readonly assert: Effect.Effect<
-    void,
-    CapabilityUnavailable | PlanLimitExceeded | InvalidApiTokenInput,
-    ApiTokenRegistry | WorkspaceContext
   >
 }
 
@@ -305,12 +297,11 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
         })
         // The delivery-attempt suites dead-letter their own endpoints too, so
         // scope to this one instead of assuming the newest event is ours.
-        expect(events.items.some((event) => event.targetId === endpoint.id)).toBe(true)
+
         expect(
           events.items.find((event) => event.targetId === endpoint.id)?.actorType
         ).toBe('system')
-        // The audit metadata points back at the row it committed with, and the
-        // row itself is listable through the same interface.
+
         const rows = yield* deliveryLog.listDeliveries({ endpointId: endpoint.id })
         expect(rows.some((row) => row.id === deliveryId)).toBe(true)
       })
@@ -458,6 +449,31 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
           events: ['demo.event']
         })
 
+        const audit = yield* AuditEventLog
+        expect(yield* webhooks.update({ endpointId: endpoint.id })).toEqual(endpoint)
+        for (const endpointId of [
+          WebhookEndpointId.make('wh_live'),
+          WebhookEndpointId.make('wh_missing')
+        ]) {
+          expect(failureTag(yield* Effect.exit(webhooks.update({ endpointId })))).toBe(
+            'WebhookEndpointNotFound'
+          )
+        }
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              webhooks.update({
+                endpointId: WebhookEndpointId.make('wh_live'),
+                enabled: false
+              })
+            )
+          )
+        ).toBe('WebhookEndpointNotFound')
+        expect(
+          (yield* audit.list({ eventType: 'webhook_endpoint.updated' })).items.filter(
+            (event) => event.targetId === endpoint.id
+          )
+        ).toHaveLength(0)
         const updated = yield* webhooks.update({
           endpointId: endpoint.id,
           events: ['demo.event', 'demo.other'],
@@ -722,7 +738,47 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
           reason: 'endpoint changed since investigation'
         })
 
-        // A delivered row offers no replay, and a foreign id reads as not found.
+        const foreign = {
+          ...ctx,
+          workspace: { ...ctx.workspace, id: WorkspaceId.make('wrk_live') }
+        }
+        const foreignSource = { deliveryId: inspected.delivery.id }
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              deliveryLog
+                .replayDelivery(foreignSource)
+                .pipe(Effect.provideService(WorkspaceContext, foreign))
+            )
+          )
+        ).toBe('WebhookDeliveryNotFound')
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              deliveryLog
+                .inspectDelivery(foreignSource)
+                .pipe(Effect.provideService(WorkspaceContext, foreign))
+            )
+          )
+        ).toBe('WebhookDeliveryNotFound')
+        expect(
+          failureTag(
+            yield* Effect.exit(
+              deliveryLog.replayDelivery({ deliveryId: replayed.deliveryId })
+            )
+          )
+        ).toBe('WebhookDispatchRejected')
+        const delivered = yield* dispatch.recordDeliveryAttempt({
+          id: replayed.deliveryId,
+          endpointId: endpoint.id,
+          workspaceId: ctx.workspace.id,
+          status: 'delivered',
+          attempts: 1,
+          responseStatus: 200,
+          eventType: 'demo.event',
+          payload: copy?.payload ?? {}
+        })
+        expect(delivered.status).toBe('delivered')
         const deliveredOutcome = yield* Effect.exit(
           deliveryLog.replayDelivery({ deliveryId: replayed.deliveryId })
         )
@@ -773,6 +829,9 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
       name: 'token pages walk exactly once and an insert never disturbs the emitted prefix',
       assert: Effect.gen(function* () {
         const tokens = yield* ApiTokenRegistry
+        for (const name of ['paging-one', 'paging-two']) {
+          yield* tokens.create({ name, scopes: ['read'] })
+        }
         function walk() {
           return walkKeysetPages((input) => tokens.listPage(input), { limit: 1 })
         }
@@ -788,10 +847,29 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
           (yield* tokens.list).map((token) => token.id).toSorted()
         )
 
+        const page = yield* tokens.listPage({ limit: 1 })
+        expect(page.nextCursor).toBeTypeOf('string')
         const created = yield* tokens.create({
           name: 'paging-stability',
           scopes: ['read']
         })
+        const tail = yield* walkKeysetPages(
+          (input) =>
+            tokens.listPage({
+              ...input,
+              cursor: input.cursor ?? page.nextCursor ?? undefined
+            }),
+          { limit: 1 }
+        )
+        expect(tail.exhausted).toBe(true)
+        expect(
+          [...page.items, ...tail.items].flatMap((token) => {
+            if (token.id === created.id) {
+              return []
+            }
+            return [token.id]
+          })
+        ).toEqual(first)
         const second = (yield* walk()).items.map((token) => token.id)
         // The inserted token appears exactly once, every previously emitted
         // row keeps its position relative to the others, and nothing the
@@ -827,33 +905,6 @@ export function developerPlatformContractCases(): ReadonlyArray<DeveloperPlatfor
         expect(second.filter((id) => !firstSet.has(id))).toEqual([endpoint.id])
         expect(second.filter((id) => firstSet.has(id))).toEqual(first)
         expect(second).toEqual(second.toSorted())
-      })
-    }
-  ]
-}
-
-/**
- * The plan-limit contract runs under a **capped-plan** workspace context,
- * which the suite provides separately from its normal-case layer: a D1
- * workspace on the `starter` plan. Creating in a loop must eventually hit the
- * interface's real error channel instead of silently passing on an unreachable
- * gate.
- */
-export function planLimitContractCases(): ReadonlyArray<PlanLimitContractCase> {
-  return [
-    {
-      name: 'creating past the plan token cap fails PlanLimitExceeded',
-      assert: Effect.gen(function* () {
-        const tokens = yield* ApiTokenRegistry
-        let outcome = yield* Effect.exit(
-          tokens.create({ name: 'cap', scopes: ['read'] })
-        )
-        for (let i = 0; i < 50 && Exit.isSuccess(outcome); i++) {
-          outcome = yield* Effect.exit(
-            tokens.create({ name: `cap-${i}`, scopes: ['read'] })
-          )
-        }
-        expect(failureTag(outcome)).toBe('PlanLimitExceeded')
       })
     }
   ]

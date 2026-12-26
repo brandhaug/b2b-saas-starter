@@ -17,6 +17,8 @@
   "email_delivery_reason_rejected": "Email provider permanently rejected the send. Check sender and recipient configuration.",
   "email_delivery_reason_temporary": "Recipient server temporarily rejected delivery. The provider handles delivery retries.",
   "email_delivery_reason_unavailable": "Email provider was temporarily unavailable.",
+  "email_delivery_reason_render_failed": "The email could not be prepared. It was never sent.",
+  "email_delivery_reason_acceptance_unknown": "The email provider did not confirm whether it accepted the message.",
   "email_delivery_reason_timeout": "The send timed out. Provider acceptance is unknown.",
   "email_delivery_reason_expired": "The retry window ended without a confirmed send.",
   "email_delivery_reason_irrelevant": "Sending stopped because the notification is no longer applicable or permitted.",

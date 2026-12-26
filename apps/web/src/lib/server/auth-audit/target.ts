@@ -19,13 +19,16 @@ export const resolveAuthTarget = Effect.fn('AuthAudit.resolveTarget')(function* 
   exchange: AuthExchange,
   context: AuthAuditContext
 ) {
-  const sources = exchangeRow(exchange)?.targetFrom
-  if (context.request === undefined || sources === undefined) {
+  const source = exchangeRow(exchange)?.targetFrom
+  if (
+    context.request === undefined ||
+    (source !== 'request' && source !== 'session-token')
+  ) {
     return context
   }
   const request = context.request
   let targetUserId: UserId | null = null
-  if (sources.includes('session-token')) {
+  if (source === 'session-token') {
     const body = yield* readAndReportBody(
       Effect.tryPromise(() => request.json()).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(TokenBody)),
@@ -59,7 +62,7 @@ export const resolveAuthTarget = Effect.fn('AuthAudit.resolveTarget')(function* 
         })
       )
     )
-  } else if (sources.includes('request')) {
+  } else {
     targetUserId = yield* readAndReportBody(readRequestUserId(request))
   }
   return { ...context, targetUserId }

@@ -32,16 +32,6 @@ export function billingStoreUnavailable<A, E, R>(
  * D1-backed adapter in [`billing.live.ts`](./billing.live.ts).
  */
 
-/** The audit metadata for a plan change: the plan plus any provider detail. */
-export function planChangeMetadata(planId: string, detail?: JsonObject): JsonObject {
-  return { planId, ...detail }
-}
-
-/** The audit metadata for a seat change: the quantity plus any detail. */
-export function seatChangeMetadata(quantity: number, detail?: JsonObject): JsonObject {
-  return { quantity, ...detail }
-}
-
 /** The checkout handoff: where Stripe should send the browser afterwards. */
 export type CheckoutInput = {
   readonly interval?: BillingInterval | undefined
@@ -84,6 +74,7 @@ export type ProviderSubscriptionHint = {
 
 export type ProcessProviderEventResult =
   | { readonly outcome: 'applied'; readonly providerEventId: string }
+  | { readonly outcome: 'delayed'; readonly providerEventId: string }
   | { readonly outcome: 'duplicate'; readonly providerEventId: string }
   | {
       readonly outcome: 'conflict'
@@ -221,7 +212,7 @@ export type BillingInterface = {
    * from env, so the page cannot say "not configured" while checkout runs.
    */
   readonly configured: Effect.Effect<boolean>
-  /** The workspace's current plan, resolved from its `planId`. */
+  /** Effective access at read time, falling back to the workspace plan without a subscription. */
   readonly currentPlan: Effect.Effect<Plan, CapabilityUnavailable, WorkspaceContext>
   /** Identity-keyed plan read for credential and background execution gates. */
   readonly currentPlanForWorkspace: (
@@ -257,7 +248,7 @@ export type BillingInterface = {
   readonly reconcileWorkspace: (
     input: ReconcileWorkspaceInput
   ) => Effect.Effect<ReconcileResult, CapabilityUnavailable>
-  /** Bounded reconciliation entry point; the worker supplies selected workspaces. */
+  /** Selects and reconciles a bounded batch of due workspaces and provider events. */
   readonly reconcileBatch: (input?: {
     readonly limit?: number | undefined
   }) => Effect.Effect<ReadonlyArray<ReconcileResult>, CapabilityUnavailable>
@@ -284,12 +275,8 @@ export type BillingInterface = {
     readonly returnUrl: string
   }) => Effect.Effect<HostedSession, CapabilityUnavailable, WorkspaceContext>
   /**
-   * Mirrors the workspace's member count onto the Stripe subscription item's
-   * quantity — the consumer half of seat sync, called by the background
-   * worker from a queue message so the membership mutation that enqueued it
-   * never awaited Stripe. Every outcome but a provider/transport failure is a
-   * no-op result, not an error: only a real Stripe failure rejects (and the
-   * queue retries).
+   * Reconciles per-seat quantities after membership changes. Provider,
+   * storage and synchronization conflicts fail the queue operation.
    */
   readonly syncSeats: (input: {
     readonly workspaceId: WorkspaceId

@@ -5,10 +5,16 @@ import { spawnSync } from 'node:child_process'
 import { expect, it } from 'vite-plus/test'
 
 it('refuses a paid invocation without credentials and refuses ordinary invocation', () => {
-  for (const args of [[], ['--paid']]) {
+  for (const [args, key] of [
+    [[], 'fake-key'],
+    [['--paid'], undefined]
+  ] as const) {
     const result = spawnSync(process.execPath, ['eval/run.ts', ...args], {
       cwd: new URL('..', import.meta.url),
-      env: { PATH: process.env.PATH },
+      env: {
+        PATH: process.env.PATH,
+        OPENAI_API_KEY: key
+      },
       encoding: 'utf8'
     })
     expect(result.status).toBe(1)

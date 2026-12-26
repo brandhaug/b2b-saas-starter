@@ -38,8 +38,7 @@ export type AuthEmailSender = {
   readonly sendMagicLink: AuthMagicLinkCallback
   /**
    * Better Auth's `emailAndPassword.onPasswordReset` callback: the
-   * confirmation after a reset through the emailed link succeeded (sessions
-   * already revoked by then). No-op-able by the app like any other sender.
+   * confirmation after a successful password reset by link or code.
    */
   readonly sendPasswordResetConfirmation: AuthPasswordResetCallback
 }
@@ -96,9 +95,7 @@ export type AuthMagicLinkCallback = (data: {
 
 /**
  * Better Auth's `onPasswordReset` callback shape, narrowed to what the
- * starter reads. Fires once per successful reset through the emailed link —
- * after the new password is set and every prior session is revoked — so the
- * notification is a "this happened" email, never one with an action link.
+ * starter reads. The confirmation contains no action link.
  */
 export type AuthPasswordResetCallback = (data: {
   readonly user: { readonly email: string; readonly locale?: Locale | null }
@@ -165,15 +162,7 @@ export type AuthConfigInterface = {
   readonly baseURL: string
   readonly trustedOrigins: ReadonlyArray<string>
   readonly emails: AuthEmailSender
-  /**
-   * The social sign-in providers that are active, resolved from worker env by
-   * the caller (`activeSocialProviders` in `@b2b-saas-starter/env`): a
-   * provider appears here only when both its client id and secret are set,
-   * and an absent provider is absent from the Better Auth config entirely —
-   * never present-but-disabled. An empty object (the provider-light default)
-   * keeps `socialProviders` off the options object altogether, so the Local
-   * Auth Path's shape is identical whether or not any provider is wired.
-   */
+  /** Unconfigured providers have no key in Better Auth's socialProviders map. */
   readonly socialProviders: SocialProviderCredentialsByName
   /**
    * The account-linking audit port: Better Auth invokes these database hooks

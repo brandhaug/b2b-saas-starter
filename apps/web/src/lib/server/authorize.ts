@@ -13,7 +13,7 @@ import {
   type WorkspaceSuspensionOperation
 } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
 import { Effect } from 'effect'
-import { StrongAuthentication } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
+import { requireWorkspaceAuthentication } from './strong-authentication.effects'
 import { requireRequestSessionEffect } from './auth'
 
 /**
@@ -49,11 +49,13 @@ const checkWorkspacePermission = Effect.fn('Authorization.requireWorkspacePermis
     yield* requireWorkspaceAccess(operation)
     if (needsRecentAuthentication(permission) && operation !== 'credential_recovery') {
       const session = yield* requireRequestSessionEffect
-      const authentication = yield* StrongAuthentication
-      yield* authentication.requireRecent({
-        userId: session.user.id,
-        sessionId: session.session.id
-      })
+      yield* requireWorkspaceAuthentication(
+        {
+          userId: session.user.id,
+          sessionId: session.session.id
+        },
+        'recent'
+      )
     }
   }
 )
@@ -72,11 +74,13 @@ const requireWorkspaceAccess = Effect.fn('Authorization.requireWorkspaceAccess')
       })
     ) {
       const session = yield* requireRequestSessionEffect
-      const authentication = yield* StrongAuthentication
-      yield* authentication.require({
-        userId: ctx.actor.userId,
-        sessionId: session.session.id
-      })
+      yield* requireWorkspaceAuthentication(
+        {
+          userId: ctx.actor.userId,
+          sessionId: session.session.id
+        },
+        'qualified'
+      )
     }
     const canRepairSso =
       ctx.actor !== null &&

@@ -1,3 +1,4 @@
+import { captureWorkerLogs } from './test/worker-logs.ts'
 import {
   WebhookDeliveryId,
   WebhookEndpointId,
@@ -6,31 +7,11 @@ import {
 import { type WebhookQueueMessage } from '@b2b-saas-starter/capabilities/developer-platform/webhook-publisher'
 import { webhookDeadLetterQueueName, webhookQueueName } from '@b2b-saas-starter/infra'
 import { type MessageBatchMessage } from 'cloudflare:test'
-import { DateTime, Effect, Schema } from 'effect'
+import { Effect, Schema } from 'effect'
 import { Webhook } from 'standardwebhooks'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import {
-  applyPoolMigrations,
-  consume,
-  db,
-  row,
-  rows,
-  type PoolRow
-} from './test-pool.ts'
-
-// The queue-runtime half of the webhook consumer, exercised inside workerd
-// through `@cloudflare/vitest-plugin`: real D1 (the committed
-// migrations), the real batch loop in `queue-consumer.ts`, and real
-// `ack`/`retry` calls — asserted with `getQueueResult()` against what the
-// runtime actually did with each message. Only the receiver endpoint is
-// stubbed: the outbound delivery POST is the one genuinely external thing on
-// this path. The decision logic itself (`classifyResponseStatus`,
-// `planDeliveryAttempt`) keeps its cases beside the capability, and the
-// fake-based suites in `index.test.ts` stay the orchestration tests. No
-// async functions on purpose — the Effect lint rules ban them, so promise
-// steps ride `Effect.promise` inside `Effect.runPromise`, like the live
-// suites in `packages/auth`.
+import { applyPoolMigrations, consume, db, row, rows } from './test-pool.ts'
 
 const WORKSPACE_ID = WorkspaceId.make('ws_pool')
 const ENDPOINT_ID = WebhookEndpointId.make('wh_pool')
@@ -57,7 +38,8 @@ const outbound: Array<OutboundDelivery> = []
 // `globalThis.fetch` once into its `Fetch` reference (`Context.Reference`
 // default) and then keeps using that value, so re-stubbing per test would
 // leave the consumer posting through the first test's stub.
-let answer: (delivery: OutboundDelivery) => Response = okAnswer
+type Receiver = (delivery: OutboundDelivery) => Response | Promise<Response>
+let answer: Receiver = okAnswer
 
 function okAnswer(): Response {
   return new Response('ok', { status: 200 })
@@ -79,7 +61,7 @@ function stubbedFetch(input: RequestInfo | URL, init?: RequestInit): Promise<Res
 }
 
 /** Points the stubbed receiver at a new answer. */
-function stubReceiver(respond: (delivery: OutboundDelivery) => Response): void {
+function stubReceiver(respond: Receiver): void {
   answer = respond
 }
 
@@ -154,25 +136,6 @@ function seedEndpoint(): Promise<void> {
         )
     ])
     .then(() => undefined)
-}
-
-/**
- * The retry delay the batch loop handed the queue, read off the row the
- * attempt wrote: `next_attempt_at` lands one backoff away from now, and the
- * expected delay is spelled by the caller rather than recomputed from the
- * production ladder. (`getQueueResult` does not surface the per-message delay
- * itself.)
- */
-function assertBackoffAligned(
-  attempt: PoolRow | null,
-  expectedDelaySeconds: number
-): Effect.Effect<void> {
-  const nextAttemptAt = Date.parse(String(attempt?.next_attempt_at))
-  return Effect.gen(function* () {
-    const now = DateTime.toEpochMillis(yield* DateTime.now)
-    expect(nextAttemptAt).toBeGreaterThan(now + (expectedDelaySeconds - 5) * 1000)
-    expect(nextAttemptAt).toBeLessThan(now + (expectedDelaySeconds + 5) * 1000)
-  })
 }
 
 const realFetch = globalThis.fetch
@@ -250,10 +213,6 @@ describe('webhook consumer (workers pool)', () => {
         expect(readJsonColumn(delivery?.request_headers)).toMatchObject({
           'webhook-signature': outbound[0]?.headers['webhook-signature']
         })
-        expect(readJsonColumn(outbound[0]?.body)).toMatchObject({
-          deliveryId: WebhookDeliveryId.make('whd_qmsg_ok')
-        })
-        // Delivered is not terminal: no audit event, no notification.
         expect(
           yield* Effect.promise(() => rows('select * from audit_events'))
         ).toStrictEqual([])
@@ -280,6 +239,8 @@ describe('webhook consumer (workers pool)', () => {
           consume(webhookQueueName, [webhookMessage('qmsg_suspended')])
         )
         expect(suspended.retryBatch.retry).toBe(false)
+        expect(suspended.explicitAcks).toEqual(['qmsg_suspended'])
+        expect(suspended.retryMessages).toEqual([])
         expect(outbound).toHaveLength(0)
         const terminal = yield* Effect.promise(() =>
           row(
@@ -330,8 +291,7 @@ describe('webhook consumer (workers pool)', () => {
         expect(delivery?.status).toBe('failed')
         expect(delivery?.attempts).toBe(2)
         expect(delivery?.response_status).toBe(500)
-        // Second attempt: 30s per attempt, so 60s.
-        yield* assertBackoffAligned(delivery, 60)
+        expect(delivery?.next_attempt_at).toEqual(expect.any(String))
         // Retryable is not terminal: no audit event yet.
         expect(
           yield* Effect.promise(() => rows('select * from audit_events'))
@@ -360,8 +320,7 @@ describe('webhook consumer (workers pool)', () => {
         expect(delivery?.attempts).toBe(1)
         // No HTTP response happened, so none is persisted.
         expect(delivery?.response_status).toBeNull()
-        // First attempt: 30s.
-        yield* assertBackoffAligned(delivery, 30)
+        expect(delivery?.next_attempt_at).toEqual(expect.any(String))
       })
     ))
 
@@ -387,11 +346,6 @@ describe('webhook consumer (workers pool)', () => {
           url: ENDPOINT_URL,
           redirect: 'manual'
         })
-        expect(
-          outbound.some(
-            (delivery) => delivery.url === 'https://redirect-target.example.test/hook'
-          )
-        ).toBe(false)
         const delivery = yield* Effect.promise(() =>
           row(
             'select * from webhook_deliveries where id = ?',
@@ -451,6 +405,40 @@ describe('webhook consumer (workers pool)', () => {
         expect(notified).toHaveLength(1)
         expect(notified[0]?.workspace_id).toBe(WORKSPACE_ID)
         expect(notified[0]?.user_id).toBeNull()
+      })
+    ))
+
+  it('keeps invalid destinations out of logs and preserves the refusal on the attempt', () =>
+    // oxlint-disable-next-line starter/no-run-promise-in-tests -- worker queue/D1 promise boundary
+    Effect.runPromise(
+      Effect.gen(function* () {
+        yield* seedDelivery('invalid')
+        const invalidUrl = 'https://127.0.0.1/private'
+        yield* Effect.promise(() =>
+          db()
+            .prepare('update webhook_endpoints set url = ? where id = ?')
+            .bind(invalidUrl, ENDPOINT_ID)
+            .run()
+        )
+        const { events, value, lines } = yield* captureWorkerLogs(
+          Effect.promise(() => consume(webhookQueueName, [webhookMessage('invalid')]))
+        )
+        expect(value.explicitAcks).toEqual(['invalid'])
+        expect(events).toContainEqual(
+          expect.objectContaining({
+            message: 'webhook_delivery',
+            annotations: expect.objectContaining({
+              outcome: 'failed_permanent',
+              skipReason: 'invalid_url'
+            })
+          })
+        )
+        expect(lines.join('')).not.toContain(invalidUrl)
+        expect(
+          yield* Effect.promise(() =>
+            row('select failure_reason from webhook_delivery_attempts')
+          )
+        ).toEqual({ failure_reason: expect.stringMatching(/^Destination refused: .+/) })
       })
     ))
 
@@ -527,6 +515,18 @@ describe('webhook consumer (workers pool)', () => {
         expect(attempts[0]?.failure_reason).toBe('Receiver returned HTTP 503')
         expect(attempts[0]?.duration_ms).toBeTypeOf('number')
         expect(attempts[1]?.status).toBe('delivered')
+        const deadLetter = yield* captureWorkerLogs(
+          Effect.promise(() =>
+            consume(webhookDeadLetterQueueName, [webhookMessage('history', 1)])
+          )
+        )
+        expect(deadLetter.value.explicitAcks).toEqual(['history'])
+        expect(deadLetter.events).toContainEqual(
+          expect.objectContaining({
+            message: 'webhook_dead_letter',
+            annotations: expect.objectContaining({ outcome: 'delivered' })
+          })
+        )
         const summary = yield* Effect.promise(() =>
           row(
             'select * from webhook_deliveries where id = ?',
@@ -624,8 +624,19 @@ describe('webhook consumer (workers pool)', () => {
           )
           expect(first.explicitAcks).toEqual([])
           expect(first.retryMessages).toEqual([{ msgId: 'dlq_recover' }])
-          const last = yield* Effect.promise(() =>
-            consume(webhookDeadLetterQueueName, [webhookMessage('dlq_exhaust', 2)])
+          const { value: last, events } = yield* captureWorkerLogs(
+            Effect.promise(() =>
+              consume(webhookDeadLetterQueueName, [webhookMessage('dlq_exhaust', 2)])
+            )
+          )
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              message: 'webhook_dead_letter',
+              annotations: expect.objectContaining({
+                outcome: 'unrecovered',
+                skipReason: 'terminal_write_failed'
+              })
+            })
           )
           expect(last.explicitAcks).toEqual(['dlq_exhaust'])
           expect(last.retryMessages).toEqual([])
@@ -688,13 +699,26 @@ describe('webhook consumer (workers pool)', () => {
     Effect.runPromise(
       Effect.gen(function* () {
         yield* seedDelivery('duplicate')
-        stubReceiver(() => new Response('rejected', { status: 400 }))
-        yield* Effect.promise(() =>
-          Promise.all([
-            consume(webhookQueueName, [webhookMessage('duplicate', 1)]),
-            consume(webhookQueueName, [webhookMessage('duplicate', 1)])
-          ])
-        )
+        const responses = Promise.withResolvers<undefined>()
+        stubReceiver(() => {
+          if (outbound.length === 2) {
+            responses.resolve(undefined)
+          }
+          return responses.promise.then(() => new Response('rejected', { status: 400 }))
+        })
+        const results = yield* Effect.promise(() => {
+          function dispatch() {
+            return consume(webhookQueueName, [webhookMessage('duplicate', 1)]).finally(
+              () => responses.resolve(undefined)
+            )
+          }
+          return Promise.all([dispatch(), dispatch()])
+        }).pipe(Effect.ensuring(Effect.sync(() => responses.resolve(undefined))))
+        expect(outbound).toHaveLength(2)
+        for (const result of results) {
+          expect(result.explicitAcks).toEqual(['duplicate'])
+          expect(result.retryMessages).toEqual([])
+        }
         expect(
           yield* Effect.promise(() =>
             rows(

@@ -1,5 +1,5 @@
-import { WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
-import { and, desc, eq, sql } from 'drizzle-orm'
+import { type WebhookDeliveryId } from '@b2b-saas-starter/db/ids'
+import { and, desc, eq } from 'drizzle-orm'
 import { DateTime, Effect, Layer, Schema } from 'effect'
 import { webhookInvestigationTasks } from '@b2b-saas-starter/db/schema/developer-platform'
 import { Database } from '@b2b-saas-starter/db/service'
@@ -12,6 +12,7 @@ import {
 import { auditedMutations } from '../governance/audited-mutation.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 import {
+  classifyResponseStatus,
   deadLetteredDeliveryStatus,
   deliveredDeliveryStatus,
   isDispatchableDeliveryStatus
@@ -70,7 +71,6 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
       transition: InvestigationTaskTransition
     ) {
       const ctx = yield* WorkspaceContext
-      const transitionId = yield* newCapabilityId('transition')
       const updatedAt = DateTime.formatIso(yield* DateTime.now)
       const change = investigationTransition(task.id, transition)
       return yield* mutate({
@@ -87,7 +87,6 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
             .update(webhookInvestigationTasks)
             .set({
               status: change.status,
-              transitionId,
               updatedAt,
               replayDeliveryId: change.replayDeliveryId
             })
@@ -98,11 +97,7 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
                 eq(webhookInvestigationTasks.status, proposedInvestigationTaskStatus)
               )
             )
-        ],
-        transition: {
-          condition: sql`exists (select 1 from ${webhookInvestigationTasks} where ${webhookInvestigationTasks.id} = ${task.id} and ${webhookInvestigationTasks.workspaceId} = ${ctx.workspace.id} and ${webhookInvestigationTasks.transitionId} = ${transitionId})`,
-          alongside: []
-        }
+        ]
       })
     })
     const webhooks = yield* WebhookDeliveries
@@ -171,8 +166,7 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
         diagnosis = 'endpoint_disabled'
       } else if (
         delivery.responseStatus !== null &&
-        delivery.responseStatus >= 400 &&
-        delivery.responseStatus < 500
+        classifyResponseStatus(delivery.responseStatus) === 'terminal'
       ) {
         diagnosis = 'receiver_rejected'
       } else if (delivery.status === deadLetteredDeliveryStatus) {
@@ -292,10 +286,15 @@ export const LiveWebhookInvestigationTasks = Layer.effect(WebhookInvestigationTa
           return yield* new WebhookInvestigationTaskRejected({ reason: 'not_proposed' })
         }
       }
+      if (task.replayDeliveryId === null) {
+        return yield* new WebhookInvestigationTaskRejected({
+          reason: 'proposal_changed'
+        })
+      }
       yield* webhooks
         .replayDelivery({
           deliveryId: task.sourceDeliveryId,
-          replayDeliveryId: WebhookDeliveryId.make(`replay_${task.id}`),
+          replayDeliveryId: task.replayDeliveryId,
           expectedEndpointUrl: task.evidence.endpointUrl,
           expectedStatus: deadLetteredDeliveryStatus
         })

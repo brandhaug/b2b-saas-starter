@@ -15,6 +15,7 @@ import {
 } from '@b2b-saas-starter/db/schema/developer-platform'
 import { TestDatabase, LIVE_SUITE_TIMEOUT } from '../testing/live-harness.ts'
 import { makeLiveCapabilitiesLayer } from '../layers.ts'
+import { WEBHOOK_FAILURE_AUTO_DISABLE_AT } from './webhook-delivery-plan.ts'
 import { planAdminReplay, WebhookDeliveryAdmin } from './webhook-delivery-admin.ts'
 import { failureTag } from '../internal/failure-tag.ts'
 import { type WebhookQueueMessage } from './webhook-publisher.ts'
@@ -23,22 +24,7 @@ import {
   webhookDeliveryAdminContract
 } from './webhook-delivery-admin.contract.ts'
 
-const endpoints = [
-  {
-    id: WebhookEndpointId.make('wh_admin_a'),
-    workspaceId: WorkspaceId.make('wrk_live'),
-    url: 'https://example.com/a',
-    enabled: true,
-    events: ['demo.event']
-  },
-  {
-    id: WebhookEndpointId.make('wh_admin_b'),
-    workspaceId: WorkspaceId.make('wrk_other'),
-    url: 'https://example.com/b',
-    enabled: true,
-    events: ['demo.event']
-  }
-]
+import { deliveryViewEndpoints } from './webhook-delivery-view.contract.ts'
 
 describe('admin replay payload evidence', () => {
   const source = {
@@ -80,9 +66,16 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       () =>
         Effect.gen(function* () {
           const db = yield* Database
-          for (const endpoint of endpoints) {
+          // The attempt-history contract covers the full ladder. Start the
+          // replay target one failure below automatic disablement.
+          for (const endpoint of deliveryViewEndpoints) {
+            let consecutiveFailures = 0
+            if (endpoint.id === WebhookEndpointId.make('wh_admin_b')) {
+              consecutiveFailures = WEBHOOK_FAILURE_AUTO_DISABLE_AT - 1
+            }
             yield* db.insert(webhookEndpoints).values({
               ...endpoint,
+              consecutiveFailures,
               signingSecret: 'whsec_admin_test',
               createdAt: '2026-09-01T00:00:00.000Z'
             })

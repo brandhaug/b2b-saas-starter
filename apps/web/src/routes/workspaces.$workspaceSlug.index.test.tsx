@@ -2,7 +2,9 @@
 import '@/test/qualified-session'
 // oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
 import '@/test/seeded-worker-env'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { UserId } from '@b2b-saas-starter/db/ids'
+import { Button } from '@/components/ui/button'
+import { useState } from 'react'
 import { fireEvent, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { deferred } from '@/test/deferred'
@@ -11,7 +13,7 @@ import {
   type ListNotifications,
   type MarkNotificationsRead
 } from '@/components/live-notifications'
-import { fixtureSession } from '@/test/fixture-session'
+import { fixtureAuthModule } from '@/test/fixture-session'
 import { loadWorkspaceDashboardHandler } from '@/lib/server/workspace-dashboard.effects'
 import { type WorkspaceDashboardPayload } from '@/lib/server/workspace-dashboard'
 import { WorkspaceDashboardPage } from '@/components/workspace-dashboard-page'
@@ -26,14 +28,10 @@ import type * as AuthModule from '@/lib/server/auth'
  */
 const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
 
-vi.mock('@/lib/server/auth', async (importOriginal) => {
-  const { Effect } = await import('effect')
-  return {
-    ...(await importOriginal<typeof AuthModule>()),
-    requireRequestSession: async () => fixtureSession(actor),
-    requireRequestSessionEffect: Effect.sync(() => fixtureSession(actor))
-  }
-})
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
+vi.mock('@/lib/server/auth', async (importOriginal) =>
+  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
+)
 
 // Reset rather than restore-in-test-body: a failed assertion between the
 // `usr_dev` flip and a trailing restore must not leak the member identity
@@ -66,12 +64,11 @@ const markNotificationsRead = vi.fn<MarkNotificationsRead>(async () => 1)
 async function renderDashboard(payload: WorkspaceDashboardPayload) {
   const data = { ...payload, notifications: fixtureNotifications }
   return renderWithRouter(
-    <QueryClientProvider client={new QueryClient()}>
-      <WorkspaceDashboardPage
-        data={data}
-        ports={{ listNotifications, markNotificationsRead }}
-      />
-    </QueryClientProvider>,
+    <WorkspaceDashboardPage
+      actorUserId={UserId.make(actor.userId)}
+      data={data}
+      ports={{ listNotifications, markNotificationsRead }}
+    />,
     {
       path: '/workspaces/starter-lab',
       destinations: [
@@ -126,6 +123,31 @@ describe('WorkspaceDashboardPage', () => {
     screen.getByRole('heading', { name: 'Notifications' })
   })
 
+  it('keeps dismissal local to the workspace when switching dashboards', async () => {
+    const payload = await loadDashboard()
+    function Dashboard() {
+      const [slug, setSlug] = useState('starter-lab')
+      return (
+        <>
+          <Button type="button" onClick={() => setSlug('another')}>
+            Switch workspace
+          </Button>
+          <WorkspaceDashboardPage
+            actorUserId={UserId.make(actor.userId)}
+            data={{ ...payload, workspace: { ...payload.workspace, slug } }}
+            ports={{ dismissOnboardingChecklist: async () => true }}
+          />
+        </>
+      )
+    }
+    await renderWithRouter(<Dashboard />)
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    await screen.findByText('Setup checklist hidden for this workspace.')
+    fireEvent.click(screen.getByRole('button', { name: 'Switch workspace' }))
+    screen.getByRole('progressbar')
+    screen.getByRole('button', { name: 'Dismiss' })
+  })
+
   it('shows the owner the Seed Workspace checklist with a dismiss control', async () => {
     await renderDashboard(await loadDashboard())
     screen.getByText('1 of 2')
@@ -135,6 +157,7 @@ describe('WorkspaceDashboardPage', () => {
   it('shows a member the checklist read-only, without the developer-platform steps', async () => {
     actor.userId = 'usr_dev'
     await renderDashboard(await loadDashboard())
+    screen.getByRole('progressbar')
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull()
     expect(screen.queryByText('Create an API token')).toBeNull()
   })

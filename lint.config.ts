@@ -178,7 +178,7 @@ const STARTER = `
   no-effect-internal-tags no-fixed-sleep no-inline-schema-compile
   no-interface-merge-outside-dts no-mismatched-augmentation-context
   no-nested-service-yield no-test-retry no-unknown-error-message
-  no-unsignaled-poll prefer-effect-predicate require-suppression-reason
+  no-unsignaled-poll no-vite-module-mocking prefer-effect-predicate require-suppression-reason
 `
 
 const VITE_PLUS = `
@@ -712,10 +712,8 @@ const { lint = {} } = defineConfig({
           // unrelated imports named Effect as the Effect module. Use the
           // import-resolving starter rule instead, without duplicate reports.
           'starter/named-effect-operation': 'error',
-          // Service implementations (Tag.of, Layer.succeed/effect, Context.Service
-          // make) expose each operation as a named span, so traces name every
-          // capability call; named-effect-operation only sees operations already in
-          // Effect.fn.
+          // Check operations on Tag.of and Layer.succeed/effect implementations,
+          // including those that do not already use Effect.fn.
           'starter/named-service-operation': 'error'
         }
       },
@@ -1091,7 +1089,6 @@ const { lint = {} } = defineConfig({
       {
         files: [
           'apps/web/src/routes/_knowledge.docs.$category.$slug.tsx',
-          'apps/web/src/routes/_knowledge.blog.$slug.tsx',
           'apps/web/src/components/mdx-components.ts'
         ],
         rules: {

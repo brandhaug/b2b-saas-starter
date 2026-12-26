@@ -10,17 +10,15 @@ import {
   workspaceMembers,
   workspaces
 } from '@b2b-saas-starter/db/schema/workspaces'
-import { Effect, Result, type Layer } from 'effect'
+import { Effect, Result } from 'effect'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { describe, expect, it } from '@effect/vitest'
 import { Auth } from './index.ts'
 import {
   buildAuthLayer,
   enableTotp,
-  provisionAuthD1,
-  signUpSession,
-  type AuthService,
-  type ProvisionedAuthD1
+  authSuite,
+  signUpSession
 } from './test-auth-layer.ts'
 
 // The organization plugin is only observable through a real database: its
@@ -31,29 +29,10 @@ import {
 // applied.
 
 let db: DrizzleDatabase
-let provisioned: ProvisionedAuthD1
-let authLayer: Layer.Layer<AuthService>
 
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the workerd process
-beforeAll(
-  () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the hook is the port: layer() suites expose no live tester for a real-clock suite, and a memoized fixture could not dispose its workerd process
-    Effect.runPromise(
-      Effect.gen(function* () {
-        provisioned = yield* Effect.promise(() => provisionAuthD1())
-        db = provisioned.db
-        authLayer = buildAuthLayer(db)
-      })
-    ),
-  60_000
-)
-
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the workerd process
-afterAll(() => provisioned.dispose())
-
-function run<A, E>(effect: Effect.Effect<A, E, AuthService>) {
-  return Effect.provide(effect, authLayer)
-}
+const run = authSuite((database) => {
+  db = database
+})
 
 /** The plugin needs an existing user to own the workspace it creates. */
 function seedUser(id: UserId, email: string) {
@@ -160,9 +139,6 @@ describe('organization plugin', () => {
     )
   )
 
-  // The two below guard configuration that is correct today; they exist to fail
-  // if it is changed, not because they drove it.
-
   it.live('keeps the plugin default statements working under the starter roles', () =>
     run(
       Effect.gen(function* () {
@@ -204,11 +180,7 @@ describe('organization plugin', () => {
           headers: member.headers
         })
 
-        // `organization:update` is the plugin's own statement — a custom role
-        // table that dropped it would break the plugin's endpoints, not just a
-        // starter permission. `notification:read` is the starter's, and only
-        // `memberRole` grants it. Together they prove the two sets merged
-        // rather than one replacing the other.
+        // The plugin and starter permissions must coexist in the same role table.
         expect(ownerUpdates.success).toBe(true)
         expect(memberUpdates.success).toBe(false)
         expect(memberReadsNotifications.success).toBe(true)
@@ -234,10 +206,18 @@ describe('organization plugin', () => {
 
 describe('admin account deletion', () => {
   it.live('runs supplied cleanup hooks before the admin hard delete', () => {
-    const deletedEvent = 'audit_admin_delete'
+    const observations: Array<{ phase: string; userId: string; present: boolean }> = []
+    async function observe(phase: string, userId: string) {
+      const rows = await db
+        .select({ id: user.id })
+        .from(user)
+        .where(eq(user.id, UserId.make(userId)))
+      observations.push({ phase, userId, present: rows.length === 1 })
+    }
     const hookedLayer = buildAuthLayer(db, {
       userDeleteHooks: {
         beforeDelete: async (deletedUser) => {
+          await observe('before', deletedUser.id)
           await db
             .delete(workspaceMembers)
             .where(eq(workspaceMembers.userId, UserId.make(deletedUser.id)))
@@ -251,27 +231,9 @@ describe('admin account deletion', () => {
             .set({ actorUserId: null, metadata: {} })
             .where(eq(auditEvents.actorUserId, UserId.make(deletedUser.id)))
             .run()
-          await db
-            .update(auditEvents)
-            .set({ metadata: {} })
-            .where(eq(auditEvents.id, 'audit_other_delete'))
-            .run()
         },
         afterDelete: async (deletedUser) => {
-          await db
-            .insert(auditEvents)
-            .values({
-              id: deletedEvent,
-              workspaceId: null,
-              actorUserId: null,
-              actorType: 'user',
-              eventType: 'account.deleted',
-              targetType: 'user',
-              targetId: deletedUser.id,
-              metadata: { workspacesLeft: 1, workspacesDeleted: 0 },
-              createdAt: '2026-09-07T00:00:01.000Z'
-            })
-            .run()
+          await observe('after', deletedUser.id)
         }
       }
     })
@@ -327,17 +289,6 @@ describe('admin account deletion', () => {
                 targetId: target.userId,
                 metadata: { email: 'target-delete@starter.test' },
                 createdAt: '2026-09-07T00:00:00.000Z'
-              },
-              {
-                id: 'audit_other_delete',
-                workspaceId: WorkspaceId.make(workspace.id),
-                actorUserId: UserId.make(admin.userId),
-                actorType: 'user',
-                eventType: 'other.private',
-                targetType: 'user',
-                targetId: target.userId,
-                metadata: { email: 'target-delete@starter.test' },
-                createdAt: '2026-09-07T00:00:00.000Z'
               }
             ])
             .run()
@@ -369,21 +320,14 @@ describe('admin account deletion', () => {
             .from(notifications)
             .where(eq(notifications.userId, UserId.make(target.userId)))
         )
-        const retainedAudit = yield* Effect.promise(() =>
-          db.select().from(auditEvents).where(eq(auditEvents.id, 'audit_other_delete'))
-        )
-        const deletedAudit = yield* Effect.promise(() =>
-          db.select().from(auditEvents).where(eq(auditEvents.id, deletedEvent))
-        )
 
         expect(remainingMembership).toHaveLength(0)
         expect(remainingWorkspace).toHaveLength(1)
         expect(remainingNotifications).toHaveLength(0)
-        expect(retainedAudit[0]?.metadata).toEqual({})
-        expect(deletedAudit[0]?.metadata).toEqual({
-          workspacesLeft: 1,
-          workspacesDeleted: 0
-        })
+        expect(observations).toEqual([
+          { phase: 'before', userId: target.userId, present: true },
+          { phase: 'after', userId: target.userId, present: false }
+        ])
       }),
       hookedLayer
     )

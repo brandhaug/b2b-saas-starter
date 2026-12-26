@@ -1,7 +1,7 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { session, twoFactor, passkey } from '@b2b-saas-starter/db/schema/auth'
 import { Database } from '@b2b-saas-starter/db/service'
-import { DateTime, Effect, Result } from 'effect'
+import { DateTime, Effect } from 'effect'
 import { eq } from 'drizzle-orm'
 import { expect, layer } from '@effect/vitest'
 
@@ -99,11 +99,16 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               backupCodes: '[]',
               verified: true
             })
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            function expectDenied(
+              candidate: Parameters<typeof authentication.requireRecent>[0]
+            ) {
+              return Effect.gen(function* () {
+                expect(
+                  (yield* Effect.flip(authentication.requireRecent(candidate)))._tag
+                ).toBe('StrongAuthenticationRequired')
+              })
+            }
+            yield* expectDenied(input)
             yield* db
               .update(session)
               .set({
@@ -113,26 +118,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               })
               .where(eq(session.id, sessionId))
             yield* authentication.requireRecent(input)
-            expect(
-              Result.isFailure(
-                yield* Effect.result(
-                  authentication.requireRecent({
-                    ...input,
-                    userId: UserId.make('usr_outsider')
-                  })
-                )
-              )
-            ).toBe(true)
-            expect(
-              Result.isFailure(
-                yield* Effect.result(
-                  authentication.requireRecent({
-                    ...input,
-                    sessionId: 'another-session'
-                  })
-                )
-              )
-            ).toBe(true)
+            yield* expectDenied({ ...input, userId: UserId.make('usr_outsider') })
+            yield* expectDenied({ ...input, sessionId: 'another-session' })
             yield* db
               .update(session)
               .set({
@@ -141,11 +128,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               })
               .where(eq(session.id, sessionId))
             yield* authentication.require(input)
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            yield* expectDenied(input)
             // Extending the session lifetime cannot renew the original ceremony.
             yield* db
               .update(session)
@@ -154,22 +137,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 expiresAt: new Date(now.getTime() + 24 * 60 * 60 * 1000)
               })
               .where(eq(session.id, sessionId))
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            yield* expectDenied(input)
             yield* db
               .update(session)
               .set({ strongAuthAt: now })
               .where(eq(session.id, sessionId))
             yield* authentication.requireRecent(input)
             yield* db.delete(twoFactor).where(eq(twoFactor.id, totpId))
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            yield* expectDenied(input)
             yield* db
               .update(session)
               .set({
@@ -180,17 +155,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 recoveryUntil: new Date(now.getTime() + 60 * 60 * 1000)
               })
               .where(eq(session.id, sessionId))
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            yield* expectDenied(input)
             yield* db.delete(session).where(eq(session.id, sessionId))
-            expect(
-              Result.isFailure(
-                yield* Effect.result(authentication.requireRecent(input))
-              )
-            ).toBe(true)
+            yield* expectDenied(input)
           })
         )
     )

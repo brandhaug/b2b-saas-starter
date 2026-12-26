@@ -1,22 +1,7 @@
-import { expect, test, type Browser, type Page } from '@playwright/test'
+import { waitForHydration } from './hydration'
+import { expect, test, type Browser } from '@playwright/test'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 import { signInAsOwner, signInWithPassword } from './authentication'
-
-// The active-session surface is the account page's security core: one user,
-// two devices, and the ability to end one of them from the other. The test
-// signs the seeded user in twice — two separate browser contexts are two
-// independent session cookies — revokes the other session from the first, and
-// checks the second context is really signed out.
-async function signIn(page: Page, email: string, redirect: string): Promise<void> {
-  if (email === 'demo@starter.local') {
-    await signInAsOwner(page, redirect)
-  } else {
-    await signInWithPassword(page, email, redirect)
-  }
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
-}
 
 /**
  * A context that identifies as its own device. `clientKey` trusts only
@@ -70,7 +55,7 @@ test('revoking the other session signs that device out', async ({ browser }) => 
   const verified = here.waitForResponse((response) =>
     response.url().includes('/api/auth/passkey/verify-authentication')
   )
-  await signIn(here, 'demo@starter.local', '/account')
+  await signInAsOwner(here, '/account')
   const verification = await verified
   const verificationHeaders = await verification.request().allHeaders()
   expect(verificationHeaders['cf-connecting-ip']).toBe('10.0.0.1')
@@ -80,9 +65,7 @@ test('revoking the other session signs that device out', async ({ browser }) => 
   await here.reload()
 
   await expect(here.getByRole('heading', { name: 'Active sessions' })).toBeVisible()
-  await here
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(here)
   await here.getByText('· This device').waitFor()
   await expect(
     here.getByRole('button', { name: 'Sign out everywhere else' })
@@ -114,9 +97,7 @@ test('revoking the other session signs that device out', async ({ browser }) => 
 
   // The acting context keeps its session.
   await here.reload()
-  await here
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(here)
   await expect(here.getByText('· This device')).toBeVisible()
 
   await thisDevice.close()

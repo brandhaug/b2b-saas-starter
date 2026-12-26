@@ -128,7 +128,16 @@ export function WorkspaceAssistantConversations({
               {conversation.title ?? m.assistant_conversations_untitled()}
             </Button>
           ))}
-          {!loading && conversations.length === 0 ? (
+          {directory.isError && !directory.isFetchNextPageError ? (
+            <Button
+              variant="ghost"
+              disabled={loading}
+              onClick={() => void directory.refetch()}
+            >
+              {m.try_again()}
+            </Button>
+          ) : null}
+          {directory.isSuccess && !loading && conversations.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               {m.assistant_conversations_empty()}
             </p>

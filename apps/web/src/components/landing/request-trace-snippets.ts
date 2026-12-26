@@ -21,6 +21,7 @@ export const CONTRACT_SNIPPET: TraceSnippet = {
       error: WORKSPACE_ERRORS
     })
   )
+  …
   .middleware(BearerAuth)`
 }
 
@@ -54,7 +55,8 @@ export const CALL_SITES: ReadonlyArray<TraceSnippet & { readonly label: string }
       …
     },
     { concurrency: 'unbounded' }
-  )
+  ),
+  WorkspaceCaller.system
 )`
   },
   {

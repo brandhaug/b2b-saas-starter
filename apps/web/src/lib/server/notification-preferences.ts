@@ -22,7 +22,6 @@ export type NotificationPreferencesPayload = {
   readonly preferences: ReadonlyArray<NotificationPreferenceRow>
 }
 
-// All input constraints live in the schema — no imperative re-validation.
 const SetNotificationPreferenceInput = Schema.Struct({
   kind: Schema.Literals(notificationKinds),
   channel: Schema.Literals(notificationChannels)
@@ -42,11 +41,6 @@ export const loadNotificationPreferencesServerFn = createServerFn({
   return loadNotificationPreferencesHandler()
 })
 
-/**
- * Stores one choice for the signed-in user. The session gate is the whole
- * authorization: a preference is the user's own, keyed by their id, so no
- * workspace permission applies and no other user's row is reachable.
- */
 export const setNotificationPreferenceServerFn = createServerFn({
   method: 'POST'
 })

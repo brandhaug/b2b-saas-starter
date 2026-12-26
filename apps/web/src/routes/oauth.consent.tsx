@@ -71,13 +71,7 @@ function OAuthConsentRoute() {
   )
 }
 
-/** What `callServerFn` folds a server call into — restated so `grantPicked`'s refusal shares the shape without a promise wrapper. */
-type ConsentOutcome =
-  | { readonly ok: true; readonly value: OAuthRedirect }
-  | {
-      readonly ok: false
-      readonly message: string
-    }
+type ConsentOutcome = Awaited<ReturnType<typeof callServerFn<OAuthRedirect>>>
 
 /** Where the browser goes with the provider's answer — injected so a test can watch it. */
 function assignLocation(url: string) {
@@ -177,7 +171,7 @@ function OAuthConsentContent({
       }
       error={grantRequest.error ?? denyRequest.error}
     >
-      {request === null ? (
+      {request === null || oauthQuery === null ? (
         <ActionFeedback error={m.oauth_request_missing()} />
       ) : (
         <>
@@ -215,9 +209,8 @@ function OAuthConsentContent({
                           <span className="text-xs text-muted-foreground">
                             {workspace.slug} ·{' '}
                             <span className="font-mono tabular-nums">
-                              {memberCount}
-                            </span>{' '}
-                            {m.oauth_member_count({ count: memberCount })}
+                              {m.oauth_member_count({ count: memberCount })}
+                            </span>
                           </span>
                         </span>
                       </Label>
@@ -267,7 +260,7 @@ function OAuthConsentContent({
             <Button
               type="button"
               variant="outline"
-              disabled={pending || oauthQuery === null}
+              disabled={pending}
               onClick={() => void decide('deny')}
             >
               {denyRequest.pending ? <Spinner /> : null}
@@ -278,11 +271,9 @@ function OAuthConsentContent({
                 <Button
                   type="button"
                   disabled={
-                    oauthQuery === null ||
                     !payload.workspaces.some(
                       ({ workspace }) => workspace.id === workspaceId
-                    ) ||
-                    pending
+                    ) || pending
                   }
                   onClick={() => void decide('grant')}
                 >

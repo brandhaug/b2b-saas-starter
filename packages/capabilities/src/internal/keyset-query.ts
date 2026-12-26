@@ -1,4 +1,4 @@
-import { and, eq, gt, lt, or, sql, type Column, type SQL } from 'drizzle-orm'
+import { eq, gt, lt, sql, type Column, type SQL } from 'drizzle-orm'
 
 import { decodeKeysetCursor, type KeysetOrder } from './keyset-cursor.ts'
 
@@ -47,22 +47,7 @@ export function keysetResume(
   }
   const key = sql`${columns.key}`
   const { id } = columns
-  let condition: SQL | undefined
-  if (order === 'desc') {
-    condition = or(
-      lt(key, position.key),
-      and(eq(key, position.key), lt(id, position.id))
-    )
-  } else {
-    condition = or(
-      gt(key, position.key),
-      and(eq(key, position.key), gt(id, position.id))
-    )
-  }
-  // drizzle types `or` as optional even though both operands above are
-  // defined conditions, so the first branch never runs.
-  if (condition === undefined) {
-    return { kind: 'first' }
-  }
+  const compare = { desc: lt, asc: gt }[order]
+  const condition = sql`(${compare(key, position.key)} or (${eq(key, position.key)} and ${compare(id, position.id)}))`
   return { kind: 'resume', condition }
 }

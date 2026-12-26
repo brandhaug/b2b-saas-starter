@@ -13,11 +13,13 @@ import {
 import type * as RouterModule from '@tanstack/react-router'
 import type * as AuthModule from '@/lib/server/auth'
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Observe navigation outside the running application router.
 vi.mock('@tanstack/react-router', async (importOriginal) => ({
   ...(await importOriginal<typeof RouterModule>()),
   useRouter: () => ({ invalidate: () => Promise.resolve() })
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('@/lib/server/auth', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthModule>()),
   requireRequestSession: async () => fixtureSession({ userId: 'usr_dev' })

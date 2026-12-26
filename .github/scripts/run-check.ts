@@ -1,14 +1,13 @@
 import { spawnSync } from 'node:child_process'
 import { setTimeout } from 'node:timers/promises'
 
-function run(command: string, args: ReadonlyArray<string>): number {
-  return spawnSync(command, args, { stdio: 'inherit' }).status ?? 1
-}
-
 export async function runCheck(): Promise<number> {
   const attempts = 3
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    if (run('pnpm', ['audit', '--audit-level=high']) === 0) {
+    if (
+      spawnSync('pnpm', ['audit', '--audit-level=high'], { stdio: 'inherit' })
+        .status === 0
+    ) {
       return 0
     }
     if (attempt < attempts) {

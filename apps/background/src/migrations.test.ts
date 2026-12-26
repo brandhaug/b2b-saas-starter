@@ -36,9 +36,8 @@ function verifyMigrations(native: Awaited<ReturnType<typeof readPoolMigrations>>
         .map((sql) => sql.trim())
         .filter(Boolean)
       const loaded = native[index]
-      expect(loaded).toBeDefined()
-      if (!loaded) {
-        return
+      if (loaded === undefined) {
+        expect.fail(`Missing migration ${migration.name}`)
       }
       expect(loaded.queries).toHaveLength(statements.length)
       expect(loaded.queries.map(executableSql)).toEqual(statements.map(executableSql))

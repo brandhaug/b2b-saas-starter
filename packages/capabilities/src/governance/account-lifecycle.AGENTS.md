@@ -16,7 +16,7 @@ Assistant conversation cleanup addresses are fenced before account or implied Wo
 - The store owns the order: password verified first, then the app's `beforeDelete` hook running `prepareDeletion` (`apps/web/src/lib/server/account-delete-hooks.ts`), then the user row, then `afterDelete` calling `recordDeleted`. Live `deleteAccount` is only the pre-check plus hand-off.
 - Better Auth's privileged `admin/remove-user` endpoint has the administrator's session while the plan targets another user, so its authorized hook uses `makeAdminAccountLifecycleBinding` from `account-lifecycle-admin.live.ts`. That capability-owned adapter is the isolated exception to the plugin-backed write rule: the endpoint has already performed the admin role check, and reusing the admin session would mutate the wrong account. The web layer only supplies the D1 binding and selects this adapter for that endpoint.
 - After the workspace loop, `prepareDeletion` detaches audit actors, API-token creators and OAuth-client owners. It deletes the account's OAuth consent and tokens in dependency order, preserving other users' grants to shared clients. A blocked plan changes none of these rows.
-- Implied workspace deletion uses `withWorkspaceDeletionFence`, like explicit deletion. Preserve the plugin hand-off and the database owner/billing guards.
+- Implied workspace deletion uses `withWorkspaceDeletionFence`, like explicit deletion. Recheck the same sole membership under the fence before workspace conversation cleanup. Preserve the plugin hand-off and the database owner/billing guards.
 
 ## Boundaries
 

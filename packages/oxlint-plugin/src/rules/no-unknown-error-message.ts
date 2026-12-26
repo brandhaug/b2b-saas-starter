@@ -131,12 +131,15 @@ function isTagHandler(node: ESTree.Node): boolean {
     return false
   }
 
-  if (
-    parent.type === 'CallExpression' &&
-    parent.arguments[1] === node &&
-    calleeName(parent.callee) === 'catchTag'
-  ) {
-    return true
+  if (parent.type === 'CallExpression' && calleeName(parent.callee) === 'catchTag') {
+    if (parent.arguments[1] === node) {
+      return true
+    }
+    const tag = unwrapExpression(parent.arguments[1])
+    return (
+      parent.arguments[2] === node &&
+      (tag?.type === 'Literal' || tag?.type === 'ArrayExpression')
+    )
   }
 
   if (parent.type !== 'Property') {
@@ -158,15 +161,12 @@ function isTagHandler(node: ESTree.Node): boolean {
  * tag handler, so it is already narrowed to a single tagged error.
  */
 function isTagHandlerParameter(node: ESTree.Node | null | undefined): boolean {
-  const name = identifierName(node)
-  if (name === undefined) {
+  const identifier = unwrapExpression(node)
+  if (identifier?.type !== 'Identifier') {
     return false
   }
-
-  if (node === null || node === undefined) {
-    return false
-  }
-  let current = parentOf(node)
+  const { name } = identifier
+  let current = parentOf(identifier)
   while (current !== undefined) {
     if (
       current.type === 'ArrowFunctionExpression' ||

@@ -26,7 +26,7 @@ export function assistantSessionDeleteHook(db: DrizzleDatabase) {
 export async function revokeRetainedAssistantSessions(
   db: DrizzleDatabase,
   ctx: GenericEndpointContext
-): Promise<void> {
+): Promise<UserId | undefined> {
   const body: unknown = ctx.body
   let userId: string | undefined
   if (ctx.path === '/revoke-sessions' || ctx.path === '/revoke-other-sessions') {
@@ -37,7 +37,8 @@ export async function revokeRetainedAssistantSessions(
   if (userId === undefined) {
     return
   }
-  const conditions = [eq(assistantSessionAuthority.userId, UserId.make(userId))]
+  const target = UserId.make(userId)
+  const conditions = [eq(assistantSessionAuthority.userId, target)]
   const currentId = ctx.context.session?.session.id
   if (ctx.path === '/revoke-other-sessions' && currentId) {
     conditions.push(ne(assistantSessionAuthority.sessionId, currentId))
@@ -46,4 +47,5 @@ export async function revokeRetainedAssistantSessions(
     .update(assistantSessionAuthority)
     .set({ revokedAt: new Date() })
     .where(and(...conditions))
+  return target
 }

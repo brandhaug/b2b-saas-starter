@@ -12,15 +12,6 @@ export type ProviderEnv = ProviderEnvOf<
   readonly AI?: WorkersAIBinding | undefined
 }
 
-/**
- * The one place that decides which provider a deployment configured.
- * `selectModel` builds the `Model` layer for the choice (a `LanguageModel`
- * plus its `ProviderName` / `ModelName` stamps), `selectAssistantLayer`
- * composes it under `AssistantLive`, and `isAssistantConfigured` asks whether
- * the choice is a real provider — so the condition ("Workers AI with its
- * binding, or an OpenAI key") is stated once and the UI's "not enabled" copy
- * can never disagree with the ask path.
- */
 type ProviderChoice =
   | { readonly provider: 'workers-ai'; readonly binding: WorkersAIBinding }
   | { readonly provider: 'openai-compatible'; readonly config: OpenAIConfig }

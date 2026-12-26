@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, expect, it } from '@effect/vitest'
 import { Effect, Result, type Layer } from 'effect'
-import { cookieHeader, cookiePairs, mergeCookiePairs } from 'effectful-better-auth'
+import { cookieHeader, cookiePairs } from 'effectful-better-auth'
 import { Auth } from './index.ts'
-import { decodeUriSecret, nextTotpCode } from './test-totp.ts'
+import { nextTotpCode } from './test-totp.ts'
 import {
+  enableTotp,
   buildAuthLayer,
   provisionAuthD1,
   signUpSession,
@@ -37,29 +38,8 @@ it.live(
       const email = 'consumed-code@assurance.test'
       const password = 'correct-horse-battery-staple'
       const signup = yield* signUpSession(email)
-      const enabled = yield* auth.full.enableTwoFactor({
-        body: { password },
-        headers: signup.headers
-      })
-      if (enabled.response.method !== 'totp') {
-        return yield* Effect.die('Expected TOTP enrollment')
-      }
-      const secret = new URL(enabled.response.totpURI).searchParams.get('secret')
-      if (!secret) {
-        return yield* Effect.die('Expected TOTP secret')
-      }
-      const { code } = yield* auth.api.generateTOTP({
-        body: { secret: decodeUriSecret(secret) }
-      })
-      const enrolled = yield* auth.full.verifyTOTP({
-        body: { code },
-        headers: signup.headers
-      })
-      const headers = new Headers({
-        cookie: cookieHeader(
-          mergeCookiePairs(signup.cookiePairs, cookiePairs(enrolled.headers))
-        )
-      })
+      const { code, secret, freshCookieHeader } = yield* enableTotp(signup)
+      const headers = new Headers({ cookie: freshCookieHeader })
       const sameSession = yield* Effect.result(
         auth.api.verifyTOTP({ body: { code }, headers })
       )
@@ -73,7 +53,7 @@ it.live(
         auth.api.verifyTOTP({ body: { code }, headers: challengeHeaders })
       )
       expect(Result.isFailure(anotherSession)).toBe(true)
-      const next = yield* nextTotpCode(decodeUriSecret(secret))
+      const next = yield* nextTotpCode(secret)
       const attempts = yield* Effect.forEach(
         [0, 1],
         () => Effect.result(auth.api.verifyTOTP({ body: next, headers })),

@@ -61,8 +61,12 @@ describe('catalog validation', () => {
     const english = {
       inbox: [
         {
-          declarations: ['input count', 'local countPlural = count: plural'],
-          selectors: ['countPlural'],
+          declarations: [
+            'input count',
+            'input audience',
+            'local countPlural = count: plural'
+          ],
+          selectors: ['countPlural', 'audience'],
           match: {
             'countPlural=one': 'One message',
             'countPlural=other': '{count} messages'
@@ -73,8 +77,12 @@ describe('catalog validation', () => {
     const norwegian = {
       inbox: [
         {
-          declarations: ['input count', 'local countPlural = count: plural'],
-          selectors: ['countPlural'],
+          declarations: [
+            'input count',
+            'input audience',
+            'local countPlural = count: plural'
+          ],
+          selectors: ['countPlural', 'audience'],
           match: {
             'countPlural=one': 'Én melding',
             'countPlural=other': '{count} meldinger'
@@ -82,7 +90,7 @@ describe('catalog validation', () => {
         }
       ]
     }
-    expect(inputNames(english.inbox)).toEqual(new Set(['count']))
+    expect(inputNames(english.inbox)).toEqual(new Set(['count', 'audience']))
     expect(() =>
       validateCatalogs({
         en: flattenCatalog(english, 'en'),
@@ -93,7 +101,18 @@ describe('catalog validation', () => {
       validateCatalogs({
         en: flattenCatalog(english, 'en'),
         nb: flattenCatalog(
-          { inbox: [{ declarations: ['input amount'], match: { '*': '{amount}' } }] },
+          {
+            inbox: [
+              {
+                ...norwegian.inbox[0],
+                declarations: [
+                  'input count',
+                  'input group',
+                  'local countPlural = count: plural'
+                ]
+              }
+            ]
+          },
           'nb'
         )
       })

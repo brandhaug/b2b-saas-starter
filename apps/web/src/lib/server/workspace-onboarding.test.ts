@@ -1,12 +1,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
 import { executeSql } from '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import { loadWorkspaceDashboardHandler } from './workspace-dashboard.effects'
 import { dismissOnboardingChecklistHandler } from './workspace-onboarding.effects'
-import type * as AuthModule from './auth'
 
 /**
  * Dismissal through its handler: the session gate is answered by the mock
@@ -16,11 +15,6 @@ import type * as AuthModule from './auth'
  * (a second dismissal resolves `false`, no second audit row) is the
  * capability's own contract. Real clock on purpose: plain `it`.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
 
 // Dismissal is once per workspace, so every case starts from an open checklist.
 beforeEach(() => executeSql('UPDATE workspaces SET onboardingDismissedAt = NULL'))

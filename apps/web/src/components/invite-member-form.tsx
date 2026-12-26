@@ -18,9 +18,9 @@ import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
 import { useServerAction } from '@/hooks/use-server-action'
 import { EMAIL_PATTERN } from '@/lib/email-pattern'
-import { workspaceRoles } from '@/lib/permissions'
+import { Identifier } from '@/components/page/identifier'
 import { sendInvitationServerFn, type SentInvitation } from '@/lib/server/invitations'
-import { roleLabel } from '@/lib/value-labels'
+import { invitationSendLabel, roleLabel } from '@/lib/value-labels'
 
 type SendResult =
   | { readonly email: string; readonly ok: true; readonly sent: SentInvitation }
@@ -56,15 +56,21 @@ function addressesFrom(value: string) {
   ]
 }
 
-export function InviteMemberForm({
-  workspaceSlug
-}: {
+type InviteMemberProps = {
   readonly workspaceSlug: string
-}) {
-  return <WorkspaceInviteForm key={workspaceSlug} workspaceSlug={workspaceSlug} />
+  readonly roles: ReadonlyArray<WorkspaceRole>
 }
 
-function WorkspaceInviteForm({ workspaceSlug }: { readonly workspaceSlug: string }) {
+export function InviteMemberForm(props: InviteMemberProps) {
+  return (
+    <WorkspaceInviteForm
+      key={JSON.stringify([props.workspaceSlug, props.roles])}
+      {...props}
+    />
+  )
+}
+
+function WorkspaceInviteForm({ workspaceSlug, roles }: InviteMemberProps) {
   const send = useServerAction(
     ({
       email,
@@ -127,7 +133,11 @@ function WorkspaceInviteForm({ workspaceSlug }: { readonly workspaceSlug: string
   })
   const results = batch.result?.results ?? []
   const failed = results.filter((result) => !result.ok)
-  const succeeded = results.length - failed.length
+  const created = results.length - failed.length
+  const allAccepted = results.every(
+    (result) => result.ok && result.sent.status === 'accepted'
+  )
+  const deliveryVariant = allAccepted ? 'ok' : 'default'
   return (
     <form
       className="grid gap-4"
@@ -169,7 +179,7 @@ function WorkspaceInviteForm({ workspaceSlug }: { readonly workspaceSlug: string
               disabled={batch.pending}
               className="flex flex-wrap gap-3"
             >
-              {workspaceRoles.map((candidate) => (
+              {roles.map((candidate) => (
                 <FieldLabel key={candidate}>
                   <RadioGroupItem value={candidate} />
                   <span>{roleLabel(candidate)}</span>
@@ -185,32 +195,31 @@ function WorkspaceInviteForm({ workspaceSlug }: { readonly workspaceSlug: string
       </Button>
       <ActionFeedback error={batch.error} />
       {results.length > 0 ? (
-        <Alert variant={failed.length === 0 ? 'ok' : 'destructive'}>
+        <Alert variant={failed.length > 0 ? 'destructive' : deliveryVariant}>
           <AlertTitle>
-            {m.invitation_batch_summary({ sent: succeeded, failed: failed.length })}
+            {m.invitation_batch_summary({ created, failed: failed.length })}
           </AlertTitle>
           <AlertDescription className="grid gap-2">
             <ul className="grid gap-1">
               {results.map((result) => (
-                <li key={result.email} className="flex min-w-0 items-start gap-2">
-                  <Badge variant={result.ok ? 'ok' : 'destructive'}>
-                    {result.ok
-                      ? m.invitation_batch_success()
-                      : m.invitation_batch_failure()}
-                  </Badge>
-                  <div className="grid min-w-0 gap-0.5">
-                    <span className="wrap-anywhere">{result.email}</span>
-                    {result.ok ? null : (
-                      <span className="text-xs/relaxed text-muted-foreground">
-                        {result.message}
-                      </span>
-                    )}
-                  </div>
-                  {result.ok && result.sent.status === 'failed' ? (
-                    <span className="text-muted-foreground">
-                      {m.workspace_invitation_created_unsent({ email: result.email })}
-                    </span>
-                  ) : null}
+                <li
+                  key={result.email}
+                  className="grid min-w-0 justify-items-start gap-1 wrap-anywhere"
+                >
+                  {result.ok ? (
+                    <>
+                      <span>{invitationSendLabel(result.sent)}</span>
+                      <Identifier>{result.sent.inviteUrl}</Identifier>
+                    </>
+                  ) : (
+                    <>
+                      <Badge variant="destructive">
+                        {m.invitation_batch_failure()}
+                      </Badge>
+                      <span>{result.email}</span>
+                      <span>{result.message}</span>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

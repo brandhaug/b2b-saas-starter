@@ -1,5 +1,5 @@
 import { type WebhookEndpointId } from '@b2b-saas-starter/db/ids'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef } from 'react'
 import { useForm, useSelector } from '@tanstack/react-form'
 import { useServerAction } from '@/hooks/use-server-action'
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -12,6 +12,7 @@ import { Panel } from '@/components/page/panel'
 import { ActionFeedback } from '@/components/page/action-feedback'
 import { Spinner } from '@/components/ui/spinner'
 import { ContentPending } from '@/components/content-pending'
+import { causeMessage } from '@/lib/cause-message'
 import { callServerFn } from '@/lib/server-call'
 import { formatTimestampOr } from '@/lib/format-date'
 import { statusLabel as deliveryStatusLabel } from '@/lib/value-labels'
@@ -56,59 +57,24 @@ type InvestigationProps = {
   readonly canReplay?: boolean | undefined
   readonly selectedDeliveryId?: string | undefined
   readonly selectedTaskId?: string | undefined
-  readonly onSelectTask?: ((taskId: string) => void) | undefined
+  readonly onSelectTask: (taskId: string) => void
+  readonly taskListKey: ReadonlyArray<string | undefined>
 }
 
 type InvestigationValues = { deliveryId: string; question: string }
 
-export function WorkspaceAssistantInvestigation(props: InvestigationProps) {
-  return (
-    <Investigation
-      key={`${props.investigation.actorId ?? ''}:${props.workspaceSlug}:${props.selectedTaskId ?? ''}:${props.selectedDeliveryId ?? ''}`}
-      {...props}
-    />
-  )
-}
-
-function Investigation({
+export function WorkspaceAssistantInvestigation({
+  taskListKey,
   workspaceSlug,
   investigation,
   modelConfigured,
   canReplay = false,
   selectedDeliveryId,
-  selectedTaskId,
+  selectedTaskId: activeTaskId,
   onSelectTask
 }: InvestigationProps) {
   const queryClient = useQueryClient()
-  const defaultValues: InvestigationValues = {
-    deliveryId: selectedDeliveryId ?? '',
-    question: m.assistant_investigation_default_question()
-  }
-  const form = useForm({
-    defaultValues,
-    onSubmit: async () => create()
-  })
-  const { deliveryId, question } = useSelector(form.store, (state) => state.values)
-  const taskListKey = [
-    'assistant-investigation-tasks',
-    investigation.actorId,
-    workspaceSlug
-  ]
-  const listTasks = investigation.list
-  const taskList = useQuery({
-    queryKey: taskListKey,
-    queryFn: listTasks ? () => listTasks(workspaceSlug) : skipToken,
-    initialData: investigation.tasks,
-    gcTime: 0
-  })
-  const tasks = taskList.data ?? []
-  const [localTaskId, setLocalTaskId] = useState<string>()
-  const activeTaskId =
-    selectedTaskId ??
-    localTaskId ??
-    (selectedDeliveryId
-      ? tasks.find((task) => task.sourceDeliveryId === selectedDeliveryId)?.id
-      : tasks[0]?.id)
+  const { tasks } = investigation
   const selectionVersion = useRef(0)
   useEffect(
     () => () => {
@@ -117,12 +83,11 @@ function Investigation({
     []
   )
   const action = useServerAction(
-    async (input: {
-      operation: 'create' | 'approve' | 'cancel'
-      deliveryId: string
-      question: string
-      taskId: string | undefined
-    }) => {
+    async (
+      input:
+        | { operation: 'create'; deliveryId: string; question: string }
+        | { operation: 'approve' | 'cancel'; taskId: string }
+    ) => {
       if (input.operation === 'create') {
         return investigation.create({
           data: {
@@ -133,7 +98,7 @@ function Investigation({
         })
       }
       const version = selectionVersion.current
-      const taskId = input.taskId ?? ''
+      const { taskId } = input
       await queryClient.cancelQueries({
         queryKey: [
           'assistant-investigation',
@@ -171,37 +136,40 @@ function Investigation({
     queryKey,
     queryFn:
       get && activeTaskId
-        ? () =>
-            callServerFn(
-              () => get({ data: { workspaceSlug, taskId: activeTaskId } }),
-              m.assistant_task_refresh_failed()
-            )
+        ? () => get({ data: { workspaceSlug, taskId: activeTaskId } })
         : skipToken,
     enabled: get !== undefined && activeTaskId !== undefined && pending === null,
-    initialData:
-      initialTask === undefined ? undefined : { ok: true, value: initialTask },
+    initialData: initialTask,
     staleTime: 0,
     retry: false,
     refetchInterval: (query) => {
       const result = query.state.data
-      return result?.ok &&
-        result.value.status === 'approved' &&
-        result.value.outcome === 'pending'
+      return result?.status === 'approved' && result.outcome === 'pending'
         ? 5000
         : false
     }
   })
-  const selected = taskQuery.data?.ok ? taskQuery.data.value : initialTask
-  const refreshError = taskQuery.data?.ok === false ? taskQuery.data.message : null
+  const selected = get ? (taskQuery.data ?? initialTask) : initialTask
+  const refreshError = taskQuery.isError
+    ? causeMessage(taskQuery.error, m.assistant_task_refresh_failed())
+    : null
+  const defaultValues: InvestigationValues = {
+    deliveryId: activeTaskId
+      ? (selected?.sourceDeliveryId ?? '')
+      : (selectedDeliveryId ?? ''),
+    question: m.assistant_investigation_default_question()
+  }
+  const form = useForm({
+    defaultValues,
+    onSubmit: async () => create()
+  })
+  const { deliveryId, question } = useSelector(form.store, (state) => state.values)
 
   function remember(task: WebhookInvestigationTask) {
     void queryClient.cancelQueries({ queryKey: taskListKey, exact: true })
     queryClient.setQueryData(
       ['assistant-investigation', investigation.actorId, workspaceSlug, task.id],
-      {
-        ok: true,
-        value: task
-      }
+      task
     )
     queryClient.setQueryData<ReadonlyArray<WebhookInvestigationTask>>(
       taskListKey,
@@ -212,11 +180,7 @@ function Investigation({
   function select(task: WebhookInvestigationTask) {
     selectionVersion.current += 1
     action.reset()
-    if (!onSelectTask) {
-      setLocalTaskId(task.id)
-    }
-    form.setFieldValue('deliveryId', task.sourceDeliveryId)
-    onSelectTask?.(task.id)
+    onSelectTask(task.id)
   }
 
   async function create() {
@@ -228,8 +192,7 @@ function Investigation({
     const result = await action.runAsync({
       operation: 'create',
       deliveryId: value,
-      question: question.trim(),
-      taskId: undefined
+      question: question.trim()
     })
     if (version !== selectionVersion.current) {
       return
@@ -246,19 +209,14 @@ function Investigation({
       return
     }
     const version = selectionVersion.current
-    const result = await runUpdate(operation, selected.id)
+    const result = await action.runAsync({ operation, taskId: selected.id })
     if (version !== selectionVersion.current) {
       return
     }
     if (result.ok) {
       remember(result.value)
-      onSelectTask?.(result.value.id)
-      return
+      onSelectTask(result.value.id)
     }
-  }
-
-  function runUpdate(operation: 'approve' | 'cancel', taskId: string) {
-    return action.runAsync({ operation, taskId, deliveryId, question })
   }
 
   const deliveries = investigation.deliveries ?? []

@@ -86,14 +86,9 @@ export const acceptConversationAnswer = Effect.fn('AssistantConversation.accept'
     const hash = yield* hashSha256(canonicalConversationOperation(operation)).pipe(
       Effect.catchDefect((cause) => Effect.fail(new Cause.UnknownError(cause)))
     )
-    const latest = yield* ledger.latestAttempt()
     let retry: Parameters<typeof admitConversationOperation>[0]['retry']
     if ('attemptId' in operation) {
-      retry = {
-        target: yield* ledger.attempt(operation.attemptId),
-        latestQuestionId: latest?.questionId ?? null,
-        latestAttemptId: latest?.id ?? null
-      }
+      retry = { latest: yield* ledger.latestAttempt(), attemptId: operation.attemptId }
     }
     const joined = yield* admitConversationOperation({
       payloadHash: hash,
@@ -113,8 +108,8 @@ export const acceptConversationAnswer = Effect.fn('AssistantConversation.accept'
         taskId: operation.taskId ?? null,
         createdAt: DateTime.formatIso(yield* DateTime.now)
       }
-    } else if (latest !== null) {
-      question = yield* ledger.question(latest.questionId)
+    } else if (retry?.latest) {
+      question = yield* ledger.question(retry.latest.questionId)
     }
     if (question === null) {
       return yield* new ConversationNotFound()

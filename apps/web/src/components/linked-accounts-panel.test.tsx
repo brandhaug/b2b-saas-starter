@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { LinkedAccountsPanel } from './linked-accounts-panel'
@@ -7,10 +9,6 @@ import { m } from '@b2b-saas-starter/i18n/messages'
 
 // The panel calls the client module directly, so its endpoints are doubles
 // on the mocked module.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const listAccounts = vi.mocked(authClient.listAccounts)
 const unlinkAccount = vi.mocked(authClient.unlinkAccount)

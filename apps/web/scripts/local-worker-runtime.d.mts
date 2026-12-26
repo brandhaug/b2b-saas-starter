@@ -13,3 +13,11 @@ export function disposeLocalWorker(): Promise<void>
 export function localConversationNamespace(
   namespace: Awaited<ReturnType<Miniflare['getDurableObjectNamespace']>>
 ): ConversationNamespace
+
+export function createLocalWorkerRuntime(
+  bundle: () => Promise<string | undefined>,
+  create: (script: string) => Miniflare
+): {
+  localWorkerBindings: typeof localWorkerBindings
+  disposeLocalWorker: typeof disposeLocalWorker
+}

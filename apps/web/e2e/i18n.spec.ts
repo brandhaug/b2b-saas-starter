@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { expect, test } from '@playwright/test'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 import { withBaseURL } from './authentication'
@@ -154,17 +155,18 @@ test('saved account language and time zone override browser preferences in a new
     // The app's deletion capability owns cleanup; the raw auth endpoint is
     // intentionally unavailable. Either language may be active after a failure.
     await page.goto('/account')
-    await page
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
-    await page.locator('#delete-account-password').fill(isolatedAccountPassword)
-    await page.getByRole('button', { name: /^(Delete account|Slett konto)$/ }).click()
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', {
-        name: /^(Yes, delete my account|Ja, slett kontoen min)$/
-      })
-      .click()
+    await waitForHydration(page)
+    async function deleteAccount() {
+      await page.locator('#delete-account-password').fill(isolatedAccountPassword)
+      await page.getByRole('button', { name: /^(Delete account|Slett konto)$/ }).click()
+      await page
+        .getByRole('alertdialog')
+        .getByRole('button', {
+          name: /^(Yes, delete my account|Ja, slett kontoen min)$/
+        })
+        .click()
+    }
+    await deleteAccount()
     // Signup alone does not record recent authentication. The refused deletion
     // must return here for a deliberate retry after verifying the password.
     await page.waitForURL(/\/verify-authentication/)
@@ -174,18 +176,9 @@ test('saved account language and time zone override browser preferences in a new
       .getByRole('button', { name: /^(Confirm password|Bekreft passord)$/ })
       .click()
     await page.waitForURL(/\/account$/)
-    await page
-      .locator('header [data-slot="select-trigger"]:enabled')
-      .waitFor({ state: 'attached' })
+    await waitForHydration(page)
     await expect(page.locator('#delete-account-password')).toBeVisible()
-    await page.locator('#delete-account-password').fill(isolatedAccountPassword)
-    await page.getByRole('button', { name: /^(Delete account|Slett konto)$/ }).click()
-    await page
-      .getByRole('alertdialog')
-      .getByRole('button', {
-        name: /^(Yes, delete my account|Ja, slett kontoen min)$/
-      })
-      .click()
+    await deleteAccount()
     await page.waitForURL(/\/sign-in/)
   }
 })
@@ -193,9 +186,7 @@ test('saved account language and time zone override browser preferences in a new
 test('the language picker works in the Norwegian mobile menu', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/no/')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Åpne meny', exact: true }).click()
   await expect(page.getByRole('dialog')).toBeVisible()
   await page.getByRole('combobox', { name: 'Språk', exact: true }).click()

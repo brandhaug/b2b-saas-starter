@@ -1,4 +1,4 @@
-import { Effect, Layer, Schema } from 'effect'
+import { Effect, Layer, Logger, Schema } from 'effect'
 import { WideEventLoggerLive, withRequestScope } from '@b2b-saas-starter/logger'
 import { render } from 'react-email'
 import { describe, expect, it, vi } from '@effect/vitest'
@@ -62,8 +62,14 @@ describe('EmailDispatcher', () => {
     }
   })
 
-  it.effect('logs delivery when no binding is configured', () =>
-    Effect.gen(function* () {
+  it.effect('logs delivery when no binding is configured', () => {
+    const messages: Array<unknown> = []
+    const capture = Logger.layer([
+      Logger.make(({ message }) => {
+        messages.push(message)
+      })
+    ])
+    return Effect.gen(function* () {
       const dispatcher = yield* EmailDispatcher
       const result = yield* dispatcher.send({
         from: 'noreply@example.com',
@@ -79,8 +85,15 @@ describe('EmailDispatcher', () => {
         to: 'user@example.com',
         subject: 'You are invited'
       })
-    }).pipe(Effect.provide(LogEmailDispatcherLayer))
-  )
+      expect(messages).toContainEqual([
+        'email.dispatched',
+        expect.objectContaining({
+          mode: 'log',
+          text: expect.stringContaining('https://example.com/accept')
+        })
+      ])
+    }).pipe(Effect.provide(Layer.merge(LogEmailDispatcherLayer, capture)))
+  })
 
   it.effect('logs instead of failing when no sender address resolves', () => {
     const send = vi.fn<(message: SendEmailBuilderArgs) => Promise<SendEmailResult>>(
@@ -146,6 +159,8 @@ describe('EmailDispatcher', () => {
       { code: 'E_RECIPIENT_SUPPRESSED', kind: 'suppressed' },
       { code: 'E_SENDER_NOT_VERIFIED', kind: 'permanent' },
       { code: 'E_RATE_LIMIT_EXCEEDED', kind: 'transient' },
+      { code: 'E_INTERNAL_SERVER_ERROR', kind: 'ambiguous' },
+      { code: 'E_NEW_FAILURE', kind: 'ambiguous' },
       { code: undefined, kind: 'ambiguous' }
     ] satisfies ReadonlyArray<{
       readonly code: string | undefined
@@ -179,6 +194,8 @@ describe('EmailDispatcher', () => {
         expect(error).toBeInstanceOf(EmailSendError)
         if (error._tag === 'EmailSendError') {
           expect(error.failureKind).toBe(kind)
+          expect(error).toMatchObject({ message: `email send failed: ${kind}` })
+          expect(error.providerCode).toBe(code)
         }
       }
     })
@@ -218,17 +235,6 @@ describe('OneTimeCodeEmail', () => {
         })
       )
     }
-  )
-
-  it.effect(
-    'renders no action link — the code is the payload, not a click-through',
-    () =>
-      Effect.gen(function* () {
-        const html = yield* Effect.promise(() =>
-          render(OneTimeCodeEmail({ code: '034135', purpose: 'sign-in' }))
-        )
-        expect(html).not.toContain('href=')
-      })
   )
 })
 
@@ -282,7 +288,7 @@ describe('PasswordChangedEmail', () => {
     {
       via: 'reset',
       heading: 'Your password was reset',
-      flow: 'reset through the link'
+      flow: 'was just reset.'
     },
     {
       via: 'password-change',

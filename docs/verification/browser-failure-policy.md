@@ -21,8 +21,7 @@ Observed on 2026-11-05:
 - Cancellation interrupted the running test and stopped its owned server.
 - All runs stopped their owned server; the unrelated server remained reachable.
 
-Results, traces and logs are saved under `.context/browser-policy/original` and
-`.context/browser-policy/diagnostic-retry`, and `.context/browser-policy/cancelled`.
+Each run prints its fresh directory under `.context/browser-policy/run-*`. The `original`, `diagnostic-retry` and `cancelled` subdirectories hold the results, traces and logs.
 The verifier succeeds only when all
 expected-failure runs satisfy these checks. It does not exercise application
 authentication, D1 or business behavior; the normal E2E suite owns that coverage.

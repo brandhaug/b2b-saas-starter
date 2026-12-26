@@ -17,15 +17,7 @@ import { Button } from '@/components/ui/button'
 import { viewerCan } from '@/lib/permissions'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-/**
- * The billing page. Lives beside the route file (not in it) so the route
- * module stays a thin shell the router's code splitting can reduce to
- * `createFileRoute` + lazy segments — an exported page in a route file pins
- * its whole import graph into the route tree every page preloads.
- *
- * The route loader owns the payload; polling and successful mutations refresh
- * that same loader.
- */
+/** Polling and successful mutations refresh the route loader's payload. */
 export function WorkspaceBillingPage({
   workspaceSlug,
   purchaseIntent,
@@ -38,7 +30,6 @@ export function WorkspaceBillingPage({
   readonly purchaseIntent?: PurchaseIntent | null
   readonly workspaceSlug: string
   readonly data: WorkspaceBillingPayload
-  /** The signed-in user's Better Auth system role, for the shell's admin link. */
   readonly systemRole?: string | null
   readonly checkoutReturn?: boolean
   /** Checkout, portal and selection transports. The preview refuses all three. */
@@ -110,7 +101,7 @@ export function WorkspaceBillingPage({
       />
       {purchaseIntent ? (
         <PurchaseConfirmation
-          key={`${workspaceSlug}:${purchaseIntent.planId}`}
+          key={`${workspaceSlug}:${purchaseIntent.planId}:${purchaseIntent.interval}`}
           intent={purchaseIntent}
           workspaceSlug={workspaceSlug}
           data={data}

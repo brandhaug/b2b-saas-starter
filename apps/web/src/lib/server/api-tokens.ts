@@ -42,8 +42,6 @@ const CreateApiTokenInput = Schema.Struct({
   ...CreateApiTokenPayload.fields
 })
 
-// The `workspaceSlug` half is the web fn's own; the capability's revoke
-// input is `{ tokenId }` alone (`RevokeApiTokenRef` below).
 const RevokeApiTokenInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   tokenId: ApiTokenId

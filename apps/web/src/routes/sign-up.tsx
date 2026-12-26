@@ -9,14 +9,14 @@ import { AuthCardForm } from '@/components/auth/auth-card-form'
 import { AuthSubmitButton } from '@/components/auth/auth-submit-button'
 import { emailValidator, passwordValidator } from '@/components/auth/auth-validators'
 import { SocialSignInButtons } from '@/components/auth/social-sign-in'
+import { AuthEmailField } from '@/components/auth/auth-email-field'
 import { FormTextField } from '@/components/form-text-field'
 import {
   signUpWithAuthClient,
   type SignUpWithEmail,
   type SocialProviderId
 } from '@/components/auth/auth-client-ports'
-import { getSocialProviderIds } from '@/lib/server/social-providers'
-import { getTurnstileSiteKey } from '@/lib/server/turnstile'
+import { loadAuthPageSettings } from '@/lib/server/auth-page-settings'
 import { redirectSearch, safeRedirect } from '@/lib/utils'
 import { useTurnstileChallenge } from '@/components/auth/turnstile-challenge'
 import { m } from '@b2b-saas-starter/i18n/messages'
@@ -25,16 +25,7 @@ export type { SignUpWithEmail } from '@/components/auth/auth-client-ports'
 
 export const Route = createFileRoute('/sign-up')({
   validateSearch: redirectSearch,
-  // Both server-only reads: the Turnstile site key and the active provider
-  // ids are fetched in the loader; `null`/empty keeps their UI unmounted.
-  loader: async () => {
-    // oxlint-disable-next-line effect/noNewPromise -- parallel client-safe server-fn calls; importing Effect here would ship its runtime
-    const [turnstileSiteKey, socialProviders] = await Promise.all([
-      getTurnstileSiteKey(),
-      getSocialProviderIds()
-    ])
-    return { turnstileSiteKey, socialProviders }
-  },
+  loader: loadAuthPageSettings,
   component: SignUpRoute,
   head: () => ({ meta: [{ title: pageTitle(m.public_meta_sign_up()) }] })
 })
@@ -48,12 +39,6 @@ type SignUpValues = {
   password: string
 }
 
-/**
- * The route's thin wrapper: reads the search param the router validated and
- * the loader's Turnstile site key, then hands both to the page. Keeping the
- * two apart is what lets the page be rendered from a test with plain props,
- * no route tree and no mocked router.
- */
 function SignUpRoute() {
   const { redirect } = Route.useSearch()
   const { turnstileSiteKey, socialProviders } = Route.useLoaderData()
@@ -176,20 +161,7 @@ function SignUpPageContent({
       </form.Field>
 
       <form.Field name="email" validators={{ onChange: emailValidator }}>
-        {(field) => (
-          <FormTextField
-            name={field.name}
-            label={m.form_email()}
-            type="email"
-            placeholder={m.email_placeholder()}
-            autoComplete="email"
-            value={field.state.value}
-            errors={field.state.meta.errors}
-            onBlur={field.handleBlur}
-            onChange={field.handleChange}
-            required
-          />
-        )}
+        {(field) => <AuthEmailField field={field} />}
       </form.Field>
 
       <form.Field name="password" validators={{ onChange: passwordValidator }}>

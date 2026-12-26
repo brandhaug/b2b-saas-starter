@@ -2,7 +2,7 @@
 
 WebAuthn passkeys for sign-in and the account, and how they interact with two-factor.
 
-Canonical: /en/docs/governance/passkeys
+Canonical: /docs/governance/passkeys
 Source: apps/web/content/docs/governance/passkeys.mdx
 Language: en
 
@@ -35,5 +35,4 @@ uses `localhost`; production uses the configured app hostname and origin. There
 are no separate passkey environment variables.
 
 Passkeys require an existing account; pre-auth registration is not implemented.
-The e2e suite uses a virtual authenticator through CDP to exercise registration,
-renaming, sign-in, and removal.
+Playwright virtual authenticators cover registration, renaming, sign-in, and removal.

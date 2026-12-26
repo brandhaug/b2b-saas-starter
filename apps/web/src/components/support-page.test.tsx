@@ -1,5 +1,5 @@
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
 import { SupportPage } from './support-page'
@@ -42,10 +42,18 @@ describe('customer support acceptance', () => {
   })
 
   it.each([
-    { email: 'help@example.test' },
-    { helpdeskUrl: 'https://support.example.test' }
-  ])('supports either contact destination alone: %j', async (config) => {
+    { config: { email: 'help@example.test' }, href: 'mailto:help%40example.test' },
+    {
+      config: { helpdeskUrl: 'https://support.example.test' },
+      href: 'https://support.example.test'
+    }
+  ])('supports either contact destination alone: %j', async ({ config, href }) => {
     await renderWithRouter(<SupportPage config={config} />)
+    const contacts = screen
+      .getAllByRole('link')
+      .map((link) => link.getAttribute('href'))
+      .filter((url) => url !== '/')
+    expect(contacts).toEqual([href])
     expect(screen.queryByText(/support contact information is unavailable/i)).toBeNull()
     expect(screen.getByRole('button', { name: 'Copy support details' })).not.toBeNull()
   })
@@ -98,7 +106,7 @@ describe('customer support acceptance', () => {
   })
 
   it('copies an authorized workspace and drops it when the current context changes', async () => {
-    const view = await renderWithRouter(
+    const view = render(
       <SupportDetails
         routeName="workspace"
         workspaceId={WorkspaceId.make('ws_authorized')}
@@ -107,8 +115,8 @@ describe('customer support acceptance', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Copy support details' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledOnce())
     expect(writeText.mock.calls[0]?.[0]).toContain('Workspace ID: ws_authorized')
-    view.unmount()
-    await renderWithRouter(<SupportDetails routeName="application" />)
+    view.rerender(<SupportDetails routeName="application" />)
+    expect(screen.getByRole('status').textContent).toBe('')
     fireEvent.click(screen.getByRole('button', { name: 'Copy support details' }))
     await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
     expect(writeText.mock.calls[1]?.[0]).not.toMatch(

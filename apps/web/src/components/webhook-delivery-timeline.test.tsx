@@ -3,7 +3,7 @@ import {
   type WebhookDelivery,
   type WebhookDeliveryAttempt
 } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
-import { Deferred, Effect } from 'effect'
+import { deferred } from '@/test/deferred'
 import { fireEvent, screen } from '@testing-library/react'
 import { expect, it, vi } from 'vite-plus/test'
 import { renderWithQueryClient } from '@/test/query-harness'
@@ -93,11 +93,8 @@ it('shows a read error with retry and reports an empty retained history', async 
 })
 
 it('shows loading followed by a never-dispatched terminal outcome', async () => {
-  const result = Deferred.makeUnsafe<ReadonlyArray<WebhookDeliveryAttempt>>()
-  const listAttempts = vi
-    .fn<ListDeliveryAttempts>()
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- Bridge the deterministic Deferred to the listAttempts Promise port consumed by React Query.
-    .mockReturnValue(Effect.runPromise(Deferred.await(result)))
+  const result = deferred<ReadonlyArray<WebhookDeliveryAttempt>>()
+  const listAttempts = vi.fn<ListDeliveryAttempts>().mockReturnValue(result.promise)
   renderWithQueryClient(
     <WebhookDeliveryTimeline
       workspaceSlug="starter-lab"
@@ -107,22 +104,20 @@ it('shows loading followed by a never-dispatched terminal outcome', async () => 
   )
   fireEvent.click(screen.getByRole('button', { name: 'View attempt history' }))
   expect(screen.getByText('Loading attempt history…').closest('output')).not.toBeNull()
-  Effect.runSync(
-    Deferred.succeed(result, [
-      {
-        ...failed,
-        id: 'terminal',
-        attempts: 0,
-        phase: 'terminal',
-        status: 'failed',
-        durationMs: null,
-        failureReason: 'Endpoint was disabled before dispatch',
-        requestHeaders: null,
-        responseStatus: null,
-        responseBody: null
-      }
-    ])
-  )
+  result.resolve([
+    {
+      ...failed,
+      id: 'terminal',
+      attempts: 0,
+      phase: 'terminal',
+      status: 'failed',
+      durationMs: null,
+      failureReason: 'Endpoint was disabled before dispatch',
+      requestHeaders: null,
+      responseStatus: null,
+      responseBody: null
+    }
+  ])
   await screen.findByText('Endpoint was disabled before dispatch')
   expect(screen.getByText('Terminal outcome')).not.toBeNull()
   expect(screen.queryByText('Request headers')).toBeNull()

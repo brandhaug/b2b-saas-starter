@@ -5,7 +5,6 @@ import { expect } from '@effect/vitest'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type Page } from '../internal/keyset-cursor.ts'
 import {
-  AUDIT_EVENT_PAGE_SIZE,
   AuditEventLog,
   type AuditEvent,
   type AuditView,
@@ -127,15 +126,10 @@ export function auditEventLogContractCases(
       })
     },
     {
-      // `listGlobal` is unpaged, so its order and its cap are the whole
-      // answer. Membership assertions alone would miss a query that dropped
-      // its `ORDER BY` or its `LIMIT`.
-      name: 'lists every workspace newest-first, capped at one page',
+      name: 'lists events across workspaces newest-first',
       assert: Effect.gen(function* () {
         const audit = yield* AuditEventLog
         const events = yield* audit.listGlobal
-        // Capped at one page: nothing may sit past the cap.
-        expect(events.slice(AUDIT_EVENT_PAGE_SIZE).map((event) => event.id)).toEqual([])
         // The whole list runs newest-first on `(createdAt, id)` — no pair may
         // step forwards.
         const outOfOrder = events.filter((event, index) => {

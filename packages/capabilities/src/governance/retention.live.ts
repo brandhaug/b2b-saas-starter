@@ -223,7 +223,6 @@ export const LiveRetention = Layer.effect(
   Effect.gen(function* () {
     const d1 = yield* RawD1
     const run = Effect.fn('Retention.run')(function* (input: RetentionRunInput) {
-      yield* validateRetentionPolicy(input.policy)
       let now = yield* Clock.currentTimeMillis
       if (input.now !== undefined) {
         now = input.now.getTime()
@@ -231,6 +230,7 @@ export const LiveRetention = Layer.effect(
       if (!Number.isFinite(now)) {
         return yield* new RetentionPolicyError({ reason: 'retention_clock_invalid' })
       }
+      yield* validateRetentionPolicy(input.policy, now)
       const evaluatedAt = DateTime.formatIso(DateTime.makeUnsafe(now))
       const digest = retentionPolicyDigest(input.policy)
       const execute = input.mode === 'execute' && input.policy.destructiveEnabled

@@ -6,7 +6,7 @@ type Heading = {
   readonly level: number
 }
 
-function addsHeading(node: Node): boolean {
+function containsHeading(node: Node): boolean {
   return (
     node instanceof Element &&
     (node.matches('h2[id], h3[id]') || node.querySelector('h2[id], h3[id]') !== null)
@@ -73,7 +73,11 @@ export function useHeadingObserver({
 
     let debounceId = 0
     const mutationObserver = new MutationObserver((records) => {
-      if (!records.some((record) => [...record.addedNodes].some(addsHeading))) {
+      if (
+        !records.some((record) =>
+          [...record.addedNodes, ...record.removedNodes].some(containsHeading)
+        )
+      ) {
         return
       }
       window.clearTimeout(debounceId)

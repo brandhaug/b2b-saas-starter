@@ -152,8 +152,23 @@ export const LiveNotificationPreferences: Layer.Layer<
       )
     }
 
-    return {
-      ...storedPreferenceReads(storedFor, storedForUsers),
+    return NotificationPreferences.of({
+      list: (userId: UserId) => Effect.map(storedFor(userId), resolvePreferences),
+      resolve: (userId: UserId, kind: NotificationKind) =>
+        Effect.map(storedFor(userId), (stored) =>
+          resolveChannel(kind, stored.get(kind))
+        ),
+      resolveForUsers: (userIds: ReadonlyArray<UserId>, kind: NotificationKind) =>
+        Effect.map(
+          storedForUsers(userIds, kind),
+          (stored): ReadonlyMap<string, NotificationChannel> =>
+            new Map(
+              userIds.map((userId) => [
+                userId,
+                resolveChannel(kind, stored.get(userId))
+              ])
+            )
+        ),
       set: Effect.fn('NotificationPreferences.set')(function* (input) {
         const id = yield* newCapabilityId('npref')
         const updatedAt = DateTime.formatIso(yield* DateTime.now)
@@ -180,7 +195,7 @@ export const LiveNotificationPreferences: Layer.Layer<
         })
         return { kind: input.kind, channel: input.channel, isDefault: false }
       })
-    }
+    })
   })
 )
 
@@ -198,30 +213,5 @@ function preferenceChangeEvent(
       channel: input.channel,
       defaultChannel: defaultChannelFor(input.kind)
     }
-  }
-}
-
-// Default resolution over the stored rows the two lookups return.
-function storedPreferenceReads<E>(
-  storedFor: (
-    userId: UserId
-  ) => Effect.Effect<ReadonlyMap<NotificationKind, NotificationChannel>, E>,
-  storedForUsers: (
-    userIds: ReadonlyArray<UserId>,
-    kind: NotificationKind
-  ) => Effect.Effect<ReadonlyMap<string, NotificationChannel>, E>
-) {
-  return {
-    list: (userId: UserId) => Effect.map(storedFor(userId), resolvePreferences),
-    resolve: (userId: UserId, kind: NotificationKind) =>
-      Effect.map(storedFor(userId), (stored) => resolveChannel(kind, stored.get(kind))),
-    resolveForUsers: (userIds: ReadonlyArray<UserId>, kind: NotificationKind) =>
-      Effect.map(
-        storedForUsers(userIds, kind),
-        (stored): ReadonlyMap<string, NotificationChannel> =>
-          new Map(
-            userIds.map((userId) => [userId, resolveChannel(kind, stored.get(userId))])
-          )
-      )
   }
 }

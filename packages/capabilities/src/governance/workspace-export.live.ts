@@ -3,7 +3,7 @@ import { workspaceExports } from '@b2b-saas-starter/db/schema/governance'
 import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
 import { DateTime, Effect, Layer, Option, Result } from 'effect'
-import { desc, eq } from 'drizzle-orm'
+import { desc, eq, sql } from 'drizzle-orm'
 
 import {
   CapabilityUnavailable,
@@ -154,7 +154,7 @@ export function LiveWorkspaceExports(
         return Effect.gen(function* () {
           const completedAt = yield* DateTime.now
           return yield* auditedMutation({
-            matched: pendingMatched(exportId, workspaceId),
+            matched: Effect.succeed(true),
             auditEvent: {
               workspaceId,
               actorUserId: null,
@@ -168,8 +168,7 @@ export function LiveWorkspaceExports(
               db
                 .update(workspaceExports)
                 .set({
-                  // Legal by the transition map: `matched` and the WHERE
-                  // clause both pin the row to the pending status.
+                  // The WHERE clause limits this transition to pending rows.
                   status: failedWorkspaceExportStatus,
                   failureReason: reason,
                   completedAt: DateTime.formatIso(completedAt)
@@ -295,6 +294,25 @@ export function LiveWorkspaceExports(
           )
           const completedAt = yield* DateTime.now
           const expiresAt = workspaceExportExpiresAt(completedAt)
+          const won = sql`EXISTS (SELECT 1 FROM workspace_exports WHERE id = ${input.exportId} AND object_key = ${objectKey})`
+          let notice
+          if (found.row.requestedByUserId !== null) {
+            notice = yield* feed.prepareRecipient(
+              {
+                workspaceId: input.workspaceId,
+                userId: found.row.requestedByUserId,
+                kind: 'announcement',
+                title: 'Workspace export ready',
+                message: `Your export of ${found.workspace.name} is ready to download from workspace settings until ${expiresAt}.`,
+                event: {
+                  type: 'workspace.export_ready',
+                  workspaceName: found.workspace.name,
+                  expiresAt
+                }
+              },
+              sql`EXISTS (SELECT 1 FROM workspace_exports WHERE id = ${input.exportId} AND object_key = ${objectKey} AND requested_by_user_id = ${found.row.requestedByUserId})`
+            )
+          }
           const applied = yield* auditedMutation({
             matched: Effect.succeed(true),
             auditEvent: {
@@ -319,23 +337,15 @@ export function LiveWorkspaceExports(
                   expiresAt
                 })
                 .where(pendingWhere(input.exportId, input.workspaceId))
-            ]
+            ],
+            transition: { condition: won, alongside: notice?.writes ?? [] }
           })
           if (!applied) {
             return false
           }
-          yield* feed.create({
-            workspaceId: input.workspaceId,
-            userId: found.row.requestedByUserId,
-            kind: 'announcement',
-            title: 'Workspace export ready',
-            message: `Your export of ${found.workspace.name} is ready to download from workspace settings until ${expiresAt}.`,
-            event: {
-              type: 'workspace.export_ready',
-              workspaceName: found.workspace.name,
-              expiresAt
-            }
-          })
+          if (notice !== undefined) {
+            yield* notice.publish
+          }
           return true
         }),
         fail: Effect.fn('WorkspaceExports.fail')(function* (

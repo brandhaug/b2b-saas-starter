@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { expect, test } from '@playwright/test'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 import {
@@ -76,9 +77,7 @@ test('password-only owners must verify this session with a passkey', async ({
   ).toBeVisible()
   // Await hydration before leaving: an SSR heading alone can hide a date-format
   // mismatch when the next navigation unloads the document immediately.
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await authenticator.remove()
   await page.context().clearCookies()
   await signInWithPassword(page, 'demo@starter.local', '/account')

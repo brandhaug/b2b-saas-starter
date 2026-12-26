@@ -18,7 +18,6 @@ import {
 } from './personal-data-export.ts'
 import { renderPersonalDataExport } from './personal-data-export-archive.ts'
 import { WorkspaceMembership } from './workspace-membership.ts'
-import { AccountPreferencesService } from './account-preferences.ts'
 import { NotificationPreferences } from '../notifications/notification-preferences.ts'
 import { AuditEventLog } from './audit-event-log.ts'
 import { auditedMutations } from './audited-mutation.ts'
@@ -33,7 +32,6 @@ export const LivePersonalDataExports: Layer.Layer<
   | Database
   | RawD1
   | WorkspaceMembership
-  | AccountPreferencesService
   | NotificationPreferences
   | AuditEventLog
   | EmailDelivery
@@ -42,7 +40,6 @@ export const LivePersonalDataExports: Layer.Layer<
   Effect.gen(function* () {
     const db = yield* Database
     const membership = yield* WorkspaceMembership
-    const prefs = yield* AccountPreferencesService
     const notices = yield* NotificationPreferences
     const delivery = yield* EmailDelivery
     const audit = yield* AuditEventLog
@@ -57,7 +54,6 @@ export const LivePersonalDataExports: Layer.Layer<
       const [
         users,
         workspaces,
-        accountPreferences,
         notificationPreferences,
         emailDeliveries,
         noticeRows,
@@ -70,7 +66,6 @@ export const LivePersonalDataExports: Layer.Layer<
         [
           unavailable(db.select().from(user).where(eq(user.id, userId)).limit(1)),
           membership.listWorkspacesForUser(userId),
-          prefs.get(userId),
           notices.list(userId),
           delivery.listForUser(userId, { complete: true }),
           unavailable(
@@ -181,7 +176,7 @@ export const LivePersonalDataExports: Layer.Layer<
           updatedAt: found.updatedAt.toISOString()
         },
         workspaces,
-        accountPreferences,
+        accountPreferences: { locale: found.locale, timeZone: found.timeZone },
         notificationPreferences,
         emailDeliveries,
         notifications: noticeRows.map((r) => ({

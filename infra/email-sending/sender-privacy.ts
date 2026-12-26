@@ -3,9 +3,8 @@ import {
   getSubdomain,
   type GetSubdomainResponse
 } from '@distilled.cloud/cloudflare/email-sending'
+import { Domain, Identifier } from '../email-settings.ts'
 import {
-  Domain,
-  Identifier,
   authenticatedEmailClient,
   checkEnvironment,
   emailOperations,

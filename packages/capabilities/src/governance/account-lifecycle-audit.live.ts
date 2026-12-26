@@ -58,6 +58,7 @@ export const scrubAuditEventsForAccount = Effect.fn(
       db
         .select({
           id: auditEvents.id,
+          eventType: auditEvents.eventType,
           actorUserId: auditEvents.actorUserId,
           targetId: auditEvents.targetId,
           metadata: auditEvents.metadata
@@ -77,16 +78,20 @@ export const scrubAuditEventsForAccount = Effect.fn(
       if (!attributed && row.targetId !== account.id && !containsEmail) {
         continue
       }
-      const nextMetadata = decodeAuditEventMetadata(row.metadata)
-      let actorUserId = row.actorUserId
+      const metadata = { ...decodeAuditEventMetadata(row.metadata) }
+      const update: Pick<typeof auditEvents.$inferInsert, 'metadata' | 'actorUserId'> =
+        { metadata }
+      if (
+        row.eventType === 'workspace_member.removed' &&
+        row.metadata.reason === 'account_deleted'
+      ) {
+        update.metadata = { ...metadata, reason: 'account_deleted' }
+      }
       if (attributed) {
-        actorUserId = null
+        update.actorUserId = null
       }
       statements.push(
-        db
-          .update(auditEvents)
-          .set({ actorUserId, metadata: nextMetadata })
-          .where(eq(auditEvents.id, row.id))
+        db.update(auditEvents).set(update).where(eq(auditEvents.id, row.id))
       )
     }
     if (statements.length > 0) {

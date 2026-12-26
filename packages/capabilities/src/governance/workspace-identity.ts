@@ -4,7 +4,7 @@ import { user } from '@b2b-saas-starter/db/schema/auth'
 import { workspaceMembers } from '@b2b-saas-starter/db/schema/workspaces'
 import { type EffectDatabase } from '@b2b-saas-starter/db/service'
 import { Effect, Schema } from 'effect'
-import { and, eq } from 'drizzle-orm'
+import { and, count, eq } from 'drizzle-orm'
 
 import {
   type CapabilityUnavailable,
@@ -115,7 +115,6 @@ export function findWorkspaceMember(
  * How many owners a workspace's roster holds. The membership capability's
  * ownership rule reads this before asking the plugin to remove or demote one,
  * so a refusal carries a machine reason instead of the plugin's message text.
- * Counts in memory rather than SQL dialect — the rosters are fixture-sized.
  */
 export function countWorkspaceOwners(
   db: EffectDatabase,
@@ -123,10 +122,15 @@ export function countWorkspaceOwners(
 ): Effect.Effect<number, CapabilityUnavailable> {
   return orUnavailable('workspace-membership')(
     db
-      .select({ role: workspaceMembers.role })
+      .select({ owners: count() })
       .from(workspaceMembers)
-      .where(eq(workspaceMembers.workspaceId, workspaceId))
-  ).pipe(Effect.map((rows) => rows.filter((row) => row.role === 'owner').length))
+      .where(
+        and(
+          eq(workspaceMembers.workspaceId, workspaceId),
+          eq(workspaceMembers.role, 'owner')
+        )
+      )
+  ).pipe(Effect.map((rows) => rows[0]?.owners ?? 0))
 }
 
 /**

@@ -19,11 +19,6 @@ import {
   type WorkspaceMemberBinding
 } from './workspace-membership.ts'
 
-// Decision 23: a rejected binding call is classified by its HTTP status.
-// No other live suite reaches this code — every rejection they produce is
-// raised by the capability itself, before the binding is ever called — so the
-// classifier that separates "the workspace refuses" (409, do not retry) from
-// "the store is unreachable" (503, retry) is exercised only here.
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'live binding failure classification',
   (it) => {
@@ -132,9 +127,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         return { create: reject, cancel: reject, accept: reject }
       }
 
-      // `workspace-invitations.ts` carries its own copy of `classifyBindingFailure`
-      // — same rule, different capability name — so the invitation port needs its
-      // own cases rather than inheriting the ones above.
       it.effect('applies the same rule to a refused invitation', () =>
         Effect.gen(function* () {
           const error = yield* inWorkspace(

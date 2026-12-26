@@ -100,6 +100,29 @@ export const recoverCheckoutClaim = Effect.fn('Billing.recoverCheckoutClaim')(
     }
     const now = yield* DateTime.now
     const timestamp = DateTime.formatIso(now)
+    const expire = Effect.fn('Billing.expireCheckoutClaim')(function* (
+      reason: 'verified_no_customer' | 'verified_no_session',
+      confirmedCustomerId: string | undefined
+    ) {
+      const expired = yield* expiredByAbsence(claim.status)
+      yield* deps.lease.fencedBatch(input.lease, [
+        deps.db
+          .update(billingCheckoutClaims)
+          .set({
+            status: expired,
+            failureReason: reason,
+            updatedAt: timestamp
+          })
+          .where(eq(billingCheckoutClaims.id, claim.id))
+      ])
+      return {
+        pending: false,
+        uncertain: false,
+        customerId: confirmedCustomerId,
+        claim: undefined,
+        session: undefined
+      }
+    })
     const old =
       DateTime.toEpochMillis(now) - Date.parse(claim.createdAt) >= 23 * 60 * 60 * 1000
     // Search can find a customer quickly but cannot prove absence. Once the
@@ -117,24 +140,7 @@ export const recoverCheckoutClaim = Effect.fn('Billing.recoverCheckoutClaim')(
       }
       customerId = matches[0]?.id
       if (customerId === undefined) {
-        const expired = yield* expiredByAbsence(claim.status)
-        yield* deps.lease.fencedBatch(input.lease, [
-          deps.db
-            .update(billingCheckoutClaims)
-            .set({
-              status: expired,
-              failureReason: 'verified_no_customer',
-              updatedAt: timestamp
-            })
-            .where(eq(billingCheckoutClaims.id, claim.id))
-        ])
-        return {
-          pending: false,
-          uncertain: false,
-          customerId,
-          claim: undefined,
-          session: undefined
-        }
+        return yield* expire('verified_no_customer', customerId)
       }
     }
     let session: StripeCheckoutSession | undefined
@@ -160,24 +166,7 @@ export const recoverCheckoutClaim = Effect.fn('Billing.recoverCheckoutClaim')(
       }
       session = matches[0]
       if (session === undefined && old) {
-        const expired = yield* expiredByAbsence(claim.status)
-        yield* deps.lease.fencedBatch(input.lease, [
-          deps.db
-            .update(billingCheckoutClaims)
-            .set({
-              status: expired,
-              failureReason: 'verified_no_session',
-              updatedAt: timestamp
-            })
-            .where(eq(billingCheckoutClaims.id, claim.id))
-        ])
-        return {
-          pending: false,
-          uncertain: false,
-          customerId,
-          claim: undefined,
-          session
-        }
+        return yield* expire('verified_no_session', customerId)
       }
     }
     if (session === undefined) {

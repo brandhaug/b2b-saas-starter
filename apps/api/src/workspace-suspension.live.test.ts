@@ -2,28 +2,28 @@ import { ApiTokenId, UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { hashSha256 } from '@b2b-saas-starter/capabilities/crypto'
 import {
   LIVE_SUITE_TIMEOUT,
-  TestDatabase,
-  TestD1
+  TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { expect, layer } from '@effect/vitest'
-import { Effect, Layer, Schema } from 'effect'
-import { HttpRouter } from 'effect/http'
-import { RateLimiter } from '@b2b-saas-starter/api'
-import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { buildWebHandler } from './http.ts'
-import { mcpProtocolLayer } from './mcp.ts'
-import { makeOAuthTokenVerifier, OAuthTokenVerifier } from './oauth-access-token.ts'
-import { jsonBody, mcpClient } from './test-utils.ts'
+import { Effect, Schema } from 'effect'
+import { SignJWT } from 'jose'
+import { type ApiEnv } from './env.ts'
+import {
+  execute,
+  mcpClient,
+  signedMcpServer,
+  seededWebHandler,
+  jsonBody
+} from './test-utils.ts'
 import { mutationOperations, readOperations } from './operations.ts'
 
 const allow = { limit: () => Promise.resolve({ success: true }) }
 const rateBindings = {
   RATE_LIMITER_MCP: allow,
-  RATE_LIMITER_REST_READ: allow,
+  RATE_LIMITER_REST: allow,
   RATE_LIMITER_REST_WRITE: allow,
   RATE_LIMITER_ASSISTANT: allow
-}
+} satisfies ApiEnv
 const errorBody = Schema.Struct({ _tag: Schema.String })
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
 const toolEnvelope = Schema.Struct({
@@ -36,17 +36,6 @@ const toolEnvelope = Schema.Struct({
   })
 })
 
-function execute(sql: string, ...values: ReadonlyArray<string | number>) {
-  return Effect.flatMap(TestD1, (db) =>
-    Effect.promise(() =>
-      db
-        .prepare(sql)
-        .bind(...values)
-        .run()
-    )
-  )
-}
-
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'workspace suspension API boundaries',
   (it) => {
@@ -54,7 +43,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       'OAuth members get a typed denial and outsiders cannot discover suspension',
       () =>
         Effect.gen(function* () {
-          const DB = yield* TestD1
           for (const userId of ['usr_owner', 'usr_outsider']) {
             yield* execute(
               `INSERT INTO passkey (id,userId,publicKey,credentialID,counter,deviceType,backedUp,createdAt)
@@ -78,28 +66,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           yield* execute(
             `INSERT INTO oauth_consent (id,userId,clientId,referenceId,resources,scopes) VALUES ('consent-suspension','usr_owner','suspension-client','wrk_dev_contract','["https://api.test/mcp"]','["mcp:read"]')`
           )
-          const issuer = 'https://issuer.test/api/auth'
-          const audience = 'https://api.test/mcp'
-          const keys = yield* Effect.promise(() => generateKeyPair('EdDSA'))
-          const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
-          const verifier = Layer.succeed(OAuthTokenVerifier)(
-            makeOAuthTokenVerifier(
-              { issuer, audience },
-              createLocalJWKSet({ keys: [jwk] })
-            )
-          )
-          const { handler } = HttpRouter.toWebHandler(
-            mcpProtocolLayer({ DB }).pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  selectCapabilitiesLayer({ DB }),
-                  verifier,
-                  Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
-                )
-              )
-            ),
-            { disableLogger: true }
-          )
+          const { issuer, audience, privateKey, handler } = yield* signedMcpServer
           function clientFor(userId: UserId) {
             return Effect.promise(() =>
               new SignJWT({
@@ -117,7 +84,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 .setAudience(audience)
                 .setIssuedAt()
                 .setExpirationTime('1h')
-                .sign(keys.privateKey)
+                .sign(privateKey)
             ).pipe(Effect.map((jwt) => mcpClient(handler, `Bearer ${jwt}`)))
           }
           const member = yield* clientFor(UserId.make('usr_owner'))
@@ -154,7 +121,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       'existing REST tokens and MCP sessions observe suspension and reactivation',
       () =>
         Effect.gen(function* () {
-          const DB = yield* TestD1
           const credential = 'bsk_suspension_existing'
           const otherCredential = 'bsk_suspension_other'
           const credentials: ReadonlyArray<readonly [string, string, string]> = [
@@ -169,7 +135,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               yield* hashSha256(token)
             )
           }
-          const { handler } = buildWebHandler({ DB, ...rateBindings })
+          const handler = yield* seededWebHandler(rateBindings)
           const client = mcpClient(handler, `Bearer ${credential}`)
           yield* Effect.promise(() => client.initialize())
           function getOverview(slug: string, token: string) {
@@ -199,6 +165,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           )
           const denied = yield* getOverview('live-lab', credential)
           expect(denied.status).toBe(403)
+          expect(yield* Effect.promise(() => denied.clone().text())).not.toContain(
+            'Private investigation detail'
+          )
           expect(yield* jsonBody(denied, errorBody)).toEqual({
             _tag: 'WorkspaceSuspended'
           })
@@ -210,7 +179,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
           expect(tool.content[0]?.text).toContain('WorkspaceSuspended')
           expect(tool.content[0]?.text).not.toContain('Private investigation detail')
-          for (const operation of [...readOperations(), ...mutationOperations()]) {
+          for (const operation of [...readOperations, ...mutationOperations()]) {
             const path = operation.endpoint.path
               .replace(':slug', 'live-lab')
               .replaceAll(/:\w+/g, operation.param?.sample ?? '')

@@ -1,3 +1,4 @@
+import { UserId } from '@b2b-saas-starter/db/ids'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { screen } from '@testing-library/react'
 import { expect, it } from 'vite-plus/test'
@@ -26,12 +27,14 @@ it('does not reuse signed-in notification data or overwrite its cache', async ()
       createdAt: '2026-09-01T12:00:00.000Z'
     }
   ] satisfies ReadonlyArray<NotificationPreview>
-  const key = notificationsQueryKey('starter-lab')
+  const actorUserId = UserId.make('usr_demo')
+  const key = notificationsQueryKey(actorUserId, 'starter-lab')
   client.setQueryData(key, privateNotifications)
   await renderWithRouter(
     <QueryClientProvider client={client}>
       <PreviewProvider workspace={{ slug: 'starter-lab', name: 'Starter Lab' }}>
         <LiveNotifications
+          actorUserId={actorUserId}
           workspaceSlug="starter-lab"
           fallback={samples}
           listNotifications={async () => samples}

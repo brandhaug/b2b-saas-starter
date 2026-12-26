@@ -306,7 +306,12 @@ export const makeLiveAttemptHistory = Effect.gen(function* () {
     }
     let failureAction: 'silent' | 'warn' | 'disable' = 'silent'
     if (row?.ladderChanged === 1) {
-      failureAction = failureLadderAction(row.consecutiveFailures)
+      const action = failureLadderAction(row.consecutiveFailures)
+      // Only the enabled-to-disabled UPDATE immediately before the projection
+      // wins the right to notify owners, even with concurrent failures.
+      if (action !== 'disable' || results.at(-2)?.meta.changes === 1) {
+        failureAction = action
+      }
     }
     return {
       deliveryId,

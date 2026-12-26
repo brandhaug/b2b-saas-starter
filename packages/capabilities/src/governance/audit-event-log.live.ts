@@ -173,8 +173,13 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
     Effect.gen(function* () {
       const db = yield* Database
 
-      function pageQuery(workspaceId: WorkspaceId, input?: ListAuditEventsInput) {
-        const view = normalizeAuditView(input?.view)
+      function pageQuery(
+        workspaceId: WorkspaceId,
+        input: ListAuditEventsInput | undefined,
+        view: AuditView,
+        key: string,
+        limit: number
+      ) {
         const conditions: Array<SQL> = [eq(auditEvents.workspaceId, workspaceId)]
         if (input?.actorUserId !== undefined) {
           conditions.push(eq(auditEvents.actorUserId, input.actorUserId))
@@ -200,11 +205,7 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
         }
         const resume = resumeSql(
           view,
-          decodeAuditCursor(
-            input?.cursor,
-            auditViewKey(view, workspaceId, input),
-            view.sorts.length
-          )
+          decodeAuditCursor(input?.cursor, key, view.sorts.length)
         )
         if (resume) {
           conditions.push(resume)
@@ -223,16 +224,7 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
             ),
             sortColumn(sql`${auditEvents.id}`, view.sorts.at(-1)?.direction)
           )
-          .limit(pageLimit(input) + 1)
-      }
-
-      function pagedRows(
-        workspaceId: WorkspaceId,
-        input: ListAuditEventsInput | undefined
-      ) {
-        const query = pageQuery(workspaceId, input)
-        // An undecodable cursor addresses no position — empty page.
-        return orUnavailable('audit-event-log')(query)
+          .limit(limit + 1)
       }
 
       /**
@@ -264,9 +256,19 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
               })
           )
         )
-        const id = yield* newCapabilityId('aud')
+        const operatorRetry =
+          input.eventType === 'billing.sync_retry_requested' &&
+          input.operatorRequestId !== undefined &&
+          input.workspaceId !== undefined &&
+          input.workspaceId !== null
+        let id: string
+        if (operatorRetry) {
+          id = `aud_billing_sync:${input.workspaceId}:${input.operatorRequestId}`
+        } else {
+          id = yield* newCapabilityId('aud')
+        }
         const createdAt = yield* DateTime.now
-        return db.insert(auditEvents).select(
+        const insert = db.insert(auditEvents).select(
           db
             .select({
               id: sql<string>`${id}`.as('id'),
@@ -284,8 +286,12 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
               createdAt: sql<string>`${DateTime.formatIso(createdAt)}`.as('createdAt')
             })
             .from(sql`(select 1)`)
-            .where(condition)
+            .where(condition ?? sql`true`)
         )
+        if (operatorRetry) {
+          return insert.onConflictDoNothing({ target: auditEvents.id })
+        }
+        return insert
       })
 
       return {
@@ -316,14 +322,13 @@ export const LiveAuditEventLog: Layer.Layer<AuditEventLog, never, Database> =
         }),
         list: Effect.fn('AuditEventLog.list')(function* (input) {
           const ctx = yield* WorkspaceContext
-          const rows = yield* pagedRows(ctx.workspace.id, input)
           const view = normalizeAuditView(input?.view)
-          return buildPage(
-            rows,
-            pageLimit(input),
-            view,
-            auditViewKey(view, ctx.workspace.id, input)
+          const key = auditViewKey(view, ctx.workspace.id, input)
+          const limit = pageLimit(input)
+          const rows = yield* orUnavailable('audit-event-log')(
+            pageQuery(ctx.workspace.id, input, view, key, limit)
           )
+          return buildPage(rows, limit, view, key)
         }),
         listGlobal: globalRows,
         record: (input) =>

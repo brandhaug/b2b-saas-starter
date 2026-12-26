@@ -1,6 +1,6 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { type PurchasePayload } from '@/lib/server/purchase'
-import { type PurchaseIntent } from '@/lib/purchase-intent'
+import { intervalSearch, type PurchaseIntent } from '@/lib/purchase-intent'
 import { PublicLayout } from './public-layout'
 import { CreateWorkspaceForm } from './create-workspace-form'
 import { EmailVerificationBanner } from './email-verification-banner'
@@ -20,6 +20,7 @@ export function PurchasePage({
   readonly turnstileSiteKey: string | null
 }) {
   const navigate = useNavigate()
+  const interval = intent ? intervalSearch(intent.interval) : {}
   return (
     <PublicLayout>
       <main
@@ -49,7 +50,7 @@ export function PurchasePage({
               <EmailVerificationBanner
                 email={email}
                 turnstileSiteKey={turnstileSiteKey}
-                callbackPath={`/purchase?plan=${intent.planId}`}
+                callbackPath={`/purchase?${new URLSearchParams({ plan: intent.planId, ...interval })}`}
               />
             ) : (
               <>
@@ -64,7 +65,7 @@ export function PurchasePage({
                           <Link
                             to="/workspaces/$workspaceSlug/billing"
                             params={{ workspaceSlug: workspace.slug }}
-                            search={{ purchase: intent.planId }}
+                            search={{ purchase: intent.planId, ...interval }}
                           />
                         }
                       >
@@ -84,7 +85,7 @@ export function PurchasePage({
                       void navigate({
                         to: '/workspaces/$workspaceSlug/billing',
                         params: { workspaceSlug: workspace.slug },
-                        search: { purchase: intent.planId }
+                        search: { purchase: intent.planId, ...interval }
                       })
                     }
                   />

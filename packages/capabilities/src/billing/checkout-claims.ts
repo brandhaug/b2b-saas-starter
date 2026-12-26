@@ -23,10 +23,6 @@ export const openCheckoutClaimStatuses: ReadonlyArray<BillingCheckoutStatus> = [
 /** The status a new claim is born with before any provider session exists. */
 export const initialCheckoutClaimStatus: BillingCheckoutStatus = 'pending'
 
-export function isOpenCheckoutClaim(status: BillingCheckoutStatus): boolean {
-  return openCheckoutClaimStatuses.includes(status)
-}
-
 /** Provider evidence that moves a claim; the column is written only through these. */
 export type CheckoutClaimEvent =
   | { readonly kind: 'provider_session_created' }
@@ -129,7 +125,6 @@ export type CheckoutClaimDecision =
        * stale, and only the provider read proves the session is still open.
        */
       readonly outcome: 'reuse'
-      readonly claim: CheckoutClaim
     }
   | {
       readonly outcome: 'conflict'
@@ -157,7 +152,7 @@ export function decideCheckoutClaim(
     return { outcome: 'conflict', reason: 'checkout_in_progress' }
   }
   if (existing.status === 'created' && existing.stripeSessionId !== null) {
-    return { outcome: 'reuse', claim: existing }
+    return { outcome: 'reuse' }
   }
   if (existing.status === 'pending') {
     if (Date.parse(now) - Date.parse(existing.createdAt) > 23 * 60 * 60 * 1000) {

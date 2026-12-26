@@ -1,20 +1,36 @@
 import { screen } from '@testing-library/react'
-import { type ReactNode } from 'react'
 import { describe, expect, it } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
 import { AuthSubmitButton } from './auth-submit-button'
 
-function formWithState(canSubmit: boolean, isSubmitting: boolean) {
+function formWithState(
+  canSubmit: boolean,
+  isSubmitting: boolean
+): Parameters<typeof AuthSubmitButton>[0]['form'] {
   return {
-    Subscribe: ({
-      children
-    }: {
-      readonly children: (state: readonly [boolean, boolean]) => ReactNode
-    }) => children([canSubmit, isSubmitting])
+    Subscribe: ({ selector, children }) =>
+      children(selector({ canSubmit, isSubmitting }))
   }
 }
 
 describe('AuthSubmitButton', () => {
+  it.each([true, false])(
+    'enables idle submission only when canSubmit is true (%s)',
+    async (canSubmit) => {
+      await renderWithRouter(
+        <AuthSubmitButton
+          form={formWithState(canSubmit, false)}
+          label="Continue"
+          submittingLabel="Signing in…"
+        />
+      )
+      const button = screen.getByRole('button', { name: 'Continue' })
+      expect(button.hasAttribute('disabled')).toBe(!canSubmit)
+      expect(button.getAttribute('aria-busy')).toBe('false')
+      expect(screen.getByRole('status').textContent).toBe('')
+    }
+  )
+
   it('exposes the pending label through a live region outside the decorative spinner', async () => {
     await renderWithRouter(
       <AuthSubmitButton

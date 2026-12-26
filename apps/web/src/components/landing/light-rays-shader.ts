@@ -47,8 +47,6 @@ float rayStrength(vec2 raySource, vec2 rayRefDirection, vec2 coord, float seedA,
 }
 
 void main() {
-    vec2 uv = gl_FragCoord.xy / u_resolution.xy;
-    uv.y = 1.0 - uv.y;
     vec2 coord = vec2(gl_FragCoord.x, u_resolution.y - gl_FragCoord.y);
     float speed = u_rays * 10.0;
 

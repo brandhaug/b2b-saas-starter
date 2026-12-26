@@ -2,7 +2,7 @@
 
 Persisted governance records and user-facing messages for workspace activity.
 
-Canonical: /en/docs/operations/audit-events
+Canonical: /docs/operations/audit-events
 Source: apps/web/content/docs/operations/audit-events.mdx
 Language: en
 

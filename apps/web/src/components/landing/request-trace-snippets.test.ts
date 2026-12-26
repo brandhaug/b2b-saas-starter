@@ -17,16 +17,29 @@ function sourceOf(path: string): string {
   return readFileSync(resolve(repoRoot, path), 'utf8')
 }
 
+function normalize(text: string) {
+  const lines = text
+    .trim()
+    .split('\n')
+    .map((line) => line.trim())
+  return ['', ...lines, ''].join('\n')
+}
+
 describe('request trace snippets', () => {
   it.each(QUOTED_SNIPPETS)('quotes $path verbatim', (snippet) => {
-    const source = sourceOf(snippet.path)
-    const quoted = snippet.code
-      .split('\n')
-      .map((line) => line.trim())
-      // `…` is the section's elision mark; every other line is a claim.
-      .filter((line) => line !== '' && !line.includes('…'))
-    for (const line of quoted) {
-      expect(source).toContain(line)
+    const blocks = snippet.code.split(/^\s*…\s*$/mu).map(normalize)
+    const declarations = sourceOf(snippet.path).split(
+      /(?=^(?:export |const |function |class ))/mu
+    )
+    const declaration = declarations.find((text) =>
+      normalize(text).includes(blocks[0]!)
+    )
+    expect(declaration).toBeDefined()
+    let remaining = normalize(declaration ?? '')
+    for (const block of blocks) {
+      const start = remaining.indexOf(block)
+      expect(remaining).toContain(block)
+      remaining = remaining.slice(start + block.length)
     }
   })
 })

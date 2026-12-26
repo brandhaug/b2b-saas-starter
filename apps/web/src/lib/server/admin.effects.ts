@@ -170,8 +170,6 @@ export async function replayFailedDeliveryHandler(
       reason: m.server_replay_queue_unconfigured()
     }
   }
-  // This server-only path includes WEBHOOK_QUEUE. The shared web read runner
-  // omits that binding; using it for a Live replay would never enqueue.
   return webRuntime.runPromise(
     withWebRequestScope(
       { event: 'admin.webhook.replay', metadata: { actorUserId: session.user.id } },

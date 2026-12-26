@@ -1,3 +1,4 @@
+import { deferred } from '@/test/deferred'
 import { ApiTokenId } from '@b2b-saas-starter/db/ids'
 import { type ApiToken } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
@@ -5,17 +6,6 @@ import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { ApiTokensPanel, type RevokeApiToken } from './api-tokens-panel'
 import { type CreateApiToken } from './api-token-form'
 import { renderWithRouter } from '@/test/router-harness'
-
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
 
 const token: ApiToken = {
   id: ApiTokenId.make('tok_ci'),
@@ -27,6 +17,13 @@ const token: ApiToken = {
   replacedByTokenId: null,
   createdAt: '2026-05-16T09:00:00.000Z'
 }
+
+const pagedTokens = Array.from({ length: 21 }, (_, index) => ({
+  ...token,
+  id: ApiTokenId.make(`tok_${index}`),
+  name: `Token ${String(index).padStart(2, '0')}`,
+  createdAt: `2026-05-${String(index + 1).padStart(2, '0')}T09:00:00.000Z`
+}))
 
 const revokeToken = vi.fn<RevokeApiToken>()
 const createToken = vi.fn<CreateApiToken>()
@@ -89,6 +86,7 @@ describe('ApiTokensPanel', () => {
     await renderPanel({ role: 'owner' })
     fireEvent.click(screen.getByRole('button', { name: 'More actions for CI token' }))
     expect(screen.getByRole('menuitem', { name: 'Revoke' })).not.toBeNull()
+    expect(screen.getByRole('menuitem', { name: 'Replace' })).not.toBeNull()
     expect(screen.queryByText('Your role cannot mint tokens.')).toBeNull()
     expect(screen.queryByText('Your role cannot revoke tokens.')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Create a token' }))
@@ -96,11 +94,16 @@ describe('ApiTokensPanel', () => {
   })
 
   it('keeps revoke but removes mint and replacement controls in recovery mode', async () => {
-    await renderPanel({ role: 'owner', creation: 'hidden' })
+    await renderPanel({
+      role: 'owner',
+      creation: 'hidden',
+      initialEntry: '/?record=tok_ci'
+    })
     expect(screen.queryByRole('button', { name: 'Create a token' })).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull()
+    expect(screen.queryByRole('form', { name: 'Replace CI token' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'More actions for CI token' }))
     expect(screen.getByRole('menuitem', { name: 'Revoke' })).not.toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Replace' })).toBeNull()
   })
 
   it('replaces each control with its reason for a role that holds neither', async () => {
@@ -108,28 +111,34 @@ describe('ApiTokensPanel', () => {
     expect(screen.getByText('Your role cannot mint tokens.')).not.toBeNull()
     expect(screen.getByText('Your role cannot revoke tokens.')).not.toBeNull()
     expect(screen.queryByLabelText('Token name')).toBeNull()
-    expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'More actions for CI token' }))
+    expect(screen.getByRole('menu')).not.toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Revoke' })).toBeNull()
+    expect(screen.queryByRole('menuitem', { name: 'Replace' })).toBeNull()
   })
 
-  it('filters tokens by their name and prefix', async () => {
-    await renderPanel({
-      role: 'owner',
-      tokens: [
-        token,
-        {
-          ...token,
-          id: ApiTokenId.make('tok_deploy'),
-          name: 'Deploy token',
-          prefix: 'bsk_test_deploy'
-        }
-      ]
-    })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search tokens' }), {
-      target: { value: 'deploy' }
-    })
-    expect(screen.getByText('Deploy token')).not.toBeNull()
-    expect(screen.queryByText('CI token')).toBeNull()
-  })
+  it.each(['deploy', 'release'])(
+    'filters tokens by name or prefix with %s',
+    async (query) => {
+      await renderPanel({
+        role: 'owner',
+        tokens: [
+          token,
+          {
+            ...token,
+            id: ApiTokenId.make('tok_deploy'),
+            name: 'Deploy token',
+            prefix: 'bsk_test_release'
+          }
+        ]
+      })
+      fireEvent.change(screen.getByRole('textbox', { name: 'Search tokens' }), {
+        target: { value: query }
+      })
+      expect(screen.getByText('Deploy token')).not.toBeNull()
+      expect(screen.queryByText('CI token')).toBeNull()
+    }
+  )
 
   it('reads a status table view from the URL', async () => {
     const tableViews = encodeURIComponent(
@@ -159,15 +168,9 @@ describe('ApiTokensPanel', () => {
   })
 
   it('pages through URL state and clamps an out-of-range page', async () => {
-    const tokens = Array.from({ length: 21 }, (_, index) => ({
-      ...token,
-      id: ApiTokenId.make(`tok_${index}`),
-      name: `Token ${String(index).padStart(2, '0')}`,
-      createdAt: `2026-05-${String(index + 1).padStart(2, '0')}T09:00:00.000Z`
-    }))
     const { router } = await renderPanel({
       role: 'owner',
-      tokens,
+      tokens: pagedTokens,
       initialEntry: '/?page=99'
     })
     expect(screen.getByText('Token 20')).not.toBeNull()
@@ -212,11 +215,6 @@ describe('ApiTokensPanel', () => {
   })
 
   it('sorts before pagination and resets the page when searching', async () => {
-    const tokens = Array.from({ length: 21 }, (_, index) => ({
-      ...token,
-      id: ApiTokenId.make(`row_${index}`),
-      name: `Token ${String(index).padStart(2, '0')}`
-    }))
     const tableViews = encodeURIComponent(
       JSON.stringify({
         'api-tokens': JSON.stringify({
@@ -228,7 +226,7 @@ describe('ApiTokensPanel', () => {
     )
     const { router } = await renderPanel({
       role: 'owner',
-      tokens,
+      tokens: pagedTokens,
       initialEntry: `/?page=2&tableViews=${tableViews}`
     })
     expect(screen.getByText('Token 00')).not.toBeNull()
@@ -243,14 +241,9 @@ describe('ApiTokensPanel', () => {
   })
 
   it('resets the page when changing a status filter', async () => {
-    const tokens = Array.from({ length: 21 }, (_, index) => ({
-      ...token,
-      id: ApiTokenId.make(`row_${index}`),
-      name: `Token ${String(index).padStart(2, '0')}`
-    }))
     const { router } = await renderPanel({
       role: 'owner',
-      tokens,
+      tokens: pagedTokens,
       initialEntry: '/?page=2'
     })
     fireEvent.click(screen.getAllByRole('button', { name: 'Status' })[0]!)
@@ -334,5 +327,7 @@ it('shows expired and replaced tokens without offering another replacement', asy
     ]
   })
   expect(screen.getByText(/Expired.*Replacement issued/)).not.toBeNull()
-  expect(screen.queryByRole('button', { name: 'Replace' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'More actions for CI token' }))
+  expect(screen.getByRole('menuitem', { name: 'Revoke' })).not.toBeNull()
+  expect(screen.queryByRole('menuitem', { name: 'Replace' })).toBeNull()
 })

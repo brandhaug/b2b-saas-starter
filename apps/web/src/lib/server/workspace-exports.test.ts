@@ -1,11 +1,10 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
 import { exportQueueMessages } from '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import { requestWorkspaceExportHandler } from './workspace-exports.effects'
-import type * as AuthModule from './auth'
 
 /**
  * The export request through its handler, against the seeded D1: `usr_demo`
@@ -13,11 +12,6 @@ import type * as AuthModule from './auth'
  * owner-only. Plain `it`: `@effect/vitest`'s TestClock would date the
  * export in 1970.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
 
 describe('requestWorkspaceExportHandler', () => {
   beforeEach(() => {

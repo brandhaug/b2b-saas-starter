@@ -23,7 +23,7 @@ import {
 } from './assistant-authority.contract.ts'
 
 const insertState = Effect.fn('test.insertAuthorityState')(function* (
-  state: AssistantAuthorityState | null
+  fixture: AssistantAuthorityState | null
 ) {
   const db = yield* Database
   yield* db.delete(twoFactor).where(eq(twoFactor.userId, UserId.make('usr_authority')))
@@ -35,9 +35,7 @@ const insertState = Effect.fn('test.insertAuthorityState')(function* (
   yield* db
     .delete(workspaceMembers)
     .where(eq(workspaceMembers.workspaceId, WorkspaceId.make('wrk_authority')))
-  if (state === null) {
-    return
-  }
+  const state = fixture ?? authorityState
   const actor = state.context.actor
   yield* db
     .insert(user)
@@ -46,11 +44,11 @@ const insertState = Effect.fn('test.insertAuthorityState')(function* (
       name: 'Authority',
       email: 'authority@test.local',
       role: actor.systemRole,
-      banned: state.banned
+      banned: actor.banned
     })
     .onConflictDoUpdate({
       target: user.id,
-      set: { role: actor.systemRole, banned: state.banned }
+      set: { role: actor.systemRole, banned: actor.banned }
     })
   if (state.totpId) {
     yield* db.insert(twoFactor).values({
@@ -69,12 +67,14 @@ const insertState = Effect.fn('test.insertAuthorityState')(function* (
     .insert(workspaces)
     .values({ ...state.context.workspace, suspensionStatus })
     .onConflictDoUpdate({ target: workspaces.id, set: { suspensionStatus } })
-  yield* db.insert(workspaceMembers).values({
-    id: 'member_authority',
-    workspaceId: WorkspaceId.make('wrk_authority'),
-    userId: actor.userId,
-    role: actor.role
-  })
+  if (fixture !== null) {
+    yield* db.insert(workspaceMembers).values({
+      id: 'member_authority',
+      workspaceId: WorkspaceId.make('wrk_authority'),
+      userId: actor.userId,
+      role: actor.role
+    })
+  }
   if (state.currentSession) {
     yield* db.insert(session).values({
       ...state.currentSession,

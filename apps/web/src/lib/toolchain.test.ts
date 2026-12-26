@@ -19,14 +19,9 @@ const quickstart = readFileSync(
 
 describe('SETUP_STEPS', () => {
   it('matches the quickstart command for command', () => {
-    for (const step of SETUP_STEPS) {
-      expect(quickstart).toContain(step)
-    }
-  })
-
-  it('keeps the copy-paste order the quickstart prints', () => {
-    const positions = SETUP_STEPS.map((step) => quickstart.indexOf(step))
-    expect(positions.every((position) => position >= 0)).toBe(true)
-    expect(positions.toSorted((a, b) => a - b)).toEqual(positions)
+    const block = /^## Install and run\n+```bash\n([\s\S]*?)\n```$/m.exec(
+      quickstart
+    )?.[1]
+    expect(block?.split('\n')).toEqual(SETUP_STEPS)
   })
 })

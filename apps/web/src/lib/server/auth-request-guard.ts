@@ -1,9 +1,15 @@
+import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import { resolveAuthTarget } from './auth-audit/target'
 import { type Session } from '@b2b-saas-starter/auth'
 import { type ImpersonationForbiddenAction } from '@b2b-saas-starter/capabilities/governance/platform-user-admin'
 import { Effect } from 'effect'
 
-import { needsPreHandlerActor, type AuthExchange } from './auth-audit/exchanges'
+import {
+  exchangeRow,
+  needsPreHandlerActor,
+  type ExchangeRow,
+  type AuthExchange
+} from './auth-audit/exchanges'
 import { type AuthAuditContext } from './auth-audit/shared'
 import { authRefusal } from './auth-refusal'
 import { sessionFromHeaders, type SessionReadFailed } from './auth-session-read'
@@ -11,23 +17,9 @@ import {
   impersonationForbiddenAction,
   impersonationGuardResponse
 } from './impersonation-guard'
-import { enforceSsoRequired, refuseDisabledConnection } from './sso-sign-in-gate'
+import { enforceSsoRequired, prepareSsoSignIn } from './sso-sign-in-gate'
 import { strongAuthenticationHttpResponse } from './strong-authentication-http'
 
-const RECENT_AUTHENTICATION_ACTIONS = new Set([
-  '/change-password',
-  // `/change-email` is deliberately absent: `changeEmail` is not enabled in
-  // `packages/auth`, so the endpoint answers nothing to gate.
-  '/set-password',
-  '/unlink-account',
-  '/link-social',
-  '/two-factor/enable',
-  '/two-factor/disable',
-  '/two-factor/generate-backup-codes',
-  '/passkey/generate-register-options',
-  '/passkey/verify-registration',
-  '/passkey/delete-passkey'
-])
 const RECOVERY_FACTOR_ACTIONS = new Set([
   '/two-factor/enable',
   '/two-factor/disable',
@@ -35,6 +27,15 @@ const RECOVERY_FACTOR_ACTIONS = new Set([
   '/passkey/generate-register-options',
   '/passkey/verify-registration',
   '/passkey/delete-passkey'
+])
+const RECENT_AUTHENTICATION_ACTIONS = new Set([
+  '/change-password',
+  // `/change-email` is deliberately absent: `changeEmail` is not enabled in
+  // `packages/auth`, so the endpoint answers nothing to gate.
+  '/set-password',
+  '/unlink-account',
+  '/link-social',
+  ...RECOVERY_FACTOR_ACTIONS
 ])
 /**
  * Containment actions an operator reaches for while an incident is running:
@@ -96,6 +97,7 @@ function isOrganizationProductAction(path: string): boolean {
 
 export type AuthRequestClassification = {
   readonly auditContext: boolean
+  readonly auditTarget: ExchangeRow['targetFrom']
   readonly impersonationAction: ImpersonationForbiddenAction | null
   readonly strongAuthentication: StrongAuthenticationAction
 }
@@ -167,6 +169,7 @@ export function classifyAuthRequest(exchange: AuthExchange): AuthRequestClassifi
   }
   return {
     auditContext: needsPreHandlerActor(exchange),
+    auditTarget: exchangeRow(exchange)?.targetFrom,
     impersonationAction,
     strongAuthentication
   }
@@ -193,21 +196,32 @@ function readPreHandlerContext(
   if (!needsPreHandlerContext(classification)) {
     return Effect.succeed({ session: undefined, audit: undefined })
   }
-  const requestClone = request.clone()
   return sessionFromHeaders(request.headers).pipe(
     Effect.map((session): PreHandlerContext => {
       if (session === null) {
         return { session: undefined, audit: undefined }
       }
+      if (!classification.auditContext) {
+        return { session, audit: undefined }
+      }
+      const { auditTarget } = classification
+      if (auditTarget === 'impersonation') {
+        const admin = session.session.impersonatedBy
+        return {
+          session,
+          audit: {
+            actorUserId: admin ?? session.user.id,
+            targetUserId: admin ? session.user.id : null
+          }
+        }
+      }
       return {
         session,
-        audit: classification.auditContext
-          ? {
-              actorUserId: session.user.id,
-              actorEmail: session.user.email,
-              request: requestClone
-            }
-          : undefined
+        audit: {
+          actorUserId: session.user.id,
+          actorEmail: session.user.email,
+          request: request.clone()
+        }
       }
     })
   )
@@ -259,7 +273,7 @@ export const runAuthRequestGuards = Effect.fn('AuthRequestGuard.run')(function* 
   const context = yield* readPreHandlerContext(request, classification).pipe(
     Effect.catch((error) =>
       Effect.as(
-        Effect.annotateLogsScoped({
+        annotateWideEvent({
           outcome: 'session_unavailable',
           sessionReadError: error.reason
         }),
@@ -282,7 +296,7 @@ export const runAuthRequestGuards = Effect.fn('AuthRequestGuard.run')(function* 
     classification.impersonationAction
   )
   if (guardResponse !== null) {
-    yield* Effect.annotateLogsScoped({
+    yield* annotateWideEvent({
       outcome: 'impersonation_blocked',
       statusCode: guardResponse.status
     })
@@ -293,19 +307,29 @@ export const runAuthRequestGuards = Effect.fn('AuthRequestGuard.run')(function* 
     strongAuthenticationHttpResponse(session, classification.strongAuthentication)
   )
   if (strongAuthResponse !== null) {
-    yield* Effect.annotateLogsScoped({ outcome: 'strong_authentication_required' })
+    yield* annotateWideEvent({
+      outcome:
+        classification.strongAuthentication.kind === 'capability-route'
+          ? 'capability_route_required'
+          : 'strong_authentication_required'
+    })
     return refused(strongAuthResponse, audit)
   }
 
   const ssoRequiredResponse = yield* enforceSsoRequired(request, exchange)
   if (ssoRequiredResponse !== null) {
-    yield* Effect.annotateLogsScoped({ outcome: 'sso_required' })
+    yield* annotateWideEvent({ outcome: 'sso_required' })
     return refused(ssoRequiredResponse, audit)
   }
-  const disabledSsoResponse = yield* refuseDisabledConnection(request, exchange)
-  if (disabledSsoResponse !== null) {
-    yield* Effect.annotateLogsScoped({ outcome: 'sso_connection_disabled' })
-    return refused(disabledSsoResponse, audit)
+  const pluginRequest = yield* prepareSsoSignIn(request, exchange)
+  if (pluginRequest instanceof Response) {
+    yield* annotateWideEvent({
+      outcome:
+        pluginRequest.status === 503
+          ? 'sso_connection_unavailable'
+          : 'sso_connection_disabled'
+    })
+    return refused(pluginRequest, audit)
   }
 
   // Target reads must finish before a destructive plugin call consumes the
@@ -315,9 +339,9 @@ export const runAuthRequestGuards = Effect.fn('AuthRequestGuard.run')(function* 
       ? undefined
       : yield* resolveAuthTarget(exchange, audit).pipe(Effect.orElseSucceed(() => null))
   if (resolvedAudit === null) {
-    yield* Effect.annotateLogsScoped({ outcome: 'auth_target_unavailable' })
+    yield* annotateWideEvent({ outcome: 'auth_target_unavailable' })
     return refused(authRefusal(503, 'session_unavailable'), audit)
   }
-  const response = yield* handlePluginRequest(request)
+  const response = yield* handlePluginRequest(pluginRequest)
   return allowed(response, resolvedAudit)
 })

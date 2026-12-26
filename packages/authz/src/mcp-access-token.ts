@@ -5,7 +5,7 @@ import { Result, Schema } from 'effect'
 /**
  * The access-token contract between the web worker (the OAuth 2.1
  * authorization server, `packages/auth`) and the API worker (the MCP resource
- * server, `apps/api`) — ADR 0055. Both sides import these names from here, so
+ * server, `apps/api`) — ADR 0068. Both sides import these names from here, so
  * a claim the issuer stamps and a claim the verifier reads cannot drift.
  *
  * This package is the one both workers already share below `capabilities`; it

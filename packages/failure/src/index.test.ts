@@ -39,6 +39,17 @@ describe('failureMessage', () => {
     expect(failureMessage(new Error('rate limited'))).toBe('rate limited')
   })
 
+  it('preserves a diagnostic when the thrown value cannot be rendered', () => {
+    expect(failureMessage(Object.create(null))).toBe('Unknown failure')
+    const failure = new Error('original')
+    Object.defineProperty(failure, 'message', {
+      get() {
+        throw new Error('unreadable')
+      }
+    })
+    expect(failureMessage(failure)).toBe('Unknown failure')
+  })
+
   it('falls back to the value itself', () => {
     expect(failureMessage('boom')).toBe('boom')
     expect(failureMessage(404)).toBe('404')

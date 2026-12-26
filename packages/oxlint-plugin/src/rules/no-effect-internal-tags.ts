@@ -1,9 +1,14 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
-import { getPropertyName, getStringValue, unwrapExpression } from '../internal/ast.ts'
+import {
+  getPropertyName,
+  memberName,
+  getStringValue,
+  unwrapExpression
+} from '../internal/ast.ts'
 
 /**
  * Catches `value._tag === 'Some'` and its siblings: a comparison against the
- * discriminant Effect owns on Option, Either, Result, Exit and Cause. Those tags
+ * discriminant Effect owns on Option, Result, Exit and Cause. Those tags
  * are internal, the public guards are not, and a renamed tag would break the
  * comparison silently while `Option.isSome` keeps compiling.
  *
@@ -18,44 +23,17 @@ import { getPropertyName, getStringValue, unwrapExpression } from '../internal/a
  * Ported from oxlint-plugin-executor/rules/no-effect-internal-tags.js (MIT).
  */
 
-type TagOwner = {
-  readonly modules: ReadonlyArray<string>
-  readonly guard: string
-}
-
-const EFFECT_MODULES = new Set(['Option', 'Either', 'Result', 'Cause', 'Exit'])
-
-const TAG_OWNERS = new Map<string, TagOwner>([
-  ['Some', { modules: ['Option'], guard: 'Option.isSome' }],
-  ['None', { modules: ['Option'], guard: 'Option.isNone' }],
-  [
-    'Left',
-    { modules: ['Either', 'Result'], guard: 'Either.isLeft or Result.isFailure' }
-  ],
-  [
-    'Right',
-    { modules: ['Either', 'Result'], guard: 'Either.isRight or Result.isSuccess' }
-  ],
-  [
-    'Success',
-    { modules: ['Exit', 'Result'], guard: 'Exit.isSuccess or Result.isSuccess' }
-  ],
-  [
-    'Failure',
-    { modules: ['Exit', 'Result'], guard: 'Exit.isFailure or Result.isFailure' }
-  ],
-  ['Fail', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Die', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Interrupt', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Sequential', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Parallel', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Then', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Both', { modules: ['Cause'], guard: 'Cause.match' }],
-  ['Empty', { modules: ['Cause'], guard: 'Cause.match' }]
+const guards = new Map([
+  ['Some', 'Option.isSome'],
+  ['None', 'Option.isNone'],
+  ['Success', 'Exit.isSuccess or Result.isSuccess'],
+  ['Failure', 'Exit.isFailure or Result.isFailure']
 ])
-
-/** Tags that name an Effect data type whenever the file uses Effect at all. */
-const EFFECT_CLAIMED_TAGS = new Set(['Some', 'None', 'Success', 'Failure'])
+const causeGuards = new Map([
+  ['Fail', 'Cause.isFailReason'],
+  ['Die', 'Cause.isDieReason'],
+  ['Interrupt', 'Cause.isInterruptReason']
+])
 
 const EQUALITY_OPERATORS = new Set(['===', '!==', '==', '!='])
 
@@ -65,7 +43,7 @@ export default defineRule({
     docs: { description: 'Disallow direct _tag checks on Effect-owned data types.' }
   },
   create(context) {
-    const imported = new Set<string>()
+    let importsCause = false
     let importsEffect = false
 
     return {
@@ -73,9 +51,13 @@ export default defineRule({
         if (isEffectSource(node.source.value)) {
           importsEffect = true
         }
-        for (const moduleName of importedEffectModules(node)) {
-          imported.add(moduleName)
-        }
+        importsCause ||=
+          node.source.value === 'effect/Cause' ||
+          (node.source.value === 'effect' &&
+            node.specifiers.some(
+              (s) =>
+                s.type === 'ImportSpecifier' && getPropertyName(s.imported) === 'Cause'
+            ))
       },
       BinaryExpression(node) {
         if (!importsEffect || !EQUALITY_OPERATORS.has(node.operator)) {
@@ -101,46 +83,21 @@ export default defineRule({
         return
       }
 
-      const owner = ownerForTag(tag, imported)
+      let owner = guards.get(tag)
+      if (importsCause) {
+        owner ??= causeGuards.get(tag)
+      }
       if (owner === undefined) {
         return
       }
 
       context.report({
         node: access,
-        message: `Comparing _tag to "${tag}" reads an Effect internal. Use ${owner.guard} instead.`
+        message: `Comparing _tag to "${tag}" reads an Effect internal. Use ${owner} instead.`
       })
     }
   }
 })
-
-function importedEffectModules(node: ESTree.ImportDeclaration): ReadonlyArray<string> {
-  const source = node.source.value
-
-  if (source.startsWith('effect/')) {
-    const submodule = source.slice('effect/'.length)
-    if (EFFECT_MODULES.has(submodule)) {
-      return [submodule]
-    }
-    return []
-  }
-
-  if (source !== 'effect') {
-    return []
-  }
-
-  const modules: Array<string> = []
-  for (const specifier of node.specifiers) {
-    if (specifier.type !== 'ImportSpecifier') {
-      continue
-    }
-    const name = getPropertyName(specifier.imported)
-    if (name !== undefined && EFFECT_MODULES.has(name)) {
-      modules.push(name)
-    }
-  }
-  return modules
-}
 
 function getTagAccess(node: ESTree.Node): ESTree.MemberExpression | undefined {
   const expression = unwrapExpression(node)
@@ -148,14 +105,7 @@ function getTagAccess(node: ESTree.Node): ESTree.MemberExpression | undefined {
     return undefined
   }
 
-  if (expression.computed) {
-    if (getStringValue(expression.property) !== '_tag') {
-      return undefined
-    }
-    return expression
-  }
-
-  if (getPropertyName(expression.property) !== '_tag') {
+  if (memberName(expression) !== '_tag') {
     return undefined
   }
   return expression
@@ -163,18 +113,4 @@ function getTagAccess(node: ESTree.Node): ESTree.MemberExpression | undefined {
 
 function isEffectSource(source: string): boolean {
   return source === 'effect' || source.startsWith('effect/')
-}
-
-function ownerForTag(tag: string, imported: ReadonlySet<string>): TagOwner | undefined {
-  const owner = TAG_OWNERS.get(tag)
-  if (owner === undefined) {
-    return undefined
-  }
-  if (EFFECT_CLAIMED_TAGS.has(tag)) {
-    return owner
-  }
-  if (!owner.modules.some((moduleName) => imported.has(moduleName))) {
-    return undefined
-  }
-  return owner
 }

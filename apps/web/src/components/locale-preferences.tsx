@@ -8,14 +8,7 @@ import { Panel } from '@/components/page/panel'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { Select, SelectTrigger } from '@/components/ui/select'
 import { useClientValue } from '@/lib/client-only-value'
 import { presentationSettings } from '@/lib/i18n'
 import { hasEditedForms, trackFormEdits } from '@/lib/unsaved-form'
@@ -30,7 +23,7 @@ import {
 } from '@/components/ui/alert-dialog'
 import { callServerFn } from '@/lib/server-call'
 import { setLocalePreferencesServerFn } from '@/lib/server/account-preferences'
-import { LocaleFlag } from '@/components/locale-flag'
+import { LocaleOptions, LocaleValue } from '@/components/locale-flag'
 
 /** Time-zone detection happens after hydration and never overwrites a preference. */
 export function LocaleBootstrap() {
@@ -120,23 +113,9 @@ export function LocalePreferences() {
                   variant="comfortable"
                   className="w-full"
                 >
-                  <SelectValue>
-                    <LocaleFlag locale={field.state.value} />
-                    {field.state.value === 'nb' ? 'Norsk' : 'English'}
-                  </SelectValue>
+                  <LocaleValue locale={field.state.value} />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="en">
-                      <LocaleFlag locale="en" />
-                      English
-                    </SelectItem>
-                    <SelectItem value="nb">
-                      <LocaleFlag locale="nb" />
-                      Norsk
-                    </SelectItem>
-                  </SelectGroup>
-                </SelectContent>
+                <LocaleOptions />
               </Select>
             </div>
           )}

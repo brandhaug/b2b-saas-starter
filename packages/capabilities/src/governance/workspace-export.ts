@@ -449,6 +449,9 @@ export const issueWorkspaceExportDownloadLink = Effect.fn(
     nowSeconds + WORKSPACE_EXPORT_LINK_TTL_SECONDS,
     artifactSeconds
   )
+  if (expires <= nowSeconds) {
+    return Option.none()
+  }
   const signature = yield* signWorkspaceExportDownload(
     input.downloadSecret,
     input.record.id,

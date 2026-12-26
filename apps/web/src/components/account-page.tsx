@@ -60,7 +60,7 @@ export function AccountPage({
   readonly preferences?: ReadonlyArray<NotificationPreferenceRow>
   readonly connections?: ReadonlyArray<McpClientConnection>
   readonly ownedConversations?: ConversationResult<ReadonlyArray<OwnedConversation>>
-  readonly currentSessionToken: string
+  readonly currentSessionToken: string | undefined
 }) {
   return (
     <WorkspaceShell
@@ -104,9 +104,6 @@ export function AccountPage({
         title={m.panel_two_factor()}
         description={m.panel_two_factor_description()}
       >
-        {/* Hidden, not merely disabled, for an impersonation session (ADR
-            0054): the catchall refuses the endpoints anyway, so a control
-            that always fails would only teach the admin to ignore errors. */}
         <WhileNotImpersonating
           impersonatedBy={session.impersonatedBy}
           message={m.shell_impersonated_two_factor()}
@@ -119,9 +116,6 @@ export function AccountPage({
       </Panel>
 
       <Panel title={m.panel_passkeys()} description={m.panel_passkeys_description()}>
-        {/* Hidden, not merely disabled, for an impersonation session: the
-            catchall refuses the endpoints anyway (ADR 0056), so a control
-            that always fails would only teach the admin to ignore errors. */}
         <WhileNotImpersonating
           impersonatedBy={session.impersonatedBy}
           message={m.shell_impersonated_passkeys()}
@@ -174,9 +168,6 @@ export function AccountPage({
         title={m.panel_delete_account()}
         description={m.panel_delete_account_description()}
       >
-        {/* Hidden, not merely disabled, for an impersonation session (ADR
-            0059): the catchall refuses the endpoint anyway, so a control
-            that always fails would only teach the admin to ignore errors. */}
         <WhileNotImpersonating
           impersonatedBy={session.impersonatedBy}
           message={m.shell_impersonated_deletion()}
@@ -197,7 +188,7 @@ export function AccountPage({
 
 /**
  * Renders the panel's control only on a first-party session. An impersonating
- * admin gets a one-line reason instead (ADR 0054): the catchall refuses these
+ * admin gets a one-line reason instead (ADRs 0054, 0056, 0059). The catchall refuses these
  * endpoints anyway, so a control that always fails would only teach the admin
  * to ignore errors.
  */

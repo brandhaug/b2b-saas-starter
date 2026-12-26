@@ -155,14 +155,16 @@ function observedToolResult(outcome: ToolOutcome): Effect.Effect<CallToolResult>
   )
 }
 
-/**
- * Defects at the tool seam answer with the generic body, the way a rejected
- * promise did at the old SDK callback boundary, after their summary is recorded.
- */
+/** Record a scrubbed defect summary before answering with opaque protocol errors. */
 // oxlint-disable-next-line anti-slop/no-unknown-parameters -- a defect is any thrown value; the logger keeps only its scrubbed summary
-function toolDefect(defect: unknown): Effect.Effect<CallToolResult> {
+function recordMcpDefect(defect: unknown) {
   // oxlint-disable-next-line eslint/no-restricted-properties -- preserve an existing defect before translating it to a protocol response
-  return annotateWideEventCause(Cause.die(defect)).pipe(
+  return annotateWideEventCause(Cause.die(defect))
+}
+
+// oxlint-disable-next-line anti-slop/no-unknown-parameters -- Effect defects can carry any thrown value
+function toolDefect(defect: unknown): Effect.Effect<CallToolResult> {
+  return recordMcpDefect(defect).pipe(
     Effect.as(
       new CallToolResult({
         content: [{ type: 'text', text: TOOL_FAILED_MESSAGE }],
@@ -192,7 +194,7 @@ function registerTools(env: ApiEnv) {
       Context.pick(...capabilityReadServices, PlatformUserAdmin, McpClientConnections)
     )
 
-    for (const operation of readOperations()) {
+    for (const operation of readOperations) {
       yield* registry.addTool({
         tool: new McpTool({
           ...toolProjection(operation),
@@ -242,7 +244,7 @@ function registerMutationTools(env: ApiEnv) {
         McpClientConnections
       )
     )
-    for (const operation of mcpMutationOperations()) {
+    for (const operation of mcpMutationOperations) {
       yield* registry.addTool({
         tool: new McpTool({
           ...mutationToolProjection(operation),
@@ -319,17 +321,19 @@ function registerOverviewResource(env: ApiEnv) {
         }).pipe(Effect.scoped)
         const outcome = yield* bridgedRead(env, caller, guarded)
         if (Result.isFailure(outcome)) {
-          // The protocol's resource channel has no `isError` half, so every
-          // typed failure answers as an internal error carrying the same text
-          // vocabulary the tools use — one mapper, both channels.
+          yield* annotateRequestFailure(outcome.failure)
           return yield* new InternalError({ message: failureText(outcome.failure) })
         }
         // oxlint-disable-next-line effect/noGlobals -- MCP resource contents are JSON text by protocol definition
         return JSON.stringify(outcome.success, null, 2)
       }).pipe(
         Effect.provideContext(services),
-        Effect.catchDefect(() =>
-          Effect.fail(new InternalError({ message: TOOL_FAILED_MESSAGE }))
+        Effect.catchDefect((defect) =>
+          recordMcpDefect(defect).pipe(
+            Effect.andThen(
+              Effect.fail(new InternalError({ message: TOOL_FAILED_MESSAGE }))
+            )
+          )
         )
       )
     })

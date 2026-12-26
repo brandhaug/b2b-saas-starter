@@ -53,10 +53,7 @@ function EmailVerificationBannerContent({
 
   if (sent) {
     return (
-      // `role="status"`, not the default `alert`: this text is on the page
-      // from first paint, and an assertive live region interrupts on load.
-      // (An <output> element is form-result semantics — wrong here.)
-      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- see above
+      // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- Announce a requested resend politely without interrupting the user.
       <Alert role="status">
         <AlertDescription>{m.workspace_verification_sent({ email })}</AlertDescription>
       </Alert>

@@ -23,6 +23,7 @@ import {
   TWO_FACTOR_REQUIRED_ERROR_CODE,
   twoFactorRequiredMessage
 } from '@/lib/two-factor-refusal'
+import { AuthEmailField } from '@/components/auth/auth-email-field'
 import { FormTextField } from '@/components/form-text-field'
 import { useTurnstileChallenge } from '@/components/auth/turnstile-challenge'
 import { Button } from '@/components/ui/button'
@@ -97,20 +98,6 @@ function wasRefusedForSso(error: unknown): boolean {
 }
 // oxlint-enable anti-slop/no-unknown-parameters, anti-slop/no-runtime-typeof
 
-// One message for every outcome, by design: the send endpoint answers
-// identically whether or not the email exists (account enumeration defense),
-// and the screen must not know more than the endpoint does.
-
-/**
- * The credential sign-in's outcome ladder, in the one order the hops chain:
- * domain-routed SSO first (ADR 0069) — the password path is never attempted
- * when the email's domain routes; then the credential exchange itself, whose
- * `sso_required` refusal surfaces as guidance rather than a bare failure;
- * then the two-factor challenge hop (carrying the MCP client's signed OAuth
- * query when there is one); then an OAuth continuation; and finally the
- * redirect target. Every dead end reports through exactly one of the two
- * callbacks; every hop that leaves the page navigates itself.
- */
 async function applySignInOutcome({
   email,
   password,
@@ -236,12 +223,7 @@ function SignInPageContent({
   turnstileSiteKey = null
 }: {
   readonly redirect?: string | undefined
-  /**
-   * The `?error=` code a refusal hop landed with. `two_factor_required` (the
-   * magic-link gate's redirect for a TOTP-enabled account) renders the
-   * guidance notice; anything else is not this page's vocabulary and renders
-   * nothing rather than a guess.
-   */
+  /** Known refusal codes give two-factor or social account linking guidance. */
   readonly searchError?: string | undefined
   /** Active provider ids from the loader; empty renders no provider buttons. */
   readonly socialProviders?: ReadonlyArray<SocialProviderId>
@@ -305,6 +287,7 @@ function SignInPageContent({
           report: setSubmitError,
           missingMessage: m.complete_bot_check_link()
         })
+        // Keep the same confirmation whether or not the address belongs to an account.
         if (sent) {
           setStage('link-sent')
         }
@@ -367,20 +350,7 @@ function SignInPageContent({
       >
         <>
           <linkForm.Field name="email" validators={{ onChange: emailValidator }}>
-            {(field) => (
-              <FormTextField
-                name={field.name}
-                label={m.form_email()}
-                type="email"
-                placeholder={m.email_placeholder()}
-                autoComplete="email"
-                value={field.state.value}
-                errors={field.state.meta.errors}
-                onBlur={field.handleBlur}
-                onChange={field.handleChange}
-                required
-              />
-            )}
+            {(field) => <AuthEmailField field={field} />}
           </linkForm.Field>
           {challenge.widget}
           <Button
@@ -448,22 +418,7 @@ function SignInPageContent({
       ) : null}
 
       <passwordForm.Field name="email" validators={{ onChange: emailValidator }}>
-        {(field) => (
-          <FormTextField
-            name={field.name}
-            label={m.form_email()}
-            type="email"
-            placeholder={m.email_placeholder()}
-            // `webauthn` must be the LAST autocomplete token for the
-            // browser's conditional UI to offer passkeys on this field.
-            autoComplete="email webauthn"
-            value={field.state.value}
-            errors={field.state.meta.errors}
-            onBlur={field.handleBlur}
-            onChange={field.handleChange}
-            required
-          />
-        )}
+        {(field) => <AuthEmailField field={field} passkeys />}
       </passwordForm.Field>
 
       <passwordForm.Field name="password" validators={{ onChange: passwordValidator }}>

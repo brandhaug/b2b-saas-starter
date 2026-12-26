@@ -54,7 +54,8 @@ export type AssistantDirectoryInterface = {
   readonly fence: (
     scope: ConversationDeletionScope
   ) => Effect.Effect<void, CapabilityUnavailable>
-  readonly pendingCleanup: (
+  /** Rotate a bounded batch to the back of the cleanup queue before calling its hosts. */
+  readonly takePendingCleanup: (
     limit?: number
   ) => Effect.Effect<ReadonlyArray<ConversationDirectoryEntry>, CapabilityUnavailable>
   readonly completeCleanup: (id: string) => Effect.Effect<void, CapabilityUnavailable>
@@ -83,7 +84,7 @@ export type ConversationInvalidationBinding = (
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `assistant_conversations_cleanup_idx` on (`deleted_at`, `cleaned_at`)
- *   backs the `pendingCleanup` deleted-not-yet-cleaned scan (migration
+ *   backs the `takePendingCleanup` deleted-not-yet-cleaned scan (migration
  *   `20260915114634_friendly_madame_hydra`).
  * - the directory writes in `directory.live.ts` guard the fence with
  *   `deleted_at is null` and cleanup with `deleted_at is not null and

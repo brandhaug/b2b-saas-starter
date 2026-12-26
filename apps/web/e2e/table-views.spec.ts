@@ -1,3 +1,5 @@
+import assert from 'node:assert/strict'
+import { waitForHydration } from './hydration'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 async function choose(page: Page, trigger: Locator, option: string) {
@@ -9,9 +11,7 @@ test('members table filters support all and any matching and survive reload/back
   page
 }, testInfo) => {
   await page.goto('/demo/members')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Role', exact: true }).click()
   const member = page.getByRole('radio', { name: 'member', exact: true })
   await expect(member).not.toBeChecked()
@@ -47,9 +47,7 @@ test('table sort priorities persist and the mobile filter popup fits the viewpor
 }, testInfo) => {
   await page.setViewportSize({ width: 360, height: 740 })
   await page.goto('/demo/members')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: /^Sort/ }).click()
   const sortDialog = page.getByRole('dialog', { name: 'Sort' })
   await sortDialog.getByRole('button', { name: 'Add sort' }).click()
@@ -72,10 +70,7 @@ test('table sort priorities persist and the mobile filter popup fits the viewpor
   await expect(rows.nth(1)).toContainText('Martin Brandhaug')
   await expect(page).toHaveURL(/tableViews=/)
   const sortBox = await sortDialog.boundingBox()
-  expect(sortBox).not.toBeNull()
-  if (sortBox === null) {
-    return
-  }
+  assert(sortBox, 'The sort dialog must have a bounding box')
   expect(sortBox.x + sortBox.width).toBeLessThanOrEqual(360)
   expect(sortBox.y + sortBox.height).toBeLessThanOrEqual(740)
   await testInfo.attach('members-mobile-sort', {
@@ -85,9 +80,7 @@ test('table sort priorities persist and the mobile filter popup fits the viewpor
   await page.reload()
   await expect(rows.nth(0)).toContainText('Demo Admin')
   await expect(rows.nth(1)).toContainText('Martin Brandhaug')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: /^Sort/ }).click()
   await expect(sortDialog.getByRole('combobox', { name: 'Field' })).toHaveText([
     /^Name/,
@@ -103,9 +96,7 @@ test('text filters keep focus and the selected operator, then clear persisted fi
   page
 }) => {
   await page.goto('/demo/members')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Name', exact: true }).click()
   await choose(page, page.getByRole('combobox', { name: 'Operator' }), 'Is')
   const value = page.getByRole('textbox', { name: 'Value' })
@@ -126,9 +117,7 @@ test('text filters keep focus and the selected operator, then clear persisted fi
   await page.reload()
   await expect(page.getByText('Product Engineer', { exact: true })).toBeVisible()
   await expect(page.getByText('Demo Admin', { exact: true })).toBeHidden()
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Clear all', exact: true }).click()
   await expect(page).not.toHaveURL(/tableViews=/)
   await page.reload()

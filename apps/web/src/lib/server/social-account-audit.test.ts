@@ -1,21 +1,13 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { executeSql } from '@/test/seeded-worker-env'
+import { executeSql, seededD1 } from '@/test/seeded-worker-env'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { Effect } from 'effect'
 import { AuditEventLog } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import { runCapabilities } from '../capabilities'
 import {
-  accountAuditInput,
   makeSocialAccountAuditHooks,
   type RunAccountAudit
 } from './social-account-audit'
-
-// The adapter is driven through the injected runner (the same port shape
-// `auth-audit` tests use). The runner is the app's own, over the seeded D1, so
-// the assertions read back what the hook actually recorded.
-function runAudit(effect: Parameters<RunAccountAudit>[0]) {
-  return runCapabilities(effect)
-}
 
 async function accountEvents() {
   const events = await runCapabilities(
@@ -30,7 +22,7 @@ beforeEach(() =>
 
 describe('makeSocialAccountAuditHooks', () => {
   it('records auth.account_linked for a social provider, attributed and naming the provider', async () => {
-    const hooks = makeSocialAccountAuditHooks(runAudit)
+    const hooks = makeSocialAccountAuditHooks()
 
     await hooks.onAccountLinked({
       providerId: 'github',
@@ -43,10 +35,24 @@ describe('makeSocialAccountAuditHooks', () => {
       eventType: 'auth.account_linked',
       targetType: 'user'
     })
+    const persisted = await seededD1
+      .prepare(
+        "SELECT workspace_id,actor_type,actor_user_id,event_type,target_type,target_id,metadata FROM audit_events WHERE event_type = 'auth.account_linked'"
+      )
+      .first()
+    expect(persisted).toEqual({
+      workspace_id: null,
+      actor_type: 'user',
+      actor_user_id: 'usr_demo',
+      event_type: 'auth.account_linked',
+      target_type: 'user',
+      target_id: 'usr_demo',
+      metadata: JSON.stringify({ provider: 'github' })
+    })
   })
 
   it('records auth.account_unlinked on the delete hook', async () => {
-    const hooks = makeSocialAccountAuditHooks(runAudit)
+    const hooks = makeSocialAccountAuditHooks()
 
     await hooks.onAccountUnlinked({
       providerId: 'google',
@@ -60,7 +66,7 @@ describe('makeSocialAccountAuditHooks', () => {
   })
 
   it('skips credential accounts — that lifecycle has its own audit row', async () => {
-    const hooks = makeSocialAccountAuditHooks(runAudit)
+    const hooks = makeSocialAccountAuditHooks()
 
     await hooks.onAccountLinked({
       providerId: 'credential',
@@ -83,24 +89,5 @@ describe('makeSocialAccountAuditHooks', () => {
     await expect(
       hooks.onAccountLinked({ providerId: 'github', userId: UserId.make('usr_demo') })
     ).resolves.toBeUndefined()
-  })
-})
-
-describe('accountAuditInput', () => {
-  it('is system-level and names the user and provider', () => {
-    expect(
-      accountAuditInput('auth.account_linked', {
-        providerId: 'github',
-        userId: UserId.make('usr_demo')
-      })
-    ).toEqual({
-      workspaceId: null,
-      actorType: 'user',
-      actorUserId: 'usr_demo',
-      eventType: 'auth.account_linked',
-      targetType: 'user',
-      targetId: 'usr_demo',
-      metadata: { provider: 'github' }
-    })
   })
 })

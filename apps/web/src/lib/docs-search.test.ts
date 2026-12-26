@@ -54,6 +54,6 @@ describe('documentation search', () => {
       'setup'
     )[0]
     expect(result?.excerpt.length).toBeLessThanOrEqual(242)
-    expect(result?.excerpt).toContain('setup')
+    expect(result?.excerpt).toContain('<script>literal</script> setup')
   })
 })

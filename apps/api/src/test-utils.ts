@@ -19,15 +19,36 @@ import { Sse } from 'effect/encoding'
 import { expect } from 'vite-plus/test'
 import { type ApiEnv } from './env.ts'
 import { buildWebHandler } from './http.ts'
-import { mcpRegistrations } from './mcp.ts'
+import { HttpRouter } from 'effect/http'
+import { createLocalJWKSet, exportJWK, generateKeyPair } from 'jose'
+import { mcpProtocolLayer, mcpRegistrations } from './mcp.ts'
 import { CurrentMcpRequest } from './mcp-credential-gate.ts'
-import { makeOAuthTokenVerifierLayer } from './oauth-access-token.ts'
+import {
+  makeOAuthTokenVerifierLayer,
+  makeOAuthTokenVerifier,
+  OAuthTokenVerifier
+} from './oauth-access-token.ts'
 import { verifyMcpCredential } from './mcp-caller.ts'
 
 /**
  * Shared helpers for the API worker's protocol-driving tests. Imported by
  * `*.test.ts` only — nothing in the worker itself reaches for this module.
  */
+
+export function execute(sql: string, ...values: ReadonlyArray<string | number>) {
+  return Effect.flatMap(TestD1, (db) =>
+    Effect.promise(() =>
+      db
+        .prepare(sql)
+        .bind(...values)
+        .run()
+    )
+  )
+}
+
+export function send(request: Request) {
+  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
+}
 
 type WebHandler = (request: Request) => Promise<Response>
 
@@ -137,6 +158,56 @@ export const readyExport = Effect.fn('ApiTest.readyExport')(function* (
   return requested.id
 })
 
+const toolEnvelope = Schema.Struct({
+  result: Schema.Struct({
+    isError: Schema.optional(Schema.Boolean),
+    content: Schema.Array(
+      Schema.Struct({ type: Schema.Literal('text'), text: Schema.String })
+    ),
+    structuredContent: Schema.optional(Schema.Json)
+  })
+})
+
+export function callMcpTool(
+  client: ReturnType<typeof mcpClient>,
+  name: string,
+  args: Schema.Json = {}
+) {
+  return Effect.promise(() => client.rpc('tools/call', { name, arguments: args })).pipe(
+    Effect.flatMap((response) => jsonBody(response, toolEnvelope)),
+    Effect.map((body) => body.result)
+  )
+}
+
+export const signedMcpServer = Effect.gen(function* () {
+  const DB = yield* TestD1
+  const issuer = 'https://issuer.test/api/auth'
+  const audience = 'https://api.test/mcp'
+  const keys = yield* Effect.promise(() => generateKeyPair('EdDSA'))
+  const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
+  const verifier = Layer.succeed(OAuthTokenVerifier)(
+    makeOAuthTokenVerifier({ issuer, audience }, createLocalJWKSet({ keys: [jwk] }))
+  )
+  const server = yield* Effect.acquireRelease(
+    Effect.sync(() =>
+      HttpRouter.toWebHandler(
+        mcpProtocolLayer({ DB }).pipe(
+          Layer.provide(
+            Layer.mergeAll(
+              selectCapabilitiesLayer({ DB }),
+              verifier,
+              Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
+            )
+          )
+        ),
+        { disableLogger: true }
+      )
+    ),
+    (active) => Effect.promise(() => active.dispose())
+  )
+  return { issuer, audience, privateKey: keys.privateKey, handler: server.handler }
+})
+
 const decodeJsonObject = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.JsonObject)
 )
@@ -208,7 +279,7 @@ export function mcpClient(
   let sessionId: string | undefined
 
   // oxlint-disable-next-line anti-slop/no-unknown-parameters -- the client writes raw JSON-RPC envelopes; it is the wire format's encoder, and the server under test is the decoder
-  function send(method: string, payload: unknown): Promise<Response> {
+  function sendRpc(method: string, payload: unknown): Promise<Response> {
     const headers = new Headers({
       authorization,
       'content-type': 'application/json',
@@ -231,7 +302,7 @@ export function mcpClient(
   return {
     initialize() {
       nextId += 1
-      return send('initialize', {
+      return sendRpc('initialize', {
         jsonrpc: '2.0',
         id: nextId,
         method: 'initialize',
@@ -256,12 +327,12 @@ export function mcpClient(
     rpc(method: string, params?: unknown) {
       nextId += 1
       if (params === undefined) {
-        return send(method, { jsonrpc: '2.0', id: nextId, method })
+        return sendRpc(method, { jsonrpc: '2.0', id: nextId, method })
       }
-      return send(method, { jsonrpc: '2.0', id: nextId, method, params })
+      return sendRpc(method, { jsonrpc: '2.0', id: nextId, method, params })
     },
     notify(method: string) {
-      return send(method, { jsonrpc: '2.0', method })
+      return sendRpc(method, { jsonrpc: '2.0', method })
     }
   }
 }

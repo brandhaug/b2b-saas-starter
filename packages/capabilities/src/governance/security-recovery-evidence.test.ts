@@ -9,7 +9,6 @@ import { describe, expect, vi } from 'vite-plus/test'
 import {
   makeHttpSecurityEvidenceSink,
   recordSecurityEvidence,
-  revokeWithEvidence,
   type SecurityEvidenceInput,
   type SecurityEvidenceRecord
 } from './security-recovery-evidence'
@@ -24,39 +23,16 @@ async function failing(): Promise<void> {
 }
 
 describe('security recovery evidence', () => {
-  it.live('revokes before writing evidence and succeeds when the sink is healthy', () =>
-    Effect.gen(function* () {
-      const order: Array<string> = []
-      const result = yield* revokeWithEvidence(
-        Effect.sync(() => {
-          order.push('revoke')
-          return true
-        }),
-        input,
-        {
-          append: async () => {
-            order.push('append')
-          },
-          reportGap: async () => {
-            order.push('gap')
-          }
-        }
-      )
-      expect(result).toEqual({ revoked: true, evidence: 'recorded' })
-      expect(order).toEqual(['revoke', 'append'])
-    })
-  )
-
-  it.live('keeps urgent revocation successful when evidence persistence fails', () =>
+  it.live('alerts on a failed evidence append', () =>
     Effect.gen(function* () {
       const reportGap = vi.fn(async () => undefined)
-      const result = yield* revokeWithEvidence(Effect.succeed(true), input, {
+      const result = yield* recordSecurityEvidence(input, {
         append: async () => {
           throw new Error('independent store unavailable')
         },
         reportGap
       })
-      expect(result).toEqual({ revoked: true, evidence: 'gap' })
+      expect(result).toBe('gap')
       expect(reportGap).toHaveBeenCalledWith({
         evidenceId: expect.stringMatching(/^sec_/),
         kind: 'api_token_revoked',
@@ -79,7 +55,7 @@ describe('security recovery evidence', () => {
         for (const reportGap of [async () => undefined, failing]) {
           yield* withRequestScope(
             { service: 'api', event: 'api.request' },
-            revokeWithEvidence(Effect.succeed(true), input, {
+            recordSecurityEvidence(input, {
               append: failing,
               reportGap
             })
@@ -95,18 +71,6 @@ describe('security recovery evidence', () => {
           expect(event).not.toHaveProperty('causeTag')
         }
       })
-  )
-
-  it.live('does not create evidence when there was nothing to revoke', () =>
-    Effect.gen(function* () {
-      const append = vi.fn(async () => undefined)
-      const result = yield* revokeWithEvidence(Effect.succeed(false), input, {
-        append,
-        reportGap: async () => undefined
-      })
-      expect(result).toEqual({ revoked: false, evidence: 'not_needed' })
-      expect(append).not.toHaveBeenCalled()
-    })
   )
 
   it.effect('does not follow a redirect from the evidence sink', () => {

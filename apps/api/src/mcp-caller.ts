@@ -209,7 +209,7 @@ export function mcpCallerPolicy<K extends McpCallerKind>(caller: McpCallerOf<K>)
  * starter's own claims; anything else is an API Token and takes exactly the
  * path REST's `verifyToken` takes. The REST groups do not call this: OAuth is
  * for interactive clients, and the contract's `BearerAuth` stays token-only.
- * Resolved again for each write, including batched tool calls.
+ * Each write re-verifies its credential.
  */
 export const verifyMcpCredential = Effect.fn('Mcp.verifyCredential')(function* (
   bearer: string | null

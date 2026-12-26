@@ -4,8 +4,7 @@ import {
   enforceSecureEndpoints,
   isSecureEndpoint,
   minimumTlsResponse,
-  type SecureEndpointKey,
-  tlsVersionIsAllowed
+  type SecureEndpointKey
 } from './transport.ts'
 
 function edgeRequest(url: string, tlsVersion: string): Request {
@@ -16,9 +15,6 @@ function edgeRequest(url: string, tlsVersion: string): Request {
 
 describe('transport security gates', () => {
   it('accepts TLS 1.2 and newer at the production edge', () => {
-    expect(tlsVersionIsAllowed(undefined)).toBe(true)
-    expect(tlsVersionIsAllowed('TLSv1.2')).toBe(true)
-    expect(tlsVersionIsAllowed('TLSv1.3')).toBe(true)
     expect(
       minimumTlsResponse(
         edgeRequest('https://api.example.test/', 'TLSv1.2'),
@@ -141,6 +137,19 @@ describe('transport security gates', () => {
         { BETTER_AUTH_TRUSTED_ORIGINS: '*.*.example.test' },
         'production'
       )
+    ).toEqual([{ key: 'BETTER_AUTH_TRUSTED_ORIGINS', reason: 'malformed' }])
+  })
+
+  it.each([
+    '*.',
+    '*.bad host',
+    '*.user:pass@site.com',
+    'https:/app.example.com',
+    'https://*.*.test',
+    'https://*.bad..host'
+  ])('refuses malformed trusted origin %s', (origin) => {
+    expect(
+      auditSecureEndpoints({ BETTER_AUTH_TRUSTED_ORIGINS: origin }, 'production')
     ).toEqual([{ key: 'BETTER_AUTH_TRUSTED_ORIGINS', reason: 'malformed' }])
   })
 

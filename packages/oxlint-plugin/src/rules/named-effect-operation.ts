@@ -1,5 +1,10 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
-import { getPropertyName, getStringValue, unwrapExpression } from '../internal/ast.ts'
+import {
+  definitionOf,
+  memberName,
+  getStringValue,
+  unwrapExpression
+} from '../internal/ast.ts'
 import { isEffectImport } from '../internal/effect-import.ts'
 
 export default defineRule({
@@ -17,10 +22,7 @@ export default defineRule({
         if (member?.type !== 'MemberExpression') {
           return
         }
-        let method = getPropertyName(member.property)
-        if (member.computed) {
-          method = getStringValue(member.property)
-        }
+        const method = memberName(member)
         if (method !== 'fn' && method !== 'fnUntraced') {
           return
         }
@@ -28,10 +30,7 @@ export default defineRule({
         if (namespace?.type !== 'Identifier') {
           return
         }
-        const reference = context.sourceCode
-          .getScope(namespace)
-          .references.find((candidate) => candidate.identifier === namespace)
-        const definition = reference?.resolved?.defs[0]
+        const definition = definitionOf(context.sourceCode, namespace)
         if (definition?.type !== 'ImportBinding' || !isEffectImport(definition.node)) {
           return
         }

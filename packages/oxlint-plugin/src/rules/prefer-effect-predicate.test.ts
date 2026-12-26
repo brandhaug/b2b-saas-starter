@@ -32,10 +32,22 @@ describe('starter/prefer-effect-predicate', () => {
 
 			export const isEmpty = (value: string) => value === ''
 
-			export const kept = Predicate.isNotNullable
+			export const kept = Predicate.isNotNullish
 		`
   )
 
+  for (const [comparison, guard] of [
+    ['!== undefined', 'isNotUndefined'],
+    ['=== undefined', 'isUndefined'],
+    ['!= null', 'isNotNullish'],
+    ['== undefined', 'isNullish']
+  ] as const) {
+    rule.invalid(
+      `matches ${comparison}`,
+      `import {Predicate} from 'effect'; const test = x => x ${comparison}`,
+      (messages) => assert.include(messages, `Predicate.${guard}`)
+    )
+  }
   rule.invalid(
     'reports an arrow predicate bound to a const',
     `
@@ -43,11 +55,11 @@ describe('starter/prefer-effect-predicate', () => {
 
 			export const isPresent = (value: string | null) => value !== null
 
-			export const kept = Predicate.isNotNullable
+			export const kept = Predicate.isNotNullish
 		`,
     (messages) => {
       assert.match(messages, /Avoid hand-written nullish predicates/)
-      assert.match(messages, /Predicate\.isNotNull or Predicate\.isNotNullable/)
+      assert.match(messages, /Predicate\.isNotNull\b/)
     }
   )
 
@@ -58,10 +70,10 @@ describe('starter/prefer-effect-predicate', () => {
 
 			export const isAbsent = (value: string | null) => value === null
 
-			export const kept = Predicate.isNotNullable
+			export const kept = Predicate.isNotNullish
 		`,
     (messages) => {
-      assert.match(messages, /Predicate\.isNull or Predicate\.isNullable/)
+      assert.match(messages, /Predicate\.isNull\b/)
       assert.notMatch(messages, /isNotNull/)
     }
   )
@@ -75,7 +87,7 @@ describe('starter/prefer-effect-predicate', () => {
 
 			export const names = items.filter((item) => item !== undefined)
 
-			export const kept = Predicate.isNotNullable
+			export const kept = Predicate.isNotNullish
 		`
   )
 
@@ -88,7 +100,7 @@ describe('starter/prefer-effect-predicate', () => {
 				return null !== value
 			}
 
-			export const kept = Predicate.isNotNullable
+			export const kept = Predicate.isNotNullish
 		`
   )
 })

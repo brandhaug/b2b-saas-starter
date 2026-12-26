@@ -1,4 +1,4 @@
-import { type UserId } from '@b2b-saas-starter/db/ids'
+import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import {
   AuditEventLog,
   type RecordAuditEventInput
@@ -27,20 +27,7 @@ import { type RunAuditCapabilities } from './shared'
  */
 
 /** The SSO callback shapes: OIDC redirect-back and the SAML ACS. */
-export function ssoCallbackProviderId(exchange: {
-  readonly method: string
-  readonly pathname: string
-}): string | null {
-  const oidc = /\/api\/auth\/sso\/callback\/([^/]+)$/.exec(exchange.pathname)
-  if (oidc !== null) {
-    return decodeURIComponent(oidc[1] ?? '')
-  }
-  const acs = /\/api\/auth\/sso\/saml2\/sp\/acs\/([^/]+)$/.exec(exchange.pathname)
-  if (acs !== null) {
-    return decodeURIComponent(acs[1] ?? '')
-  }
-  return null
-}
+const callbackPath = /^\/api\/auth\/sso\/(?:callback|saml2\/sp\/acs)\/([^/]+)$/
 
 /** A redirect without an `error` param is the plugin's success shape. */
 function callbackFailed(response: Response): boolean {
@@ -59,21 +46,34 @@ export const recordSsoSignInAudit = Effect.fn('AuthAudit.recordSsoSignIn')(funct
   response: Response,
   run: RunAuditCapabilities = runCapabilities
 ): Effect.fn.Return<void, never, Scope.Scope> {
-  const providerId = ssoCallbackProviderId(exchange)
+  const pathId = callbackPath.exec(exchange.pathname)?.[1]
+  if (pathId === undefined) {
+    return
+  }
+  const providerId = yield* Effect.try(() => decodeURIComponent(pathId)).pipe(
+    Effect.catch(() =>
+      annotateWideEvent({ skipReason: 'sso_audit_invalid_provider' }).pipe(
+        Effect.as(null)
+      )
+    )
+  )
   if (providerId === null) {
     return
   }
 
-  // The workspace the connection belongs to scopes the event; an unknown
-  // provider (a row deleted mid-flight, or a capability hiccup) still
-  // records, unscoped — the `then` fallback folds a rejection into null.
-  const workspaceId = yield* Effect.promise(() =>
+  // Preserve an unscoped event for a missing provider or failed lookup.
+  const provider = yield* Effect.tryPromise(() =>
     runCapabilities(
       Effect.flatMap(SsoConnections, (sso) => sso.resolveProvider(providerId))
     )
-      .then((provider) => (Option.isSome(provider) ? provider.value.workspaceId : null))
-      .catch(() => null)
+  ).pipe(
+    Effect.catch(() =>
+      annotateWideEvent({ auditFailureReason: 'sso_provider_lookup_failed' }).pipe(
+        Effect.as(Option.none())
+      )
+    )
   )
+  const workspaceId = Option.getOrNull(provider)?.workspaceId ?? null
 
   if (callbackFailed(response)) {
     yield* writeAndReport(run, {
@@ -93,36 +93,26 @@ export const recordSsoSignInAudit = Effect.fn('AuthAudit.recordSsoSignIn')(funct
   if (cookie === null) {
     return
   }
-  const attributed = yield* Effect.promise(() => readResponseSession(cookie))
+  const attributed = yield* Effect.tryPromise(() => readSessionForCookie(cookie)).pipe(
+    Effect.catch(() =>
+      annotateWideEvent({ skipReason: 'sso_audit_session_read_failed' }).pipe(
+        Effect.as(null)
+      )
+    )
+  )
   if (attributed === null) {
     return
   }
   yield* writeAndReport(run, {
     workspaceId,
-    actorUserId: attributed.userId,
+    actorUserId: attributed.user.id,
     actorType: 'user',
     eventType: 'auth.sso_sign_in',
     targetType: 'session',
-    targetId: attributed.sessionId,
+    targetId: attributed.session.id,
     metadata: { providerId }
   })
 })
-
-/** The actor an SSO callback's response signed in, read from the cookie it set. */
-function readResponseSession(cookie: string): Promise<{
-  readonly userId: UserId
-  readonly sessionId: string
-} | null> {
-  return (
-    readSessionForCookie(cookie)
-      .then((session) =>
-        session ? { userId: session.user.id, sessionId: session.session.id } : null
-      )
-      // A failed session read records nothing rather than failing the exchange;
-      // the wide event already carries the callback's outcome.
-      .catch(() => null)
-  )
-}
 
 /**
  * Best-effort by contract (a D1 hiccup must not fail an auth response the

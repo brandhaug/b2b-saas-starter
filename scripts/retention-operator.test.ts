@@ -12,6 +12,8 @@ const NOW = new Date('2026-09-07T12:00:00.000Z')
 describe('retention operator CLI', () => {
   let database: TestD1
   let directory: string
+  let artifactPath: string
+  const previewOutput: Array<string> = []
 
   // oxlint-disable-next-line effect/noTestLifecycleHooks -- one real workerd instance is shared because startup dominates this operator suite
   beforeAll(async () => {
@@ -36,6 +38,21 @@ describe('retention operator CLI', () => {
         '2026-01-01T00:00:00.000Z'
       )
       .run()
+    artifactPath = join(directory, 'preview.json')
+
+    await runOperator(
+      ['preview', '--local', '--output', artifactPath],
+      {
+        RETENTION_CLEANUP_ENABLED: 'true',
+        RETENTION_POLICY_TARGET: 'stale-shell-target',
+        RETENTION_RECOVERY_VERIFIED: 'true',
+        RETENTION_EMAIL_DAYS: '31',
+        RETENTION_POLICY_APPROVAL_DIGEST: 'stale',
+        RETENTION_PREVIEW_DIGEST: 'stale',
+        RETENTION_RECOVERY_EVIDENCE: 'earlier-drill'
+      },
+      dependencies(previewOutput)
+    )
   }, 30_000)
 
   // oxlint-disable-next-line effect/noTestLifecycleHooks -- closes the shared workerd instance and temporary artifacts
@@ -53,25 +70,9 @@ describe('retention operator CLI', () => {
   }
 
   it('runs the Live retention preview and writes a sanitized, target-bound artifact', async () => {
-    const artifactPath = join(directory, 'preview.json')
-    const output: Array<string> = []
-
-    await runOperator(
-      ['preview', '--local', '--output', artifactPath],
-      {
-        RETENTION_CLEANUP_ENABLED: 'true',
-        RETENTION_RECOVERY_VERIFIED: 'true',
-        RETENTION_EMAIL_DAYS: '31',
-        RETENTION_POLICY_APPROVAL_DIGEST: 'stale',
-        RETENTION_PREVIEW_DIGEST: 'stale',
-        RETENTION_RECOVERY_EVIDENCE: 'earlier-drill'
-      },
-      dependencies(output)
-    )
-
     const artifactText = await readFile(artifactPath, 'utf8')
     const artifact = JSON.parse(artifactText)
-    const summary = JSON.parse(output.join(''))
+    const summary = JSON.parse(previewOutput.join(''))
     expect(artifact).toMatchObject({
       schema: 1,
       kind: 'retention-preview',
@@ -108,7 +109,6 @@ describe('retention operator CLI', () => {
   })
 
   it('requires exact policy and target confirmation before emitting deployable env', async () => {
-    const artifactPath = join(directory, 'preview.json')
     const artifact = JSON.parse(await readFile(artifactPath, 'utf8'))
     const output: Array<string> = []
 
@@ -161,18 +161,22 @@ describe('retention operator CLI', () => {
     ).rejects.toThrow('target confirmation')
   })
 
-  it('rejects expired previews and malformed policy env before opening D1', async () => {
-    const artifactPath = join(directory, 'expired-preview.json')
-    const artifact = JSON.parse(await readFile(join(directory, 'preview.json'), 'utf8'))
-    artifact.expiresAt = '2026-09-07T11:59:59.999Z'
-    await writeFile(artifactPath, `${JSON.stringify(artifact)}\n`)
-
+  it.each(['expiry', 'inverted'])('rejects %s approval windows', async (scenario) => {
+    const artifact = JSON.parse(await readFile(artifactPath, 'utf8'))
+    let path = artifactPath
+    let now = new Date(artifact.expiresAt)
+    if (scenario === 'inverted') {
+      path = join(directory, 'inverted-preview.json')
+      now = NOW
+      artifact.expiresAt = '2026-09-07T11:59:59.999Z'
+      await writeFile(path, JSON.stringify(artifact))
+    }
     await expect(
       runOperator(
         [
           'approve',
           '--artifact',
-          artifactPath,
+          path,
           '--confirm',
           artifact.policyDigest,
           '--confirm-target',
@@ -181,10 +185,12 @@ describe('retention operator CLI', () => {
           'restore-drill/prod-2026-09-07.json'
         ],
         {},
-        dependencies([])
+        dependencies([], now)
       )
     ).rejects.toThrow('expired')
+  })
 
+  it('rejects malformed policy env before opening D1', async () => {
     let opened = false
     await expect(
       runOperator(

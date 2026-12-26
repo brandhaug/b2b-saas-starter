@@ -30,6 +30,7 @@
     // a direct dependency in packages without their own test config.
     "infra/*.test.ts",
     "packages/*/src/**/*.test.ts",
+    "packages/capabilities/src/branded-identities.typecheck.ts",
     // The network-refusal regression launches this isolated Vitest subprocess.
     "packages/ai/test/network-fixture.config.ts",
     "packages/ai/test/network.case.ts",

@@ -36,22 +36,22 @@ it.effect('inlines the email palette and pixel spacing for translated long names
 describe.each([
   {
     locale: 'en',
-    singular: '1 workspace',
-    plural: '2 workspaces',
+    deleted: ['1 workspace was deleted.', '2 workspaces were deleted.'],
+    left: ['You left 1 workspace.', 'You left 2 workspaces.'],
     incorrect: '1 workspaces'
   },
   {
     locale: 'nb',
-    singular: '1 arbeidsområde',
-    plural: '2 arbeidsområder',
+    deleted: ['1 arbeidsområde ble slettet.', '2 arbeidsområder ble slettet.'],
+    left: ['Du forlot 1 arbeidsområde.', 'Du forlot 2 arbeidsområder.'],
     incorrect: '1 arbeidsområder'
   }
 ] satisfies ReadonlyArray<{
   locale: Locale
-  singular: string
-  plural: string
+  deleted: Array<string>
+  left: Array<string>
   incorrect: string
-}>)('account receipts in $locale', ({ locale, singular, plural, incorrect }) => {
+}>)('account receipts in $locale', ({ locale, deleted, left, incorrect }) => {
   it.effect('handles deleted and left counts independently', () =>
     Effect.gen(function* () {
       for (const counts of [
@@ -61,8 +61,8 @@ describe.each([
         const text = yield* Effect.promise(() =>
           render(AccountDeletedEmail({ ...counts, locale }), { plainText: true })
         )
-        expect(text).toContain(singular)
-        expect(text).toContain(plural)
+        expect(text).toContain(deleted[counts.workspacesDeleted - 1])
+        expect(text).toContain(left[counts.workspacesLeft - 1])
         expect(text).not.toContain(incorrect)
       }
     })

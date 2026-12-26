@@ -1,6 +1,8 @@
 // Telemetry accepts unknown SDK values. Only primitive, explicitly allowed fields leave this module.
 // oxlint-disable anti-slop/no-runtime-typeof
 
+import { Predicate, Result } from 'effect'
+
 const OMITTED = '[omitted]'
 
 /** Code-owned labels only. URLs, query strings, whitespace and email addresses are rejected. */
@@ -22,6 +24,8 @@ const countFields = new Set([
   'billingFailureCount',
   'billingUnresolvedMs',
   'billingDriftCount',
+  'billingConflictCount',
+  'billingDelayedCount',
   'consecutiveFailures',
   'candidates',
   'digests',
@@ -30,6 +34,7 @@ const countFields = new Set([
 ])
 
 const publicationFailureFields = new Set([
+  'apiTokenLastUsed',
   'webhookPublish',
   'webhookDeadLetterNotification',
   'seatSyncPublish',
@@ -43,7 +48,7 @@ const providerReasonFields = new Map<string, ReadonlySet<string>>([
   ['securityEvidence', new Set(['gap', 'gap_alert_failed'])],
   [
     'notificationEmailEnqueueReason',
-    new Set(['preferences_unavailable', 'queue_rejected'])
+    new Set(['preferences_unavailable', 'recipients_unavailable', 'queue_rejected'])
   ],
   [
     'turnstileUnavailable',
@@ -173,7 +178,7 @@ const SUMMARY_MAX_LENGTH = 120
 const STACK_FRAME = /^at (?:.*\()?([^()\s]+):(\d+):(\d+)\)?$/
 // A source file name, after the directories are dropped. No query strings, no
 // data URLs, nothing that could carry a value.
-const SAFE_FRAME_FILE = /^[a-zA-Z0-9_.-]{1,80}$/
+const SAFE_FRAME_FILE = /^[a-zA-Z0-9_.-]{1,80}\.[cm]?[jt]sx?$/
 
 function topFrame(line: string): string | undefined {
   const match = STACK_FRAME.exec(line.trim())
@@ -187,30 +192,29 @@ function topFrame(line: string): string | undefined {
   return `${file}-${match[2]}-${match[3]}`
 }
 
-/**
- * What a defect is allowed to tell an error tracker: the thrown value's name
- * and the top stack frame, as `TypeError-queue-consumer.ts-118-9`.
- *
- * Deliberately NOT the message. A defect is any thrown value — including a
- * provider error whose text quotes the request that produced it — and no
- * syntactic rule separates `x is not a function` from a message carrying a
- * credential, so the message stays off the wire (ADR 0007). Name plus location
- * is what makes a defect findable, and it cannot carry customer data.
- *
- * The separator set is the one {@link diagnosticFields} accepts, so the
- * summary survives the scalar allowlist instead of being dropped by it.
- */
-export function diagnosticErrorSummary(pretty: string): string | undefined {
-  const lines = pretty.split('\n')
-  const name = diagnosticLabel(lines[0]?.split(':')[0]?.trim())
-  const frame = lines.map(topFrame).find((value) => value !== undefined)
-  if (name === OMITTED && frame === undefined) {
-    return undefined
-  }
-  if (frame === undefined) {
-    return name.slice(0, SUMMARY_MAX_LENGTH)
-  }
-  return `${name}-${frame}`.slice(0, SUMMARY_MAX_LENGTH)
+/** Only read a source location after matching the complete, possibly multiline error header. */
+export function diagnosticErrorSummary(defect: unknown): string | undefined {
+  // Even an Error's stack can be a throwing getter.
+  return Result.getOrUndefined(
+    Result.try(() => {
+      if (!Predicate.isError(defect)) {
+        return
+      }
+      const { name, message, stack } = defect
+      if (!/^[A-Za-z]{0,60}Error$/.test(name)) {
+        return
+      }
+      const header = `${[name, message].filter(Boolean).join(': ')}\n`
+      if (!stack?.startsWith(header)) {
+        return name
+      }
+      const frame = topFrame(stack.slice(header.length).split('\n', 1)[0] ?? '')
+      if (frame === undefined) {
+        return name
+      }
+      return `${name}-${frame}`.slice(0, SUMMARY_MAX_LENGTH)
+    })
+  )
 }
 
 /** No recursion into arbitrary annotations: nested errors, headers and customer data are omitted. */

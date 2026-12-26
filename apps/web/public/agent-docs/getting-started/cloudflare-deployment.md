@@ -2,7 +2,7 @@
 
 Deploy the starter to Cloudflare Workers, D1, Durable Objects, Queues, and Email Service using Alchemy.
 
-Canonical: /en/docs/getting-started/cloudflare-deployment
+Canonical: /docs/getting-started/cloudflare-deployment
 Source: apps/web/content/docs/getting-started/cloudflare-deployment.mdx
 Language: en
 

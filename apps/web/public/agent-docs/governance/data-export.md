@@ -2,7 +2,7 @@
 
 Request, download, and retain a workspace archive.
 
-Canonical: /en/docs/governance/data-export
+Canonical: /docs/governance/data-export
 Source: apps/web/content/docs/governance/data-export.mdx
 Language: en
 
@@ -49,6 +49,7 @@ The export queue and R2 bucket are an Optional Provider. Set `WORKSPACE_EXPORTS_
 ## Account data
 
 An export covers one workspace, not all data associated with a person. It excludes
-personal notifications and authentication records. A per-user export across
-workspaces is not implemented. [Account deletion](/agent-docs/governance/account-deletion.md)
-is a separate operation; it does not produce an archive.
+personal notifications and authentication records. Use [Personal data export](/agent-docs/governance/personal-data-export.md)
+in your account to download your own data across workspaces.
+[Account deletion](/agent-docs/governance/account-deletion.md) is a separate operation that
+does not produce an archive.

@@ -208,8 +208,6 @@ function makeApiLayer(env: ApiEnv): Layer.Layer<never, never, HttpRouter.HttpRou
 
   const api = HttpApiBuilder.layer(StarterApi, { openapiPath: '/openapi.json' }).pipe(
     Layer.provide(groups),
-    // The contract's bearer gate: declared in `packages/api`, implemented in
-    // `request-guards.ts`, attached to every group but `health`.
     Layer.provide(bearerAuth),
     Layer.provide(assistantBearerAuth),
     Layer.provide(HttpApiMiddleware.layerProblemDetails())
@@ -222,7 +220,6 @@ function makeApiLayer(env: ApiEnv): Layer.Layer<never, never, HttpRouter.HttpRou
     // capability layer, but a JSON-RPC wire shape the OpenAPI document must
     // not describe. See `mcp.ts`.
     mcpProtocolLayer(env),
-    // The root directory — see the comment on `rootIndexLayer`.
     rootIndexLayer,
     // The signed export download (ADR 0055): a public route whose credential
     // is the signature in its query string, not a bearer token, so it rides

@@ -51,7 +51,15 @@ describe('openai-compatible model', () => {
     const { posted, wire } = stubWire(() =>
       jsonResponse({
         choices: [
-          { message: { content: 'The onboarding checklist.' }, finish_reason: 'stop' }
+          {
+            message: {
+              role: 'assistant',
+              content: 'The onboarding checklist.',
+              refusal: null,
+              annotations: []
+            },
+            finish_reason: 'stop'
+          }
         ]
       })
     )
@@ -169,24 +177,35 @@ describe('openai-compatible model', () => {
     })
   })
 
-  it('fails unavailable on a transport failure, without the credential', () => {
-    const wire = vi.fn(() => Promise.reject(new Error('network down')))
-    return askFails(assistantOn(modelOn(wire)), (error) => {
-      expect(error._tag).toBe('AssistantUnavailable')
-      expect(error.reason).toBe('Assistant provider request failed.')
-      expect(error.reason).not.toContain('test-key')
-    })
-  })
-
   it('does not retry or expose transport diagnostics', () => {
     const wire = vi.fn(() =>
       Promise.reject(new Error('Bearer test-key private payload'))
     )
     return askFails(assistantOn(modelOn(wire)), (error) => {
       expect(wire).toHaveBeenCalledTimes(1)
+      expect(error._tag).toBe('AssistantUnavailable')
+      expect(error.reason).toBe('Assistant provider request failed.')
       expect(error.reason).not.toContain('test-key')
       expect(error.reason).not.toContain('private payload')
     })
+  })
+
+  it('refuses prose accompanied by non-text message parts without a finish reason', () => {
+    return Promise.all(
+      [
+        { tool_calls: [{}] },
+        { function_call: {} },
+        { refusal: 'refused' },
+        { audio: {} }
+      ].map((part) => {
+        const { wire } = stubWire(() =>
+          jsonResponse({ choices: [{ message: { content: 'prefix', ...part } }] })
+        )
+        return askFails(assistantOn(modelOn(wire)), (error) => {
+          expect(error._tag).toBe('AssistantUnavailable')
+        })
+      })
+    )
   })
 
   it('fails unavailable when the response body has no usable choice', () => {

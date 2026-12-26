@@ -35,11 +35,21 @@ const layer = selectConversationModelLayer(
   { maxOutputTokens: 100 }
 )
 
+const prepare = Effect.fn('prepare')(function* (question: string) {
+  const model = yield* ConversationModel
+  const prompt = yield* model.prepare({
+    workspaceSlug: 'starter-lab',
+    question,
+    history: []
+  })
+  return { model, prompt }
+})
+
 describe('conversation model streaming', () => {
   // SDK replacement failure modes: silently discard data after DONE, accept
   // refusal/unknown deltas, or buffer an unbounded SSE event before validation.
   it.effect(
-    'rejects trailing data, refusal and unknown parts, and oversized SSE events',
+    'rejects trailing data, refusal and unknown parts, and oversized answers',
     () =>
       Effect.gen(function* () {
         for (const [events, reason] of [
@@ -54,17 +64,12 @@ describe('conversation model streaming', () => {
           [['{"choices":[{"delta":{"refusal":"refused"}}]}', '[DONE]'], 'provider'],
           [['{"choices":[{"delta":{"future_part":"unknown"}}]}', '[DONE]'], 'provider'],
           [
-            [`{"choices":[{"delta":{"content":"${'x'.repeat(131_073)}"}}]}`, '[DONE]'],
+            [`{"choices":[{"delta":{"content":"${'x'.repeat(25_601)}"}}]}`, '[DONE]'],
             'unsupported'
           ]
         ] as const) {
           const fetch = respondWith(events)
-          const model = yield* ConversationModel
-          const prompt = yield* model.prepare({
-            workspaceSlug: 'starter-lab',
-            question: 'Explain',
-            history: []
-          })
+          const { model, prompt } = yield* prepare('Explain')
           const error = yield* model
             .stream(prompt)
             .pipe(Stream.runCollect, withFetch(fetch), Effect.flip)
@@ -73,6 +78,81 @@ describe('conversation model streaming', () => {
         }
       }).pipe(Effect.provide(layer))
   )
+  it.effect(
+    'rejects oversized complete events independently of the output byte limit',
+    () =>
+      Effect.gen(function* () {
+        const { model, prompt } = yield* prepare('Explain')
+        const failure = yield* model.stream(prompt).pipe(Stream.runCollect, Effect.flip)
+        expect(failure.reason).toBe('provider')
+      }).pipe(
+        Effect.provide(
+          selectConversationModelLayer({
+            WORKERS_AI_ENABLED: 'true',
+            AI: {
+              run: () =>
+                Promise.resolve(
+                  streamResponse([`{"response":"${'x'.repeat(131_073)}"}`, '[DONE]'])
+                    .body
+                )
+            }
+          })
+        )
+      )
+  )
+
+  it.effect(
+    'rejects empty and ambiguous answers before emitting text but preserves terminal failures',
+    () =>
+      Effect.gen(function* () {
+        const { model, prompt } = yield* prepare('Explain')
+        for (const [frames, reason] of [
+          [[], 'provider'],
+          [['{"response":""}'], 'provider'],
+          [['{"choices":[{"delta":{},"finish_reason":"stop"}]}'], 'provider'],
+          [['{"response":"x","choices":[{"delta":{"content":"x"}}]}'], 'provider'],
+          [['{"choices":[{"delta":{},"finish_reason":"length"}]}'], 'output-limit'],
+          [
+            ['{"choices":[{"delta":{},"finish_reason":"content_filter"}]}'],
+            'incomplete'
+          ]
+        ] as const) {
+          const events: Array<ConversationModelEvent> = []
+          const failure = yield* model.stream(prompt).pipe(
+            Stream.runForEach((event) => Effect.sync(() => events.push(event))),
+            withFetch(respondWith([...frames, '[DONE]'])),
+            Effect.flip
+          )
+          expect(failure.reason).toBe(reason)
+          expect(events.filter((event) => event.type === 'text-delta')).toEqual([])
+        }
+      }).pipe(Effect.provide(layer))
+  )
+
+  it.effect('retains request id and model across partial metadata updates', () =>
+    Effect.gen(function* () {
+      const { model, prompt } = yield* prepare('Explain')
+      const events = yield* model.stream(prompt).pipe(Stream.runCollect)
+      expect(
+        events.filter((event) => event.type === 'metadata').slice(1)
+      ).toMatchObject([
+        { modelId: 'actual' },
+        { modelId: 'actual', providerRequestId: 'first' },
+        { modelId: 'updated', providerRequestId: 'first' }
+      ])
+    }).pipe(
+      Effect.provide(layer),
+      withFetch(
+        respondWith([
+          '{"model":"actual"}',
+          '{"id":"first"}',
+          '{"model":"updated","response":"answer"}',
+          '[DONE]'
+        ])
+      )
+    )
+  )
+
   it.effect(
     'preserves partial output and token usage when the provider reaches its output limit',
     () => {
@@ -83,12 +163,7 @@ describe('conversation model streaming', () => {
         '[DONE]'
       ])
       return Effect.gen(function* () {
-        const model = yield* ConversationModel
-        const prompt = yield* model.prepare({
-          workspaceSlug: 'starter-lab',
-          question: 'Explain',
-          history: []
-        })
+        const { model, prompt } = yield* prepare('Explain')
         const events: Array<ConversationModelEvent> = []
         const error = yield* Effect.flip(
           model
@@ -131,12 +206,7 @@ describe('conversation model streaming', () => {
       '[DONE]'
     ])
     return Effect.gen(function* () {
-      const model = yield* ConversationModel
-      const prompt = yield* model.prepare({
-        workspaceSlug: 'starter-lab',
-        question: 'Explain',
-        history: []
-      })
+      const { model, prompt } = yield* prepare('Explain')
       const events = yield* model.stream(prompt).pipe(Stream.runCollect)
       expect(events).toContainEqual({ type: 'text-delta', text: answer })
       expect(events.at(-1)).toMatchObject({ type: 'finish', outputTokens: 24 })
@@ -151,12 +221,7 @@ describe('conversation model streaming', () => {
         '[DONE]'
       ])
       return Effect.gen(function* () {
-        const model = yield* ConversationModel
-        const prompt = yield* model.prepare({
-          workspaceSlug: 'starter-lab',
-          question: 'Explain',
-          history: []
-        })
+        const { model, prompt } = yield* prepare('Explain')
         const error = yield* Effect.flip(model.stream(prompt).pipe(Stream.runCollect))
         expect(error._tag).toBe('ConversationModelFailure')
         expect(fetch).toHaveBeenCalledTimes(1)
@@ -169,12 +234,7 @@ describe('conversation model streaming', () => {
       '{"choices":[{"delta":{"content":"Partial answer"},"finish_reason":null}]}'
     ])
     return Effect.gen(function* () {
-      const model = yield* ConversationModel
-      const prompt = yield* model.prepare({
-        workspaceSlug: 'starter-lab',
-        question: 'Explain',
-        history: []
-      })
+      const { model, prompt } = yield* prepare('Explain')
       const error = yield* Effect.flip(model.stream(prompt).pipe(Stream.runCollect))
       expect(error.reason).toBe('provider')
       expect(failureMessage(error)).not.toContain('test-key')
@@ -206,12 +266,7 @@ describe('conversation model streaming', () => {
           )
         )
       })
-      const model = yield* ConversationModel
-      const prompt = yield* model.prepare({
-        workspaceSlug: 'starter-lab',
-        question: 'Explain',
-        history: []
-      })
+      const { model, prompt } = yield* prepare('Explain')
       const fiber = yield* model.stream(prompt).pipe(
         Stream.runForEach((event) => {
           if (event.type === 'text-delta') {
@@ -245,12 +300,7 @@ it.effect(
           new Response(captured, { headers: { 'content-type': 'text/event-stream' } })
         )
       )
-      const model = yield* ConversationModel
-      const prompt = yield* model.prepare({
-        workspaceSlug: 'starter-lab',
-        question: 'Streaming test',
-        history: []
-      })
+      const { model, prompt } = yield* prepare('Streaming test')
       const events = yield* model
         .stream(prompt)
         .pipe(Stream.runCollect, withFetch(fetch))
@@ -260,6 +310,7 @@ it.effect(
           .map((event) => event.text)
           .join('')
       ).toBe('Streaming test passed.')
+      expect(events.filter((event) => event.type === 'metadata')).toHaveLength(2)
       expect(events.filter((event) => event.type === 'finish')).toEqual([
         { type: 'finish', reason: 'stop', inputTokens: 21, outputTokens: 5 }
       ])
@@ -281,12 +332,7 @@ it.effect(
           terminal,
           '[DONE]'
         ])
-        const model = yield* ConversationModel
-        const prompt = yield* model.prepare({
-          workspaceSlug: 'starter-lab',
-          question: 'Streaming test',
-          history: []
-        })
+        const { model, prompt } = yield* prepare('Streaming test')
         const error = yield* model
           .stream(prompt)
           .pipe(Stream.runCollect, withFetch(fetch), Effect.flip)
@@ -309,7 +355,8 @@ it.effect(
             run: () =>
               Promise.resolve(
                 streamResponse([
-                  '{"response":"Partial native answer","usage":{"prompt_tokens":21,"completion_tokens":100}}',
+                  '{"response":"Partial native answer","usage":{"completion_tokens":100}}',
+                  '{"usage":{"prompt_tokens":21}}',
                   '[DONE]'
                 ]).body
               )
@@ -318,12 +365,7 @@ it.effect(
         { maxOutputTokens: 100 }
       )
       yield* Effect.gen(function* () {
-        const model = yield* ConversationModel
-        const prompt = yield* model.prepare({
-          workspaceSlug: 'starter-lab',
-          question: 'Explain',
-          history: []
-        })
+        const { model, prompt } = yield* prepare('Explain')
         const events: Array<ConversationModelEvent> = []
         const error = yield* model.stream(prompt).pipe(
           Stream.runForEach((event) => Effect.sync(() => events.push(event))),
@@ -346,12 +388,7 @@ it.effect(
         '[DONE]'
       ])
       yield* Effect.gen(function* () {
-        const model = yield* ConversationModel
-        const prompt = yield* model.prepare({
-          workspaceSlug: 'starter-lab',
-          question: 'Explain',
-          history: []
-        })
+        const { model, prompt } = yield* prepare('Explain')
         const events: Array<ConversationModelEvent> = []
         const error = yield* model.stream(prompt).pipe(
           Stream.runForEach((event) => Effect.sync(() => events.push(event))),

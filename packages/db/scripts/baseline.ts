@@ -9,68 +9,38 @@
 // Local dev resets its D1 after a squash; a deployed database cannot be reset
 // that casually, so both deploy workflows run this script first.
 //
-// A migration is recorded ONLY when every table it creates already exists:
-// "recorded as applied" then means "this migration has no work left to do".
-// A squash that also adds tables the deployed database never received (a
-// squash stacked on a red deploy chain) is deliberately left pending —
-// recording it would silently skip the new tables — so the deploy fails
-// loudly instead, and the honest repair is a reset (packages/db/AGENTS.md).
-// Squashing already-deployed work, the routine case, is a pure rename and
-// converges here.
-//
-// The row format mirrors Alchemy's own sqlite bookkeeping insert (see
-// scripts/alchemy-bookkeeping.ts). A migration that creates no tables (pure
-// ALTERs) is never baselined — a fresh database still needs Alchemy to run it.
+// Reconcile only creation-only squashes whose complete DDL matches the
+// database. A mixed migration may also backfill rows or install triggers.
 //
 // Usage: node scripts/baseline.ts [--local] | --remote --database=<d1 name>
 //   (root scripts: `db:baseline:remote` for prod, `db:baseline:stage` for a
 //    `pr-<number>` stage — mirroring `db:seed:stage`. Local mode exists to
 //    rehearse against `packages/db/.wrangler/state`; day-to-day local D1 is
 //    reset after a squash instead, per packages/db/AGENTS.md.)
-//
-// Like scripts/migrate.ts, this is a Node CLI entry point, not application
-// code: no Effect runtime exists here, only argv, wrangler, and an exit code.
 import {
   ENSURE_BOOKKEEPING_TABLE,
-  bookkeepingRecord,
-  decodeNames,
-  sqlLiteral,
-  tablesCreatedBy
+  baselineStatement,
+  decodeNames
 } from './alchemy-bookkeeping.ts'
 import { listMigrations } from '../src/migrations-fs.ts'
-import { listRemoteDatabases, wranglerD1Execute, type Target } from './wrangler-d1.ts'
+import { listRemoteDatabases, cliExecutor, type Target } from './wrangler-d1.ts'
 
-/**
- * Baselines the committed migrations against one D1: records each unrecorded
- * migration whose tables all already exist. Returns the names it recorded.
- */
 export async function runBaseline(target: Target): Promise<Array<string>> {
   // A database that does not exist remotely yet has nothing to converge: the
   // deploy creates it and Alchemy applies every migration from scratch. This
   // is the routine case for a PR's first push — baseline runs before the
   // stage's first deploy — and the recovery case after a prod DB is deleted.
-  const databases = await listRemoteDatabases()
-  if (target.flag === '--remote' && !databases.includes(target.database)) {
-    console.log(
-      `${target.database} does not exist yet — nothing to baseline; its deploy applies every migration from scratch.`
-    )
-    return []
+  if (target.flag === '--remote') {
+    const databases = await listRemoteDatabases()
+    if (!databases.includes(target.database)) {
+      console.log(
+        `${target.database} does not exist yet — nothing to baseline; its deploy applies every migration from scratch.`
+      )
+      return []
+    }
   }
 
-  function execute(args: ReadonlyArray<string>): Promise<string> {
-    return wranglerD1Execute(target.database, [target.flag, ...args], true).then(
-      (run) => {
-        if (!run.ok) {
-          if (run.output) {
-            console.error(run.output)
-          }
-          process.exit(run.code)
-        }
-        return run.stdout
-      }
-    )
-  }
-
+  const execute = cliExecutor(target)
   await execute([`--command=${ENSURE_BOOKKEEPING_TABLE}`])
 
   function selectRecorded(): Promise<Array<string>> {
@@ -84,26 +54,10 @@ export async function runBaseline(target: Target): Promise<Array<string>> {
     if (recorded.has(name)) {
       continue
     }
-    const tables = tablesCreatedBy(sql)
-    if (tables.length === 0) {
-      continue
+    const command = baselineStatement(name, sql)
+    if (command !== undefined) {
+      await execute([`--command=${command}`])
     }
-    // All tables must exist: each contributes its own EXISTS marker, so a
-    // migration that still has tables to create stays pending.
-    const { hash, createdAtMillis } = bookkeepingRecord(name, sql)
-    const guards = tables
-      .map(
-        (table) =>
-          `EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ${sqlLiteral(table)})`
-      )
-      .join(' AND ')
-    const command = `INSERT INTO __alchemy_migrations (hash, created_at, name, applied_at)
-SELECT ${sqlLiteral(hash)}, ${
-      createdAtMillis === null ? 'NULL' : String(createdAtMillis)
-    }, ${sqlLiteral(name)}, datetime('now')
-WHERE NOT EXISTS (SELECT 1 FROM __alchemy_migrations WHERE name = ${sqlLiteral(name)})
-  AND ${guards};`
-    await execute([`--command=${command}`])
   }
 
   // Which inserts landed: re-read the bookkeeping and diff against the

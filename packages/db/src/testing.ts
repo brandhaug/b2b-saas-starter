@@ -50,7 +50,9 @@ const provisionTestD1Effect = Effect.gen(function* () {
       persist: false
     })
   )
-  yield* applyMigrationsEffect(proxy.env.DB)
+  yield* applyMigrationsEffect(proxy.env.DB).pipe(
+    Effect.onError(() => Effect.promise(() => proxy.dispose()))
+  )
   return {
     d1: proxy.env.DB,
     dispose: () => proxy.dispose()

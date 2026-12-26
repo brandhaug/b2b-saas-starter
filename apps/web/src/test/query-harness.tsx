@@ -11,9 +11,14 @@ import { render, type RenderResult } from '@testing-library/react'
  * Use `renderWithRouter` instead when the component also needs a router; it
  * provides a client of its own.
  */
-export function renderWithQueryClient(ui: ReactElement): RenderResult {
+export function renderWithQueryClient(
+  ui: ReactElement
+): RenderResult & { readonly queryClient: QueryClient } {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
   })
-  return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>)
+  return {
+    ...render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>),
+    queryClient
+  }
 }

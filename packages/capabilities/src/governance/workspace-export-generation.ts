@@ -3,10 +3,7 @@ import { Context, DateTime, Effect, Layer, Result, type Scope } from 'effect'
 
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { type WorkspaceNotFound } from '../errors.ts'
-import {
-  buildWorkspaceExportArchive,
-  type WorkspaceExportSnapshot
-} from './workspace-export-archive.ts'
+import { buildWorkspaceExportArchive } from './workspace-export-archive.ts'
 import {
   collectWorkspaceExportSnapshot,
   workspaceExportSnapshotContextEffect,
@@ -18,7 +15,7 @@ import {
   type WorkspaceExportQueueMessage,
   type WorkspaceExportsInterface
 } from './workspace-export.ts'
-import { type WorkspaceContext } from '../workspace-context.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { WorkspaceSuspensionService } from './workspace-suspension.ts'
 
 /** The trusted context adapter selected by the queue composition root. */
@@ -53,11 +50,6 @@ type GenerationDependencies =
   | WorkspaceExportSnapshotServices
   | WorkspaceSuspensionService
 
-export type WorkspaceExportArchiveBuild = {
-  readonly snapshot: WorkspaceExportSnapshot
-  readonly archive: Uint8Array
-}
-
 /** Collects the snapshot, then gzips it into the archive bytes. */
 const buildWorkspaceExportArchiveEffect = Effect.fn(
   'WorkspaceExportGeneration.buildArchive'
@@ -65,12 +57,12 @@ const buildWorkspaceExportArchiveEffect = Effect.fn(
   readonly exportId: string
   readonly generatedAt: DateTime.Utc
 }): Effect.fn.Return<
-  WorkspaceExportArchiveBuild,
+  Uint8Array,
   CapabilityUnavailable,
   WorkspaceExportSnapshotServices | WorkspaceContext
 > {
   const snapshot = yield* collectWorkspaceExportSnapshot(input)
-  const archive = yield* attemptPromise({
+  return yield* attemptPromise({
     try: () => buildWorkspaceExportArchive(snapshot),
     narrow: () =>
       new CapabilityUnavailable({
@@ -78,7 +70,6 @@ const buildWorkspaceExportArchiveEffect = Effect.fn(
         reason: 'archive_build_failed'
       })
   })
-  return { snapshot, archive }
 })
 
 function failed(
@@ -146,6 +137,12 @@ export function workspaceExportGenerationEffect(
             resolveWorkspace(message.workspaceSlug),
             scope
           )
+          if (
+            Context.get(workspaceContext, WorkspaceContext).workspace.id !==
+            message.workspaceId
+          ) {
+            return null
+          }
           return yield* buildWorkspaceExportArchiveEffect({
             exportId: message.exportId,
             generatedAt: yield* DateTime.now
@@ -162,7 +159,7 @@ export function workspaceExportGenerationEffect(
         }
         return yield* unavailable(input, built.failure.reason, exports)
       }
-      if (built.success.snapshot.workspace.id !== message.workspaceId) {
+      if (built.success === null) {
         return yield* failed(input, 'workspace_mismatch', exports)
       }
 
@@ -170,7 +167,7 @@ export function workspaceExportGenerationEffect(
         exports.complete({
           exportId: message.exportId,
           workspaceId: message.workspaceId,
-          archive: built.success.archive
+          archive: built.success
         })
       )
       if (Result.isFailure(completed)) {
@@ -187,7 +184,7 @@ export function workspaceExportGenerationEffect(
       }
       return {
         _tag: 'ready',
-        sizeBytes: built.success.archive.length
+        sizeBytes: built.success.length
       } satisfies WorkspaceExportGenerationResult
     })
     return WorkspaceExportGeneration.of({ generate })

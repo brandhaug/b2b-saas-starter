@@ -2,9 +2,11 @@ import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { notifications } from '@b2b-saas-starter/db/schema/notifications'
 import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
-import { DateTime, Effect, Layer } from 'effect'
+import { Effect, Layer } from 'effect'
+import { auditEvents } from '@b2b-saas-starter/db/schema/governance'
+import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { describe, expect, layer } from '@effect/vitest'
-import { and, eq } from 'drizzle-orm'
+import { and, eq, sql } from 'drizzle-orm'
 
 import { LiveAuditEventLog } from '../governance/audit-event-log.live.ts'
 import { LIVE_SUITE_TIMEOUT, TestDatabase } from '../testing/live-harness.ts'
@@ -28,10 +30,6 @@ function feedLayer(enqueued: Array<NotificationEmailQueueMessage>) {
     preferences,
     LiveNotificationFeed({
       emailQueue: {
-        send: (message) => {
-          enqueued.push(message)
-          return Promise.resolve()
-        },
         sendBatch: (messages) => {
           for (const message of messages) {
             enqueued.push(message.body)
@@ -45,7 +43,7 @@ function feedLayer(enqueued: Array<NotificationEmailQueueMessage>) {
 
 function withFeed<A, E>(
   enqueued: Array<NotificationEmailQueueMessage>,
-  effect: Effect.Effect<A, E, NotificationFeed | NotificationPreferences>
+  effect: Effect.Effect<A, E, NotificationFeed | NotificationPreferences | Database>
 ): Effect.Effect<A, E, Database | RawD1> {
   return Effect.provide(effect, feedLayer(enqueued))
 }
@@ -71,6 +69,9 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
               kind: 'announcement',
               channel: 'off'
             })
+            expect(
+              yield* preferences.resolve(UserId.make('usr_owner'), 'announcement')
+            ).toBe('off')
             yield* preferences.set({
               userId: UserId.make('usr_owner'),
               kind: 'announcement',
@@ -79,6 +80,22 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
             expect(
               yield* preferences.resolve(UserId.make('usr_owner'), 'announcement')
             ).toBe('instant')
+            const db = yield* Database
+            const events = yield* db
+              .select()
+              .from(auditEvents)
+              .where(
+                and(
+                  eq(auditEvents.eventType, 'notification_preference.changed'),
+                  eq(auditEvents.targetId, 'usr_owner')
+                )
+              )
+            expect(events).toHaveLength(2)
+            for (const channel of ['off', 'instant']) {
+              expect(events.map((event) => event.metadata)).toContainEqual(
+                expect.objectContaining({ kind: 'announcement', channel })
+              )
+            }
             const listed = yield* preferences.list(UserId.make('usr_owner'))
             expect(listed.filter((entry) => !entry.isDefault)).toEqual([
               { kind: 'announcement', channel: 'instant', isDefault: false }
@@ -116,6 +133,95 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
   })
 
   describe('create and instant fan-out', () => {
+    it.effect(
+      'batches large recipient sets before publishing owner and account notices',
+      () =>
+        Effect.gen(function* () {
+          const db = yield* Database
+          const workspaceId = WorkspaceId.make('wrk_many_0')
+          const userId = UserId.make('usr_many_0')
+          for (let i = 0; i < 12; i++) {
+            const id = WorkspaceId.make(`wrk_many_${i}`)
+            const member = UserId.make(`usr_many_${i}`)
+            yield* db.insert(workspaces).values({ id, slug: `many-${i}`, name: 'Many' })
+            yield* db
+              .insert(user)
+              .values({ id: member, email: `${member}@live.test`, name: 'Many' })
+            yield* db.insert(workspaceMembers).values({
+              id: `owner_${i}`,
+              workspaceId,
+              userId: member,
+              role: 'owner'
+            })
+            if (i > 0) {
+              yield* db.insert(workspaceMembers).values({
+                id: `member_${i}`,
+                workspaceId: id,
+                userId,
+                role: 'owner'
+              })
+            }
+          }
+          const sent: Array<NotificationEmailQueueMessage> = []
+          const feed = yield* withFeed(sent, NotificationFeed)
+          const input = {
+            title: 'bulk',
+            message: 'bulk',
+            kind: 'api_token.created'
+          } satisfies Omit<Parameters<typeof feed.notifyUser>[0], 'userId'>
+          yield* feed.notifyUser({ ...input, userId })
+          expect(sent).toHaveLength(1)
+          const candidates = yield* feed.listDigestCandidates({
+            since: '1969-12-31T00:00:00.000Z',
+            until: '1970-01-02T00:00:00.000Z'
+          })
+          expect(
+            candidates.filter((row) => row.recipient.userId === userId)
+          ).toMatchObject([
+            { notification: { id: sent[0]?.notificationId }, workspace: null }
+          ])
+          yield* feed.notifyWorkspaceOwners({ ...input, workspaceId })
+          expect(sent).toHaveLength(13)
+          const rows = yield* db
+            .select()
+            .from(notifications)
+            .where(eq(notifications.title, 'bulk'))
+          expect(rows).toHaveLength(24)
+        })
+    )
+
+    it.effect('keeps committed notices when post-insert recipient reads fail', () =>
+      Effect.gen(function* () {
+        const db = yield* Database
+        const sent: Array<NotificationEmailQueueMessage> = []
+        const feed = yield* withFeed(sent, NotificationFeed)
+        const input = {
+          workspaceId: WorkspaceId.make('wrk_live'),
+          userId: UserId.make('usr_owner'),
+          kind: 'announcement',
+          title: 'recipient outage',
+          message: 'message'
+        } satisfies Parameters<typeof feed.create>[0]
+        yield* db.run(sql`ALTER TABLE user RENAME TO unavailable_users`)
+        yield* Effect.gen(function* () {
+          yield* feed.create(input)
+          yield* feed.notifyUser(input)
+        }).pipe(
+          Effect.ensuring(
+            db.run(sql`ALTER TABLE unavailable_users RENAME TO user`).pipe(Effect.orDie)
+          )
+        )
+        expect(sent).toEqual([])
+        expect(
+          (yield* db
+            .select()
+            .from(notifications)
+            .where(eq(notifications.title, input.title))).length
+        ).toBeGreaterThan(1)
+        yield* db.delete(notifications).where(eq(notifications.title, input.title))
+      })
+    )
+
     it.effect('persists a broadcast and enqueues one message per instant member', () =>
       Effect.gen(function* () {
         const enqueued: Array<NotificationEmailQueueMessage> = []
@@ -342,9 +448,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
   })
 
   describe('notifyWorkspaceOwners (ADR 0062 addendum)', () => {
-    // A per-run title: the D1 file outlives the process, so a fixed one
-    // would accumulate a row per run and break the count.
-    const title = `Live ladder notice ${DateTime.formatIso(DateTime.nowUnsafe())}`
+    const title = 'Live ladder notice'
 
     it.effect('records one owner-only row and enqueues per the owners channel', () =>
       Effect.gen(function* () {

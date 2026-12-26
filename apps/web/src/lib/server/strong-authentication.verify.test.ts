@@ -25,6 +25,7 @@ const plugin = vi.hoisted<{ outcome: Outcome }>(() => ({
   outcome: { kind: 'verified' }
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', () => ({
   requireRequestSession: async () => ({
     user: { id: 'usr_demo' },
@@ -32,6 +33,7 @@ vi.mock('./auth', () => ({
   })
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the Worker rate limit binding without consuming shared quota.
 vi.mock('../rate-limit', async (importOriginal) => {
   const original = await importOriginal<typeof RateLimitModule>()
   return {
@@ -41,6 +43,7 @@ vi.mock('../rate-limit', async (importOriginal) => {
   }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./plugin-call', () => {
   const api = {
     verifyPassword: () => {

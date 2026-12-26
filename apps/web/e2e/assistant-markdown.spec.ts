@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { type WebSocketRoute } from '@playwright/test'
 import { expect, signInWithPassword, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
@@ -71,9 +72,7 @@ test('renders partial and saved Markdown without remote images or page overflow'
     'engineer@example.com',
     '/workspaces/starter-lab/assistant'
   )
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page
     .getByRole('button', { name: 'New conversation', exact: true })
     .first()
@@ -140,15 +139,19 @@ test('renders partial and saved Markdown without remote images or page overflow'
     page.getByText('Markdown fixture · offline', { exact: true })
   ).toBeVisible()
   await expect(page.getByText(/delivery-markdown/)).toBeVisible()
+  async function expectInertMarkdown() {
+    await expect(page.locator('.assistant-markdown script')).toHaveCount(0)
+    expect(await page.evaluate(() => 'markdownExecuted' in window)).toBe(false)
+  }
+  await expectInertMarkdown()
   await page.screenshot({
     path: testInfo.outputPath('assistant-markdown-desktop.png'),
     fullPage: true
   })
   await page.reload()
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await expect(page.getByRole('columnheader', { name: 'Status' })).toBeVisible()
+  await expectInertMarkdown()
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(page.locator('pre')).toHaveAttribute('tabindex', '0')
   await page.locator('pre').focus()

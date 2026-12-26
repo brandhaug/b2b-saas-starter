@@ -30,6 +30,21 @@ import {
 } from './resource-entitlements.contract.ts'
 import { WebhookDispatch } from '../developer-platform/webhook-dispatch.ts'
 
+const resetResources = Effect.gen(function* () {
+  const workspaceId = WorkspaceId.make('wrk_live')
+  const db = yield* Database
+  yield* db.delete(apiTokens).where(eq(apiTokens.workspaceId, workspaceId))
+  yield* db
+    .delete(webhookEndpoints)
+    .where(eq(webhookEndpoints.workspaceId, workspaceId))
+  yield* db
+    .delete(workspaceResourceSelections)
+    .where(eq(workspaceResourceSelections.workspaceId, workspaceId))
+  yield* db
+    .delete(workspaceSubscriptions)
+    .where(eq(workspaceSubscriptions.workspaceId, workspaceId))
+  return db
+})
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
   'Live resource authority',
   (it) => {
@@ -38,26 +53,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
         `Live resource authority after ${scenario.name}`,
         () =>
           Effect.gen(function* () {
-            const db = yield* Database
-            yield* db
-              .delete(apiTokens)
-              .where(eq(apiTokens.workspaceId, WorkspaceId.make('wrk_live')))
-            yield* db
-              .delete(webhookEndpoints)
-              .where(eq(webhookEndpoints.workspaceId, WorkspaceId.make('wrk_live')))
-            yield* db
-              .delete(workspaceResourceSelections)
-              .where(
-                eq(
-                  workspaceResourceSelections.workspaceId,
-                  WorkspaceId.make('wrk_live')
-                )
-              )
-            yield* db
-              .delete(workspaceSubscriptions)
-              .where(
-                eq(workspaceSubscriptions.workspaceId, WorkspaceId.make('wrk_live'))
-              )
+            const db = yield* resetResources
             yield* db.insert(workspaceSubscriptions).values({
               workspaceId: WorkspaceId.make('wrk_live'),
               stripeCustomerId: 'cus_resources',
@@ -89,21 +85,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       'Live resource admission releases token states and retains disabled webhook slots',
       () =>
         Effect.gen(function* () {
-          const db = yield* Database
-          yield* db
-            .delete(apiTokens)
-            .where(eq(apiTokens.workspaceId, WorkspaceId.make('wrk_live')))
-          yield* db
-            .delete(webhookEndpoints)
-            .where(eq(webhookEndpoints.workspaceId, WorkspaceId.make('wrk_live')))
-          yield* db
-            .delete(workspaceResourceSelections)
-            .where(
-              eq(workspaceResourceSelections.workspaceId, WorkspaceId.make('wrk_live'))
-            )
-          yield* db
-            .delete(workspaceSubscriptions)
-            .where(eq(workspaceSubscriptions.workspaceId, WorkspaceId.make('wrk_live')))
+          const db = yield* resetResources
           yield* db.insert(workspaceSubscriptions).values({
             workspaceId: WorkspaceId.make('wrk_live'),
             stripeCustomerId: 'cus_admission',

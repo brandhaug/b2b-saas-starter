@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout } from 'node:timers/promises'
-import { test } from 'vite-plus/test'
+import { test, onTestFinished } from 'vite-plus/test'
 import { main as urlsMain, stageEnv } from './preview-urls.ts'
 import { resolveSubdomain } from '../../infra/deployment-origins.ts'
-import { main as statusMain, previewSummary } from './preview-status.ts'
+import { main as statusMain } from './preview-status.ts'
 
 test('preview URL resolution validates Cloudflare response and formats worker URLs', async () => {
   const calls: Array<{ readonly url: string; readonly authorization: string }> = []
@@ -41,23 +41,22 @@ test('preview URL resolution validates Cloudflare response and formats worker UR
 })
 
 test('preview URL command writes GITHUB_ENV without echoing the token', async () => {
-  let output = ''
+  const directory = await mkdtemp(join(tmpdir(), 'preview-env-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
+  const path = join(directory, 'env')
+  await writeFile(path, 'KEEP=1\n')
   await urlsMain(
     {
       ALCHEMY_STAGE: 'pr-2',
+      GITHUB_ENV: path,
       CLOUDFLARE_ACCOUNT_ID: 'account',
       CLOUDFLARE_API_TOKEN: 'secret'
     },
     async () =>
-      new Response(JSON.stringify({ success: true, result: { subdomain: 'example' } })),
-    async (value) => {
-      output = value
-    }
+      new Response(JSON.stringify({ success: true, result: { subdomain: 'example' } }))
   )
-  assert.match(
-    output,
-    /WEB_URL=https:\/\/b2b-saas-starter-pr-2-web\.example\.workers\.dev/
-  )
+  const output = await readFile(path, 'utf8')
+  assert.equal(output, `KEEP=1\n${stageEnv('example', 'pr-2')}\n`)
   assert.doesNotMatch(output, /secret/)
 })
 
@@ -67,6 +66,7 @@ test('deployed status creates a transient deployment, marks it success, and writ
     readonly input: string | undefined
   }> = []
   const directory = await mkdtemp(join(tmpdir(), 'preview-test-'))
+  onTestFinished(() => rm(directory, { recursive: true, force: true }))
   const summaryPath = join(directory, 'summary.md')
   const env = {
     ALCHEMY_STAGE: 'pr-3',
@@ -113,8 +113,24 @@ test('deployed status creates a transient deployment, marks it success, and writ
       ]
     ]
   )
-  assert.match(commands[0]?.input ?? '', /"ref":"abc"/)
-  assert.equal(await readFile(summaryPath, 'utf8'), previewSummary(env))
+  assert.deepEqual(JSON.parse(commands[0]?.input ?? ''), {
+    ref: 'abc',
+    environment: 'pr-3',
+    transient_environment: true,
+    production_environment: false,
+    auto_merge: false,
+    required_contexts: []
+  })
+  const summary = await readFile(summaryPath, 'utf8')
+  for (const line of [
+    '### Preview stage `pr-3`',
+    '| web | https://web.example |',
+    '| api | https://api.example/health |',
+    '| background | https://bg.example |',
+    'Deployed `abc`.'
+  ]) {
+    assert.ok(summary.includes(line), line)
+  }
 })
 
 test('destroyed status paginates deployments and marks every id inactive', async () => {

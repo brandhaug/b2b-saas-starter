@@ -157,24 +157,18 @@ export function personalDataExportContractCases(
       assert: Effect.gen(function* () {
         const exports = yield* PersonalDataExports
         const { receipt } = yield* archive
-        expect(
-          Result.isFailure(
-            yield* Effect.result(
-              exports.download(subject.userId, subject.otherSessionId, receipt.id)
-            )
+        for (const other of [
+          { userId: subject.userId, sessionId: subject.otherSessionId },
+          subject.otherUser
+        ]) {
+          const outcome = yield* Effect.result(
+            exports.download(other.userId, other.sessionId, receipt.id)
           )
-        ).toBe(true)
-        expect(
-          Result.isFailure(
-            yield* Effect.result(
-              exports.download(
-                subject.otherUser.userId,
-                subject.otherUser.sessionId,
-                receipt.id
-              )
-            )
-          )
-        ).toBe(true)
+          expect(outcome).toMatchObject({
+            _tag: 'Failure',
+            failure: { reason: 'export_not_found' }
+          })
+        }
       })
     },
     {
@@ -192,10 +186,13 @@ export function personalDataExportContractCases(
         ).toBe(true)
         const replacement = yield* exports.request(subject.userId, subject.sessionId)
         expect(replacement.id).not.toBe(receipt.id)
-        expect(
-          (yield* exports.download(subject.userId, subject.sessionId, replacement.id))
-            .fileName
-        ).toBe(`personal-data-${subject.userId}.json`)
+        const downloaded = yield* exports.download(
+          subject.userId,
+          subject.sessionId,
+          replacement.id
+        )
+        expect(downloaded.fileName).toBe(`personal-data-${subject.userId}.json`)
+        expect(decodeArchive(downloaded.json).user.id).toBe(subject.userId)
       })
     }
   ]

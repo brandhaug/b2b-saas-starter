@@ -17,15 +17,6 @@ import { viewerCan } from '@/lib/permissions'
 import { type WorkspaceSettingsPayload } from '@/lib/server/workspace-settings'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-/**
- * The workspace settings page. Lives beside the route file (not in it) so the
- * route module stays a thin shell the router's code splitting can reduce to
- * `createFileRoute` + lazy segments — an exported page in a route file pins
- * its whole import graph into the route tree every page preloads.
- *
- * Takes its params and payload as props so a test renders it without a route
- * tree and no mocked router.
- */
 export function WorkspaceSettingsPage({
   workspaceSlug,
   data,
@@ -34,7 +25,6 @@ export function WorkspaceSettingsPage({
 }: {
   readonly workspaceSlug: string
   readonly data: WorkspaceSettingsPayload
-  /** The signed-in user's Better Auth system role, for the shell's admin link. */
   readonly systemRole?: string | null
   /**
    * The server calls this page's children make, forwarded so a test supplies

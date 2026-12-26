@@ -8,14 +8,7 @@ import {
 import { type ApiEnv } from './env.ts'
 import { getWebHandler } from './http.ts'
 
-// The worker serves the `StarterApi` HttpApi contract directly: routing,
-// request/response schema decoding, OpenAPI (/openapi.json), the Scalar
-// reference (/reference), auth, rate limiting, and wide-event logging are all
-// driven by the contract + handler layers in handlers.ts / http.ts. There is no
-// hand-maintained route table to drift from the contract.
 const worker = {
-  // Not `async`: the Workers runtime awaits the returned promise, and the
-  // handler has nothing to await before returning it.
   fetch(request: Request, env: ApiEnv): Promise<Response> {
     enforceSecureEndpoints(env)
     const tlsResponse = minimumTlsResponse(request, env.ENVIRONMENT)
@@ -23,10 +16,7 @@ const worker = {
       // oxlint-disable-next-line effect/noNewPromise -- the fetch entry point returns a promise; there is no Effect left to run
       return Promise.resolve(tlsResponse)
     }
-    // Optional analytics reads this invocation's bindings.
-    // Keep liveness and readiness reachable while the shared database is
-    // paused for an operator-led restore. Customer traffic is rejected by
-    // the handler layer below; probes remain useful during maintenance.
+    // Keep health and readiness probes available during database restores.
     if (
       isMaintenanceMode(env.MAINTENANCE_MODE) &&
       new URL(request.url).pathname !== '/health' &&

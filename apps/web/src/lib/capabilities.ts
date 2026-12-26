@@ -16,6 +16,7 @@ import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { billingOptionsFromEnv } from '@b2b-saas-starter/capabilities/billing/billing-config'
 import {
   selectCapabilitiesLayer,
+  starterEnv as workerBindings,
   selectWorkspaceLayer,
   type StarterEnv
 } from '@b2b-saas-starter/capabilities/runtime'
@@ -68,14 +69,7 @@ export type CapabilityBindings = Pick<
 // bindings (ADR 0055) ride along the same way: absent under the shim and in
 // an unconfigured deploy, present when alchemy provisioned them.
 const starterEnv: StarterEnv = {
-  DB: cloudflareEnv.DB,
-  ASSISTANT_CONVERSATIONS: cloudflareEnv.ASSISTANT_CONVERSATIONS,
-  ASSISTANT_RESOURCE_URL: cloudflareEnv.ASSISTANT_RESOURCE_URL,
-  WEBHOOK_QUEUE: cloudflareEnv.WEBHOOK_QUEUE,
-  BILLING_QUEUE: cloudflareEnv.BILLING_QUEUE,
-  WORKSPACE_EXPORT_QUEUE: cloudflareEnv.WORKSPACE_EXPORT_QUEUE,
-  WORKSPACE_EXPORT_BUCKET: cloudflareEnv.WORKSPACE_EXPORT_BUCKET,
-  NOTIFICATION_EMAIL_QUEUE: cloudflareEnv.NOTIFICATION_EMAIL_QUEUE,
+  ...workerBindings(cloudflareEnv),
   billing: billingOptionsFromEnv(cloudflareEnv)
 }
 
@@ -144,11 +138,11 @@ function rethrowCapabilityFailure(cause: Cause.Cause<unknown>): never {
       throw new PlanLimitError(error.planId, error.limit)
     }
     if (error instanceof MembershipChangeRejected) {
-      // oxlint-disable-next-line effect/noThrowStatement -- carries the refusal's explanation across the Promise boundary: past it only name/message survive, and the typed reason does not
+      // oxlint-disable-next-line effect/noThrowStatement -- uiErrorAdapter serializes the membership code and allowlisted reason.
       throw new MembershipRefusedError(error.reason)
     }
     if (error instanceof UserAdminRejected) {
-      // oxlint-disable-next-line effect/noThrowStatement -- carries the /admin refusal's explanation across the Promise boundary, on the same name/message-only terms
+      // oxlint-disable-next-line effect/noThrowStatement -- uiErrorAdapter serializes the admin code and allowlisted reason.
       throw new UserAdminRefusedError(error.reason)
     }
     // oxlint-disable-next-line effect/noThrowStatement -- re-raises the original typed failure across the Promise boundary

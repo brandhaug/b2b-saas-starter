@@ -1,4 +1,5 @@
-import { type Page } from '@playwright/test'
+import { deferred } from '../src/test/deferred'
+import { type Page, type Route } from '@playwright/test'
 import { expect, test } from './authentication'
 
 const configured = Boolean(
@@ -255,26 +256,37 @@ test.describe('configured browser analytics', () => {
     page
   }) => {
     const requests = await interceptAnalytics(page)
-    // oxlint-disable-next-line effect/noNewPromise -- Hold a Playwright route until the browser action releases it.
-    const delayed = Promise.withResolvers<undefined>()
-    await page.route(
-      'https://static.cloudflareinsights.com/beacon.min.js',
-      async (route) => {
-        // Leave the script pending until withdrawal replaces its document.
-        await delayed.promise
-        await route.abort()
+    const script = deferred<Route>()
+    const executions: Array<string> = []
+    page.on('console', (message) => {
+      if (message.text() === 'late analytics probe') {
+        executions.push(message.text())
       }
+    })
+    await page.route('https://static.cloudflareinsights.com/beacon.min.js', (route) =>
+      script.resolve(route)
     )
     await page.goto('/')
     await page.getByRole('button', { name: 'Allow analytics', exact: true }).click()
+    const pending = await script.promise
     await expect(page.locator(beaconSelector)).toHaveCount(1)
     await page.getByRole('button', { name: 'Analytics settings', exact: true }).click()
+    const replacement = page.waitForEvent(
+      'framenavigated',
+      (frame) => frame === page.mainFrame()
+    )
     await page.getByRole('button', { name: 'Decline analytics', exact: true }).click()
-    delayed.resolve(undefined)
+    await replacement
+    await pending.fulfill({
+      contentType: 'application/javascript',
+      body: `console.log('late analytics probe');
+        navigator.sendBeacon('https://cloudflareinsights.com/cdn-cgi/rum', '{}');`
+    })
     await expect(page.locator(beaconSelector)).toHaveCount(0)
     await expect(
       page.getByRole('button', { name: 'Analytics settings', exact: true })
     ).toBeVisible()
+    expect(executions).toEqual([])
     expect(requests).toEqual([])
   })
 

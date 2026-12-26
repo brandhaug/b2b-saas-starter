@@ -1,4 +1,5 @@
-import { Effect } from 'effect'
+import { DateTime, Effect, Option } from 'effect'
+import { type ProviderEnvOf, type ServerEnv } from '@b2b-saas-starter/env/server'
 
 import {
   type RetentionPolicy,
@@ -72,7 +73,8 @@ export function approveRetentionPolicy(input: {
 }
 
 export function validateRetentionPolicy(
-  policy: RetentionPolicy
+  policy: RetentionPolicy,
+  now = 0
 ): Effect.Effect<void, RetentionPolicyError> {
   return Effect.gen(function* () {
     if (policy.version !== RETENTION_POLICY_VERSION) {
@@ -109,6 +111,15 @@ export function validateRetentionPolicy(
           reason: `retention_${key}_below_safety_window`
         })
       }
+    }
+    // Reject any window whose cutoff cannot be rendered as an ISO date.
+    const longest = Math.max(
+      ...positive.map(([, value]) => value),
+      ...safety.map(([, value]) => value),
+      90
+    )
+    if (Option.isNone(DateTime.make(now - longest * 86_400_000))) {
+      return yield* new RetentionPolicyError({ reason: 'retention_cutoff_invalid' })
     }
     if (policy.emailDays > 90) {
       return yield* new RetentionPolicyError({
@@ -199,25 +210,12 @@ function environmentNumber(value: string | undefined, fallback: number): number 
   return Number(normalized)
 }
 
-export function retentionPolicyFromEnv(env: {
-  readonly RETENTION_CLEANUP_ENABLED?: string | undefined
-  readonly RETENTION_RECOVERY_VERIFIED?: string | undefined
-  readonly RETENTION_AUDIT_DAYS?: string | undefined
-  readonly RETENTION_NOTIFICATION_DAYS?: string | undefined
-  readonly RETENTION_INVITATION_DAYS?: string | undefined
-  readonly RETENTION_TOKEN_DAYS?: string | undefined
-  readonly RETENTION_EXPORT_DAYS?: string | undefined
-  readonly RETENTION_BILLING_DAYS?: string | undefined
-  readonly RETENTION_EMAIL_DAYS?: string | undefined
-  readonly RETENTION_UNRESOLVED_EMAIL_DAYS?: string | undefined
-  readonly RETENTION_BATCH_SIZE?: string | undefined
-  readonly RETENTION_WORK_BUDGET?: string | undefined
-  readonly RETENTION_POLICY_APPROVAL_DIGEST?: string | undefined
-  readonly RETENTION_PREVIEW_DIGEST?: string | undefined
-  readonly RETENTION_RECOVERY_EVIDENCE?: string | undefined
-  readonly RETENTION_POLICY_VERSION?: string | undefined
-  readonly RETENTION_POLICY_TARGET?: string | undefined
-}): Effect.Effect<RetentionPolicy, RetentionPolicyError> {
+type RetentionEnv = ProviderEnvOf<
+  Exclude<Extract<keyof ServerEnv, `RETENTION_${string}`>, 'RETENTION_DATABASE_TARGET'>
+>
+export function retentionPolicyFromEnv(
+  env: RetentionEnv
+): Effect.Effect<RetentionPolicy, RetentionPolicyError> {
   return Effect.gen(function* () {
     const destructiveEnabled = yield* environmentBoolean(
       'cleanup_enabled',

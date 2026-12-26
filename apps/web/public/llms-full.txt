@@ -1,6 +1,6 @@
 # B2B SaaS Starter
 
-Public documentation generated from the MDX collection. Article bodies are English; /nb navigation does not translate them. URLs are origin-relative.
+Public documentation generated from the MDX collection. Article bodies are English; /no navigation does not translate them. URLs are origin-relative.
 
 ---
 
@@ -8,7 +8,7 @@ Public documentation generated from the MDX collection. Article bodies are Engli
 
 Shared Effect services, schemas, errors, and HTTP contracts.
 
-Canonical: /en/docs/architecture/effect-v4-backbone
+Canonical: /docs/architecture/effect-v4-backbone
 Source: apps/web/content/docs/architecture/effect-v4-backbone.mdx
 Language: en
 
@@ -66,7 +66,7 @@ a workspace-owned resource through D1, an Effect capability, permissions, UI, an
 
 How the web worker, API worker, background worker, D1, conversation Durable Objects, and Effect capabilities fit together.
 
-Canonical: /en/docs/architecture/overview
+Canonical: /docs/architecture/overview
 Source: apps/web/content/docs/architecture/overview\.mdx
 Language: en
 
@@ -105,7 +105,7 @@ a workspace-owned resource through D1, an Effect capability, permissions, UI, an
 
 The three Workers in the starter and what each one owns.
 
-Canonical: /en/docs/architecture/workers
+Canonical: /docs/architecture/workers
 Source: apps/web/content/docs/architecture/workers.mdx
 Language: en
 
@@ -126,7 +126,7 @@ sign-in rate-limit buckets.
 `HttpRouter.toWebHandler`. The contract supplies paths, schema decoding, and
 HTTP error responses.
 
-* REST uses workspace API Tokens.
+* Workspace REST routes use API Tokens. Private Assistant Conversation REST requires a member OAuth token for the assistant resource.
 * `/mcp` exposes tools and resources with API Token or interactive OAuth authentication.
 * `/openapi.json` serves the generated contract; `/reference` serves Scalar.
 * `/exports/:exportId/download` validates signed workspace-export links.
@@ -157,7 +157,7 @@ The web Worker exports the AIChatAgent conversation class. Its SQLite Durable Ob
 
 Workspace-scoped credentials with expiry, guided replacement, and revocation.
 
-Canonical: /en/docs/capability-interfaces/api-tokens
+Canonical: /docs/capability-interfaces/api-tokens
 Source: apps/web/content/docs/capability-interfaces/api-tokens.mdx
 Language: en
 
@@ -244,7 +244,7 @@ its error model.
 
 Saved questions, explicit retries, private access, and member-authorized REST observation.
 
-Canonical: /en/docs/capability-interfaces/assistant-conversations
+Canonical: /docs/capability-interfaces/assistant-conversations
 Source: apps/web/content/docs/capability-interfaces/assistant-conversations.mdx
 Language: en
 
@@ -399,7 +399,7 @@ behavior or deployed recovery.
 
 The same capabilities exposed as MCP tools and resources for AI clients, with OAuth for people and API Tokens for scripts.
 
-Canonical: /en/docs/capability-interfaces/mcp-server
+Canonical: /docs/capability-interfaces/mcp-server
 Source: apps/web/content/docs/capability-interfaces/mcp-server.mdx
 Language: en
 
@@ -485,8 +485,6 @@ Both open the same route and draw from the `mcp` rate-limit bucket. Every write 
 * An API Token authorizes as its scopes (`read`, `write`, `admin`).
 * An OAuth write also requires a current matching consent granting `mcp:write`. Existing read-only grants never acquire writes automatically. The token authorizes as the Member: the API Worker verifies the token's signature against the web worker's JWKS, its issuer (`MCP_OAUTH_ISSUER`), audience (`MCP_RESOURCE_URL`) and expiry, reads the workspace from the token's `starter_workspace_*` claims, and resolves your membership in that workspace on every call. A member who leaves the workspace is refused on the next call; a role change applies on the next call. A token for workspace A cannot access workspace B. Revoked or changed consents invalidate previously issued write tokens through a consent ID/version binding. Token creation and replacement cannot grant permissions beyond the caller's authority.
 
-REST routes stay token-only. OAuth is the interactive path, not a second REST credential.
-
 ## Configuration
 
 Two env vars, both optional. `MCP_RESOURCE_URL` is the API Worker's `/mcp` URL; the web worker binds tokens to it (locally it defaults to `http://localhost:8787/mcp`). `MCP_OAUTH_ISSUER` is the web worker's `/api/auth` base URL; the API Worker trusts tokens from it. With either unset on the API Worker, `POST /mcp` accepts API Tokens only and serves no protected-resource metadata, so a client learns there is nothing to authorize against. The decision is recorded in [ADR 0068](https://github.com/brandhaug/b2b-saas-starter/blob/master/docs/adr/0068-oauth-for-interactive-mcp-clients-beside-api-tokens.md).
@@ -497,7 +495,7 @@ Two env vars, both optional. `MCP_RESOURCE_URL` is the API Worker's `/mcp` URL; 
 
 Effect HttpApi exposed by the API Worker, generated OpenAPI, and the error model.
 
-Canonical: /en/docs/capability-interfaces/rest-api
+Canonical: /docs/capability-interfaces/rest-api
 Source: apps/web/content/docs/capability-interfaces/rest-api.mdx
 Language: en
 
@@ -603,7 +601,7 @@ write tools, side effects, and one-time secret responses.
 
 Derive a typed client from the same HttpApi contract the API Worker serves; no codegen, no shipped SDK package.
 
-Canonical: /en/docs/capability-interfaces/sdk
+Canonical: /docs/capability-interfaces/sdk
 Source: apps/web/content/docs/capability-interfaces/sdk.mdx
 Language: en
 
@@ -681,7 +679,7 @@ diagnostics. See [REST API](/agent-docs/capability-interfaces/rest-api.md) for e
 
 Deploy the starter to Cloudflare Workers, D1, Durable Objects, Queues, and Email Service using Alchemy.
 
-Canonical: /en/docs/getting-started/cloudflare-deployment
+Canonical: /docs/getting-started/cloudflare-deployment
 Source: apps/web/content/docs/getting-started/cloudflare-deployment.mdx
 Language: en
 
@@ -755,7 +753,7 @@ production stack. It is a teardown command, not a code rollback.
 
 Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.
 
-Canonical: /en/docs/getting-started/first-business-feature
+Canonical: /docs/getting-started/first-business-feature
 Source: apps/web/content/docs/getting-started/first-business-feature.mdx
 Language: en
 
@@ -1139,7 +1137,7 @@ layer and [REST API](/agent-docs/capability-interfaces/rest-api.md) for external
 
 How env-gated providers work; exact variables, where to set them, and how to verify activation.
 
-Canonical: /en/docs/getting-started/optional-providers
+Canonical: /docs/getting-started/optional-providers
 Source: apps/web/content/docs/getting-started/optional-providers.mdx
 Language: en
 
@@ -1217,7 +1215,7 @@ infrastructure configuration.
 
 Install, seed, and run the starter locally.
 
-Canonical: /en/docs/getting-started/quickstart
+Canonical: /docs/getting-started/quickstart
 Source: apps/web/content/docs/getting-started/quickstart.mdx
 Language: en
 
@@ -1229,15 +1227,16 @@ A Cloudflare account is needed for deployment only.
 ```bash
 vp install
 cp .env.example .env
-pnpm run db:migrate:local
-pnpm run db:seed
 pnpm run dev
 ```
 
 The development command runs the web app on port 3071, the REST/MCP API on 8787,
-and the background Worker on 8788. They share persisted local D1. To run one app,
-use `pnpm -C apps/web dev`, `pnpm -C apps/api dev`, or
-`pnpm -C apps/background dev`.
+and the background Worker on 8788. On first start, Alchemy
+imports the seed into the local D1 database shared by all three Workers.
+
+The compiled end-to-end preview uses a separate local D1 database. To prepare
+that database, run `pnpm run db:migrate:local` followed by `pnpm run db:seed`.
+Reseeding resets the preview's fixture records.
 
 ## Sign in
 
@@ -1266,7 +1265,7 @@ a workspace-owned resource through D1, an Effect capability, permissions, UI, an
 
 A deterministic workspace that boots the reference application with realistic state.
 
-Canonical: /en/docs/getting-started/seed-workspace
+Canonical: /docs/getting-started/seed-workspace
 Source: apps/web/content/docs/getting-started/seed-workspace.mdx
 Language: en
 
@@ -1306,7 +1305,7 @@ credentials.
 
 Self-service deletion with password re-authentication, and the ownership rule that decides what happens to each workspace.
 
-Canonical: /en/docs/governance/account-deletion
+Canonical: /docs/governance/account-deletion
 Source: apps/web/content/docs/governance/account-deletion.mdx
 Language: en
 
@@ -1343,7 +1342,7 @@ Account and Workspace deletion fence their private Assistant Conversations befor
 
 Request, download, and retain a workspace archive.
 
-Canonical: /en/docs/governance/data-export
+Canonical: /docs/governance/data-export
 Source: apps/web/content/docs/governance/data-export.mdx
 Language: en
 
@@ -1390,9 +1389,10 @@ The export queue and R2 bucket are an Optional Provider. Set `WORKSPACE_EXPORTS_
 ## Account data
 
 An export covers one workspace, not all data associated with a person. It excludes
-personal notifications and authentication records. A per-user export across
-workspaces is not implemented. [Account deletion](/agent-docs/governance/account-deletion.md)
-is a separate operation; it does not produce an archive.
+personal notifications and authentication records. Use [Personal data export](/agent-docs/governance/personal-data-export.md)
+in your account to download your own data across workspaces.
+[Account deletion](/agent-docs/governance/account-deletion.md) is a separate operation that
+does not produce an archive.
 
 ---
 
@@ -1400,7 +1400,7 @@ is a separate operation; it does not produce an archive.
 
 How users join a workspace and what happens at each step.
 
-Canonical: /en/docs/governance/members-invitations
+Canonical: /docs/governance/members-invitations
 Source: apps/web/content/docs/governance/members-invitations.mdx
 Language: en
 
@@ -1436,7 +1436,7 @@ in the URL and does not require another sign-in.
 
 The dashboard's setup steps, derived from live workspace state and dismissable by owners and admins.
 
-Canonical: /en/docs/governance/onboarding-checklist
+Canonical: /docs/governance/onboarding-checklist
 Source: apps/web/content/docs/governance/onboarding-checklist.mdx
 Language: en
 
@@ -1468,7 +1468,7 @@ Owners and admins can dismiss the checklist for the whole workspace. The dismiss
 
 WebAuthn passkeys for sign-in and the account, and how they interact with two-factor.
 
-Canonical: /en/docs/governance/passkeys
+Canonical: /docs/governance/passkeys
 Source: apps/web/content/docs/governance/passkeys.mdx
 Language: en
 
@@ -1501,8 +1501,7 @@ uses `localhost`; production uses the configured app hostname and origin. There
 are no separate passkey environment variables.
 
 Passkeys require an existing account; pre-auth registration is not implemented.
-The e2e suite uses a virtual authenticator through CDP to exercise registration,
-renaming, sign-in, and removal.
+Playwright virtual authenticators cover registration, renaming, sign-in, and removal.
 
 ---
 
@@ -1510,7 +1509,7 @@ renaming, sign-in, and removal.
 
 What an authenticated account export contains and omits.
 
-Canonical: /en/docs/governance/personal-data-export
+Canonical: /docs/governance/personal-data-export
 Source: apps/web/content/docs/governance/personal-data-export.mdx
 Language: en
 
@@ -1555,7 +1554,7 @@ approval must be renewed when the export cleanup rule or policy version changes.
 
 Workspace-scoped SAML and OIDC connections, domain routing, and provisioning.
 
-Canonical: /en/docs/governance/single-sign-on
+Canonical: /docs/governance/single-sign-on
 Source: apps/web/content/docs/governance/single-sign-on.mdx
 Language: en
 
@@ -1585,11 +1584,14 @@ https://<your-app>/api/auth/sso/callback/<provider-id>
 Add an OIDC connection with its email domain, issuer, client ID, client secret,
 and default role. The starter resolves the issuer's discovery document and
 validates the required endpoints. Test the connection before enabling routing.
+If discovery now lists different endpoints, the test flags the change. Sign-in
+still uses the saved endpoints. Confirm with the provider that they still work.
 
 ## SAML setup
 
 Add a SAML connection using the IdP's metadata URL or XML, the email domain, and
-a default role. The starter parses the metadata and its SSO redirect binding.
+a default role. The starter reads the HTTP-Redirect endpoint from the IdP metadata.
+The service provider issuer defaults to the app origin when left blank.
 After the connection exists, obtain the service-provider configuration from:
 
 ```text
@@ -1603,7 +1605,8 @@ SAML single logout is disabled; signing out ends the app session only.
 
 Connection changes record `workspace_sso.connection_created`, `_updated`, or
 `_removed`. SSO sign-ins record `auth.sso_sign_in` or `_failed`. A failed connection
-test notifies workspace owners. Reads expose sanitized connection metadata and
+test attempts to notify workspace owners. The test result remains available if
+notification delivery fails. Reads expose sanitized connection metadata and
 the client ID's last four characters, never secrets or SAML keys.
 
 Domain ownership is not verified through DNS. Treat connection creation as a
@@ -1620,7 +1623,7 @@ workspace settings. API Token authentication is independent of SSO.
 
 Global user management via Better Auth's admin plugin, distinct from any Workspace Role.
 
-Canonical: /en/docs/governance/system-admin
+Canonical: /docs/governance/system-admin
 Source: apps/web/content/docs/governance/system-admin.mdx
 Language: en
 
@@ -1656,7 +1659,7 @@ Every System Admin action emits an Audit Event with actor, target user, and acti
 
 Owner, admin, and member; the three Workspace Roles in the starter.
 
-Canonical: /en/docs/governance/workspace-roles
+Canonical: /docs/governance/workspace-roles
 Source: apps/web/content/docs/governance/workspace-roles.mdx
 Language: en
 
@@ -1688,7 +1691,7 @@ bypass. See [System admin](/agent-docs/governance/system-admin.md).
 
 Native Worker error tracking and optional analytics.
 
-Canonical: /en/docs/integrations/cloudflare-observability
+Canonical: /docs/integrations/cloudflare-observability
 Source: apps/web/content/docs/integrations/cloudflare-observability.mdx
 Language: en
 
@@ -1788,7 +1791,7 @@ add one only when a concrete custom-event use case needs it.
 
 Env-gated GitHub and Google sign-in; exact variables, OAuth callback URLs, account linking, and the audit trail.
 
-Canonical: /en/docs/integrations/social-sign-in
+Canonical: /docs/integrations/social-sign-in
 Source: apps/web/content/docs/integrations/social-sign-in.mdx
 Language: en
 
@@ -1836,7 +1839,7 @@ corresponding auth events. Unset providers should have no button.
 
 Optional Stripe billing with verified lifecycle state, durable checkout, replay-safe webhooks, and scheduled reconciliation.
 
-Canonical: /en/docs/integrations/stripe-billing
+Canonical: /docs/integrations/stripe-billing
 Source: apps/web/content/docs/integrations/stripe-billing.mdx
 Language: en
 
@@ -1860,9 +1863,9 @@ Billing is an **Optional Provider** built on Stripe. Plan display, seat usage, a
 
 * **Seat sync**: membership mutations (a Member added or removed) and invitation acceptances enqueue one message onto the `BILLING_QUEUE`. The background worker consumes it and mirrors the member count onto the Stripe subscription item's quantity through `Billing.syncSeats`, so a membership mutation never awaits Stripe. The stored quantity and a `billing.seats_changed` audit event commit together; a Stripe failure retries through the queue.
 
-* **Checkout handoff**: the `startCheckoutServerFn` server function composes success/cancel URLs server-side from `BETTER_AUTH_URL` (the client names only its slug and plan), calls Stripe's REST API directly over form-encoded fetch (no SDK), and records a `billing.checkout_started` audit event. A durable claim fixes the request parameters before the Stripe call. Concurrent attempts for the same workspace and plan reuse the pending checkout. A different plan must wait for that checkout to expire or be canceled. Existing subscribers go to the Billing Portal. On a per-seat plan, checkout starts with the member count recorded by the claim; reconciliation picks up subsequent membership changes.
+* **Checkout handoff** starts when the client supplies the workspace slug, plan, and billing interval to `startCheckoutServerFn`. The server derives success and cancel URLs from `BETTER_AUTH_URL` and fixes the request parameters in a durable claim. It calls Stripe's REST API with a form-encoded request and records a `billing.checkout_started` audit event. Concurrent attempts for the same workspace, plan, and price reuse the pending checkout. A different plan or price must wait for that checkout to expire or be canceled. Existing subscribers go to the Billing Portal. On a per-seat plan, checkout starts with the member count recorded by the claim. Reconciliation picks up subsequent membership changes.
 
-* **Entitlement gate**: `assertWithinPlanLimit` caps Starter workspaces at 2 API tokens and 1 webhook endpoint; paid plans do not cap. The web server functions and the API worker both compose it before creates, failing with a 402 `PlanLimitExceeded`. A downgrade never deletes members, tokens, or endpoints. If existing tokens or endpoints exceed Starter limits, the affected category is paused until an owner or admin selects the two tokens and one endpoint to remain active; execution and authorization boundaries enforce the restriction for existing credentials and queued webhook dispatches too.
+* **Entitlement gating** uses `prepareResourceAdmission` on token and endpoint inserts to enforce Starter limits of 2 API tokens and 1 webhook endpoint for both web and API clients. REST returns 402 for `PlanLimitExceeded`. Paid plans have no such caps. A downgrade never deletes members, tokens, or endpoints. If existing tokens or endpoints exceed Starter limits, the affected category is paused until an owner or admin selects the two tokens and one endpoint to remain active. Execution and authorization boundaries enforce the restriction for existing credentials and queued webhook dispatches too.
 
 * **Inbound webhook**: `POST /webhooks/stripe` verifies Stripe's signature against `STRIPE_WEBHOOK_SECRET` and preserves the event ID and creation time. Checkout and subscription events trigger retrieval of current Stripe state. Historical payloads never directly restore a subscription or select an entitlement from stale metadata.
 
@@ -1963,7 +1966,9 @@ ordering, concurrency, and recovery decision.
 
 Retain minimal event IDs, workspace and subscription IDs, processing outcomes,
 timestamps, and sanitized errors for 90 days. No raw webhook payload is retained.
-Keep unresolved failures until resolution, then start their 90-day clock. Cleanup of this evidence is not yet implemented.
+Keep unresolved failures until resolution, then start their 90-day clock.
+Cleanup of expired billing evidence requires an approved retention policy for
+the target database, backed by a successful preview and recovery evidence.
 Events older than this evidence window still retrieve current Stripe state.
 
 Operators can inspect failures and request an audited retry for one workspace.
@@ -1988,7 +1993,7 @@ before changing access, preserving the grace and cancellation semantics above.
 
 Persisted governance records and user-facing messages for workspace activity.
 
-Canonical: /en/docs/operations/audit-events
+Canonical: /docs/operations/audit-events
 Source: apps/web/content/docs/operations/audit-events.mdx
 Language: en
 
@@ -2026,7 +2031,7 @@ feed remains available regardless of email preferences. See
 
 Per-user, per-kind email preferences, the instant-email queue, and the 08:00 UTC digest cron.
 
-Canonical: /en/docs/operations/notification-emails
+Canonical: /docs/operations/notification-emails
 Source: apps/web/content/docs/operations/notification-emails.mdx
 Language: en
 
@@ -2096,7 +2101,7 @@ See ADR 0061 for the decision record.
 
 Workspace Webhook Endpoints, Cloudflare Queues, attempt history, retries, replays, and secret rotation.
 
-Canonical: /en/docs/operations/outbound-webhooks
+Canonical: /docs/operations/outbound-webhooks
 Source: apps/web/content/docs/operations/outbound-webhooks.mdx
 Language: en
 

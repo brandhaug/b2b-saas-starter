@@ -161,11 +161,6 @@ describe('delivery transition map', () => {
       )
     }
   })
-
-  it('covers the stored vocabulary exhaustively', () => {
-    // Compile-time exhaustiveness plus a runtime guard for the test itself.
-    expect(deliveryStatuses).toContain('dead_lettered')
-  })
 })
 
 describe('delivery predicate sets', () => {
@@ -314,9 +309,6 @@ describe('backoff schedule (unchanged contract)', () => {
   })
 })
 
-// Cases the background worker's test file carried before its
-// capability-logic describes were deleted from it — the policy lives here,
-// so its coverage lives here too.
 describe('classifyResponseStatus', () => {
   it('acks 2xx as delivered', () => {
     expect(classifyResponseStatus(200)).toBe('delivered')
@@ -390,21 +382,19 @@ describe('failure ladder', () => {
 })
 
 describe('planDeliveryAttempt', () => {
-  it('acks a delivered attempt with no next attempt', () => {
+  it('records a delivered attempt with no next attempt', () => {
     expect(planDeliveryAttempt(200, 1, now)).toEqual({
       status: 'delivered',
       responseStatus: 200,
-      nextAttemptAt: null,
-      outcome: 'ack'
+      nextAttemptAt: null
     })
   })
 
-  it('acks a permanent 4xx as failed_permanent', () => {
+  it('records a permanent 4xx as failed_permanent', () => {
     expect(planDeliveryAttempt(410, 1, now)).toEqual({
       status: 'failed_permanent',
       responseStatus: 410,
-      nextAttemptAt: null,
-      outcome: 'ack'
+      nextAttemptAt: null
     })
   })
 
@@ -412,8 +402,7 @@ describe('planDeliveryAttempt', () => {
     expect(planDeliveryAttempt(500, 2, now)).toEqual({
       status: 'failed',
       responseStatus: 500,
-      nextAttemptAt: '2026-09-01T12:01:00.000Z',
-      outcome: 'retry'
+      nextAttemptAt: '2026-09-01T12:01:00.000Z'
     })
   })
 
@@ -421,8 +410,7 @@ describe('planDeliveryAttempt', () => {
     expect(planDeliveryAttempt(0, 1, now)).toEqual({
       status: 'failed',
       responseStatus: null,
-      nextAttemptAt: '2026-09-01T12:00:30.000Z',
-      outcome: 'retry'
+      nextAttemptAt: '2026-09-01T12:00:30.000Z'
     })
   })
 })

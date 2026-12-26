@@ -2,9 +2,9 @@ import { UserId, WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
 import { webhookQueueMessages } from '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import {
   createWebhookEndpointHandler,
   loadWorkspaceWebhooksHandler,
@@ -14,7 +14,6 @@ import {
   sendTestEventHandler,
   updateWebhookEndpointHandler
 } from './webhooks.effects'
-import type * as AuthModule from './auth'
 
 /**
  * The webhook management surface, driven through its handlers: the session
@@ -26,11 +25,6 @@ import type * as AuthModule from './auth'
  * Writes persist across cases, so the one that disables `wh_release` runs after
  * every case that sends to it. Real clock on purpose: plain `it`, not `it.effect`.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
 
 const OWNER = UserId.make('usr_demo')
 const ADMIN = UserId.make('usr_ops')
@@ -50,6 +44,13 @@ describe('loadWorkspaceWebhooksHandler', () => {
     for (const endpoint of payload.endpoints) {
       expect(Array.isArray(endpoint.deliveries)).toBe(true)
     }
+    expect(
+      payload.endpoints
+        .filter((endpoint) =>
+          endpoint.deliveries.some((delivery) => delivery.id === 'whd_seed_failed')
+        )
+        .map((endpoint) => endpoint.id)
+    ).toEqual(['wh_release'])
   })
 
   it('denies a plain member — reading webhooks is itself gated', async () => {

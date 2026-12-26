@@ -1,3 +1,4 @@
+import { parentOf } from '../internal/ast.ts'
 import { defineRule } from 'vite-plus/lint/plugins'
 
 /**
@@ -77,6 +78,13 @@ export default defineRule({
           return
         }
 
+        let enclosing = parentOf(node)
+        while (enclosing !== undefined) {
+          if (enclosing.type === 'TSModuleDeclaration' && enclosing.kind === 'global') {
+            return
+          }
+          enclosing = parentOf(enclosing)
+        }
         if (isModule) {
           context.report({
             node,

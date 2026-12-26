@@ -1,11 +1,10 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
 import { executeSql } from '@/test/seeded-worker-env'
-import { beforeAll, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeAll, beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import { loadWorkspaceSettingsHandler } from './workspace-settings.effects'
-import type * as AuthModule from './auth'
 
 /**
  * The loader through its handler: the session gate is answered by the mock
@@ -14,11 +13,6 @@ import type * as AuthModule from './auth'
  * `usr_demo` owns `starter-lab`, `usr_dev` is a plain member, `usr_ops` is
  * its admin — which is what makes the payloads comparable.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
 
 // The seed carries neither a finished export nor a notice addressed to one
 // member, and the payload rules below are about exactly those two.
@@ -66,10 +60,7 @@ describe('loadWorkspaceSettingsHandler', () => {
     expect(JSON.stringify(payload.exports)).not.toContain('fixture-download-value')
   })
 
-  it('gives a member the same settings payload — the page reads only identity', async () => {
-    // Settings carries the workspace's name and nothing permission-shaped:
-    // the roster and invitations moved to the members page, so there is no
-    // soft segment left to withhold and the payloads converge.
+  it('shows members the workspace name and withholds SSO connections and exports', async () => {
     actor.userId = 'usr_dev'
     const payload = await loadWorkspaceSettingsHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'member' })

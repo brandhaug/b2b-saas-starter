@@ -1,6 +1,5 @@
 import { describe } from 'vite-plus/test'
-import { lintConfig } from '../../../lint.config.ts'
-import { createRuleHarness } from './harness.ts'
+import { rootPolicy } from './root-policy.ts'
 
 describe('root browser policy scope', () => {
   for (const rule of [
@@ -13,14 +12,7 @@ describe('root browser policy scope', () => {
       ruleId = `eslint/${rule}`
       call = 'page.waitForTimeout(100)'
     }
-    const overrides = (lintConfig.overrides ?? []).flatMap((override) => {
-      const setting = override.rules?.[rule]
-      if (setting !== 'off' && setting !== 'error' && !Array.isArray(setting)) {
-        return []
-      }
-      return [{ files: override.files, rules: { [ruleId]: setting } }]
-    })
-    const { valid, invalid } = createRuleHarness(ruleId, {}, overrides)
+    const { valid, invalid } = rootPolicy(rule, ruleId)
     for (const filename of [
       'apps/web/e2e/example.spec.ts',
       'apps/web/e2e/helpers.ts'

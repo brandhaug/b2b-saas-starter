@@ -1,5 +1,6 @@
 import { expect, it } from '@effect/vitest'
-import { Effect, Schema } from 'effect'
+import { TestClock } from 'effect/testing'
+import { Deferred, Effect, Fiber, Schema } from 'effect'
 import { Base64 } from 'effect/encoding'
 import {
   observeConversationAttempt,
@@ -97,4 +98,36 @@ it.effect('checks current access before disclosing replay content', () =>
     expect(body).toContain('access_unavailable')
     expect(body).not.toContain('Saved answer')
   })
+)
+
+it.effect(
+  'emits a single state when a policy revision and status change together',
+  () =>
+    Effect.gen(function* () {
+      const first = yield* Deferred.make<undefined>()
+      let reads = 0
+      const response = yield* observeConversationAttempt(
+        'conversation',
+        Effect.gen(function* (): Effect.fn.Return<AttemptSnapshot> {
+          if (reads++ > 0) {
+            return snapshot
+          }
+          yield* Deferred.succeed(first, undefined)
+          return {
+            ...snapshot,
+            policyRevision: 1,
+            attempt: {
+              ...snapshot.attempt,
+              status: 'Running',
+              completedAt: null,
+              reason: null
+            }
+          }
+        })
+      )
+      const body = yield* Effect.promise(() => response.text()).pipe(Effect.forkScoped)
+      yield* Deferred.await(first)
+      yield* TestClock.adjust('250 millis')
+      expect((yield* Fiber.join(body)).match(/event: state/g)).toHaveLength(2)
+    })
 )

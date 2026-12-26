@@ -24,6 +24,7 @@ import {
   retentionTargetKey,
   notificationEmailConsumerSettings,
   productionStage,
+  providerEnvForStage,
   queueBindingKeys,
   stageResourceNames,
   webhookConsumerSettings,
@@ -41,7 +42,7 @@ import {
 } from './packages/env/src/server.ts'
 
 /**
- * The EMAIL binding, spread into every worker. Built as its own object so the
+ * The EMAIL binding, used by web and background. Built as its own object so the
  * key is absent — not `undefined` — when the transactional email resource was
  * not provisioned, since a worker with `EMAIL: undefined` is a different
  * deployment shape than a worker with no EMAIL binding at all.
@@ -120,7 +121,7 @@ function presentEntries<A>(
 // `deploy:stage`/`destroy:stage` scripts pass `$ALCHEMY_STAGE` through as the
 // flag). It is read inside the Stack below via the `Stage` service, so the
 // module scope only resolves the values that do not depend on it.
-// Preview stages (ADR 0054) can derive their URL from the account's
+// Preview stages (ADR 0065) can derive their URL from the account's
 // `workers.dev` subdomain instead of requiring a per-PR `BETTER_AUTH_URL`.
 const CLOUDFLARE_WORKERS_SUBDOMAIN = readEnv('CLOUDFLARE_WORKERS_SUBDOMAIN')
 
@@ -152,37 +153,6 @@ const optionalProviderEnv = {
   ...Object.fromEntries(
     presentEntries(optionalModuleEnvPlainKeys, (key) => readEnv(key) || undefined)
   )
-}
-
-// Preview stages carry only the deploy identity. Every env-gated provider
-// (Turnstile, Stripe, Web Analytics, OTLP, OpenAI, Workers AI, email) stays
-// unset on a `pr-<number>` stage even when the deploying shell has the values,
-// so a preview can never charge a card, page an on-call, or send real mail.
-// `ENVIRONMENT` defaults to `preview` so the required-env gate runs in its
-// deployed (warn-only) mode rather than treating the Worker as local dev.
-const previewPlainKeys: ReadonlySet<string> = new Set([
-  'ENVIRONMENT',
-  'SERVICE_VERSION',
-  'GIT_COMMIT_SHA'
-])
-
-function providerEnvForStage(stage: string) {
-  if (!isPreviewStage(stage)) {
-    if (stage !== productionStage) {
-      return optionalProviderEnv
-    }
-    // The prod stage defaults to `ENVIRONMENT=production`: the documented
-    // deploy path may not carry ENVIRONMENT at all, and unset it reads as
-    // local dev inside the worker — silently disarming both
-    // `requireEmailVerification` and the production env gate. An explicit
-    // value in the deploying shell still wins (spread order), mirroring the
-    // preview default below.
-    return { ENVIRONMENT: 'production', ...optionalProviderEnv }
-  }
-  const kept = Object.fromEntries(
-    Object.entries(optionalProviderEnv).filter(([key]) => previewPlainKeys.has(key))
-  )
-  return { ENVIRONMENT: 'preview', ...kept }
 }
 
 function emailFromForStage(stage: string): string | undefined {
@@ -280,7 +250,7 @@ const Stack = Alchemy.Stack(
       localProviderEnv.ASSISTANT_RESOURCE_URL = `${origins.api}/assistant`
     }
     const providerEnv = {
-      ...providerEnvForStage(stage),
+      ...providerEnvForStage(stage, optionalProviderEnv),
       API_PUBLIC_URL: origins.api,
       ...localProviderEnv
     }
@@ -344,8 +314,7 @@ const Stack = Alchemy.Stack(
     // constructing it twice declares the same binding under two identities.
     const ai = Cloudflare.Workers.AI('AI')
 
-    // Built as its own object so every worker below spreads the same optional
-    // binding set: the EMAIL key exists only when the resource does.
+    // Omit EMAIL when disabled. Only web and background send mail.
     const emailBinding: OptionalEmailBinding = {}
     if (transactionalEmail) {
       emailBinding.EMAIL = transactionalEmail
@@ -447,7 +416,6 @@ const Stack = Alchemy.Stack(
         [queueBindingKeys.notificationEmailQueue]: notificationEmailQueue,
         AI: ai,
         ...rateLimitBindings(apiRateLimits),
-        ...emailBinding,
         // Reads the export bucket to serve signed downloads; the queue lets
         // the REST surface request an export too.
         ...workspaceExportBindings,

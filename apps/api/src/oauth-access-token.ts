@@ -5,7 +5,7 @@ import {
 } from '@b2b-saas-starter/authz/mcp-access-token'
 import { hasValue } from '@b2b-saas-starter/env/server'
 import { Unauthorized } from '@b2b-saas-starter/api/errors'
-import { Context, Effect, Layer, type Scope } from 'effect'
+import { Context, Effect, Layer } from 'effect'
 import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from 'jose'
 
 import { type ApiEnv } from './env.ts'
@@ -94,7 +94,7 @@ export function oauthChallengeHeader(origin: string): string {
  * key set entry with any other `alg` — or a token claiming `none` — is refused
  * before a signature is even checked.
  */
-const ACCEPTED_ALGORITHMS: ReadonlyArray<string> = [
+export const ACCEPTED_ALGORITHMS: ReadonlyArray<string> = [
   'EdDSA',
   'ES256',
   'ES512',
@@ -102,10 +102,15 @@ const ACCEPTED_ALGORITHMS: ReadonlyArray<string> = [
   'RS256'
 ]
 
+export const JWKS_OPTIONS = {
+  cooldownDuration: 30_000,
+  cacheMaxAge: 10 * 60_000
+} as const
+
 export type OAuthTokenVerifierInterface = {
   readonly verify: (
     token: string
-  ) => Effect.Effect<McpAccessTokenPrincipal, Unauthorized, Scope.Scope>
+  ) => Effect.Effect<McpAccessTokenPrincipal, Unauthorized>
 }
 
 export class OAuthTokenVerifier extends Context.Service<
@@ -144,6 +149,7 @@ export function makeOAuthTokenVerifier(
             jwtVerify(token, getKey, {
               issuer: config.issuer,
               audience: config.audience,
+              requiredClaims: ['exp'],
               algorithms: [...ACCEPTED_ALGORITHMS]
             }),
           catch: (cause) => new Unauthorized({ message: rejectionReason(cause) })
@@ -154,7 +160,6 @@ export function makeOAuthTokenVerifier(
           aud: config.audience
         })
         if (!outcome.ok) {
-          yield* annotateWideEvent({ authReason: outcome.reason })
           return yield* new Unauthorized({ message: outcome.reason })
         }
         if (
@@ -203,10 +208,6 @@ export function makeOAuthTokenVerifierLayer(
       `Refusing to start: MCP_OAUTH_ISSUER must be https in production (got ${config.jwksUrl})`
     )
   }
-  const keySet = createRemoteJWKSet(new URL(config.jwksUrl), {
-    cooldownDuration: 30_000,
-    cacheMaxAge: 10 * 60_000
-  })
+  const keySet = createRemoteJWKSet(new URL(config.jwksUrl), JWKS_OPTIONS)
   return Layer.succeed(OAuthTokenVerifier)(makeOAuthTokenVerifier(config, keySet))
 }
-import { annotateWideEvent } from '@b2b-saas-starter/logger'

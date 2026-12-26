@@ -47,7 +47,12 @@ import { Separator } from '@/components/ui/separator'
 import { Spinner } from '@/components/ui/spinner'
 import { useKeyedFailure } from '@/hooks/use-keyed-failure'
 import { useServerAction } from '@/hooks/use-server-action'
-import { viewerCan, workspaceRoles, type Viewer } from '@/lib/permissions'
+import {
+  memberRoleTargets,
+  viewerCan,
+  workspaceRoles,
+  type Viewer
+} from '@/lib/permissions'
 import {
   changeMemberRoleServerFn,
   leaveWorkspaceServerFn,
@@ -99,7 +104,7 @@ function MemberActions({
   member,
   actorUserId,
   canManage,
-  canRemove,
+  canRemove: canDelete,
   viewer,
   changing,
   removing,
@@ -112,12 +117,10 @@ function MemberActions({
   onLeaveCancel
 }: MemberActionsProps) {
   const ownRow = member.id === actorUserId
-  const canReRole =
-    canManage && !ownRow && (viewer?.role === 'owner' || member.role !== 'owner')
-  const offerRoles =
-    viewer?.role === 'owner'
-      ? workspaceRoles
-      : workspaceRoles.filter((role) => role !== 'owner')
+  const offerRoles = memberRoleTargets(viewer)
+  const canTarget = !ownRow && offerRoles.includes(member.role)
+  const canReRole = canManage && canTarget
+  const canRemove = canDelete && canTarget
   const hasMenu = ownRow || canReRole || canRemove
   return (
     <ItemActions>
@@ -125,10 +128,8 @@ function MemberActions({
         <ConfirmButton
           label={m.action_leave_workspace()}
           confirmLabel={m.action_confirm_leave()}
-          variant="ghost"
           busy={leaving}
           armed
-          onArm={onLeaveArm}
           onCancel={onLeaveCancel}
           onConfirm={onLeave}
         />
@@ -174,7 +175,7 @@ function MemberActions({
                 {m.action_leave_workspace()}
               </DropdownMenuItem>
             ) : null}
-            {canRemove && !ownRow ? (
+            {canRemove ? (
               <DropdownMenuItem variant="destructive" onClick={onRemove}>
                 {m.action_remove()}
               </DropdownMenuItem>
@@ -324,15 +325,7 @@ function WorkspaceMembers({
           <EmptyHeader>
             <EmptyTitle>{m.members_no_filter_match()}</EmptyTitle>
             <EmptyDescription>{m.members_filter_hint()}</EmptyDescription>
-            <Button
-              variant="outline"
-              onClick={() => {
-                update(
-                  { query: undefined, tableViews: undefined, page: undefined },
-                  true
-                )
-              }}
-            >
+            <Button variant="outline" onClick={() => table.clearView('query', true)}>
               {m.table_view_clear_all()}
             </Button>
           </EmptyHeader>

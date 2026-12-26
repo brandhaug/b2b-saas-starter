@@ -6,7 +6,6 @@ import { Context, Effect, Layer, Option, Schema } from 'effect'
 import { type ReactElement } from 'react'
 
 const EmailDeliveryMode = Schema.Literals(['cloudflare-email', 'log'])
-type EmailDeliveryMode = typeof EmailDeliveryMode.Type
 
 export type EmailMessage = {
   /**

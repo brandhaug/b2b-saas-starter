@@ -9,7 +9,6 @@ import {
   deliveryRetryWindow,
   initialDeliveryStatus,
   isClaimableDelivery,
-  isSubmissionProof,
   isTerminalDelivery,
   mergeDeliveryEvidence,
   operationalFailureStatus,
@@ -146,17 +145,6 @@ describe('providerEventEvidence', () => {
       status: 'delivered',
       reason: null
     })
-  })
-})
-
-describe('isSubmissionProof', () => {
-  it('marks only delivered and delayed as proof the provider took the message', () => {
-    expect(isSubmissionProof('delivered')).toBe(true)
-    expect(isSubmissionProof('delayed')).toBe(true)
-    // A bounce or a rejection is evidence against submission; backfilling
-    // acceptance from it would manufacture proof that never existed.
-    expect(isSubmissionProof('failed')).toBe(false)
-    expect(isSubmissionProof('suppressed')).toBe(false)
   })
 })
 

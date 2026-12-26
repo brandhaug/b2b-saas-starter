@@ -1,8 +1,8 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
 import {
-  getPropertyName,
-  getStringValue,
-  parentOf,
+  importedPath,
+  importPath,
+  memberName,
   unwrapExpression
 } from '../internal/ast.ts'
 
@@ -28,19 +28,6 @@ export default defineRule({
     }
   },
   create(context) {
-    function imported(node: ESTree.Node): string | undefined {
-      if (node.type !== 'Identifier') {
-        return undefined
-      }
-      const reference = context.sourceCode
-        .getScope(node)
-        .references.find((candidate) => candidate.identifier === node)
-      const definition = reference?.resolved?.defs[0]
-      if (definition?.type !== 'ImportBinding') {
-        return undefined
-      }
-      return importPath(definition.node)
-    }
     return {
       ImportSpecifier(node) {
         const path = importPath(node)
@@ -53,14 +40,8 @@ export default defineRule({
         if (object === undefined) {
           return
         }
-        let path = imported(object)
-        if (object.type === 'MemberExpression') {
-          const root = unwrapExpression(object.object)
-          if (root !== undefined && imported(root) === 'effect') {
-            path = `effect/${memberName(object)}`
-          }
-        }
-        if (path !== undefined && isExecution(`${path}/${memberName(node)}`)) {
+        const path = importedPath(context.sourceCode, node)
+        if (path !== undefined && isExecution(path)) {
           report(node)
           return
         }
@@ -90,28 +71,6 @@ function isRuntimeReceiver(node: ESTree.Node): boolean {
     name = memberName(node)
   }
   return name !== undefined && (name === 'runtime' || name.endsWith('Runtime'))
-}
-
-function memberName(node: ESTree.MemberExpression): string | undefined {
-  if (node.computed) {
-    return getStringValue(node.property)
-  }
-  return getPropertyName(node.property)
-}
-
-function importPath(node: ESTree.Node): string | undefined {
-  const declaration = parentOf(node)
-  if (declaration?.type !== 'ImportDeclaration' || declaration.importKind === 'type') {
-    return undefined
-  }
-  const source = declaration.source.value
-  if (node.type === 'ImportNamespaceSpecifier') {
-    return source
-  }
-  if (node.type === 'ImportSpecifier' && node.importKind !== 'type') {
-    return `${source}/${getPropertyName(node.imported)}`
-  }
-  return undefined
 }
 
 function isExecution(path: string): boolean {

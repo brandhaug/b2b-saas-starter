@@ -1,9 +1,10 @@
+import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { describe, expect, it } from '@effect/vitest'
 
 import {
   emailDomain,
-  matchesDomain,
-  matchesEmailDomain
+  pickSignInTarget,
+  type SsoSignInTarget
 } from './workspace-sso-connections.ts'
 
 /**
@@ -20,18 +21,33 @@ describe('domain routing rule (pure)', () => {
     expect(emailDomain('trailing@')).toBeNull()
   })
 
+  const exact = {
+    providerId: 'z',
+    workspaceId: WorkspaceId.make('wrk_test'),
+    domain: 'ACME.com',
+    protocol: 'oidc',
+    enabled: false,
+    requireSso: false
+  } satisfies SsoSignInTarget
+  const list = { ...exact, providerId: 'a', domain: 'acme.com, other.com' }
+  const rows = [{ ...list, providerId: 'b' }, list, exact]
+
   it('matches a bare domain against a comma-separated list, case-insensitively', () => {
-    expect(matchesDomain('ACME.com', 'acme.com')).toBe(true)
-    expect(matchesDomain('other.com', 'acme.com, other.com')).toBe(true)
-    expect(matchesDomain('sub.acme.com', 'acme.com')).toBe(false)
-    expect(matchesDomain('acme.com.mallory.test', 'acme.com')).toBe(false)
-    expect(matchesDomain('', 'acme.com')).toBe(false)
+    expect(pickSignInTarget(rows, { domain: 'acme.com' })).toEqual(exact)
+    expect(pickSignInTarget(rows, { domain: 'other.com' })).toEqual(list)
+    expect(pickSignInTarget(rows, { domain: 'sub.acme.com' })).toBeUndefined()
+    expect(pickSignInTarget(rows, { domain: 'acme.com.mallory.test' })).toBeUndefined()
+    expect(pickSignInTarget(rows, { domain: '' })).toBeUndefined()
   })
 
-  it('matches an email’s domain against the same list', () => {
-    expect(matchesEmailDomain('a@acme.com', 'ACME.com')).toBe(true)
-    expect(matchesEmailDomain('a@sub.acme.com', 'acme.com, other.com')).toBe(false)
-    expect(matchesEmailDomain('a@other.com', 'acme.com, other.com')).toBe(true)
-    expect(matchesEmailDomain('a@acme.com.mallory.test', 'acme.com')).toBe(false)
+  it('prefers an exact domain and breaks list ties by provider id', () => {
+    expect(pickSignInTarget(rows, { domain: ' ACME.COM ' })).toEqual(exact)
+    expect(pickSignInTarget(rows, { email: 'a@acme.com' })).toEqual(exact)
+    expect(pickSignInTarget(rows, { email: 'a@other.com' })).toEqual(list)
+    expect(pickSignInTarget(rows, { email: 'a@sub.acme.com' })).toBeUndefined()
+    expect(pickSignInTarget(rows, { email: 'a@acme.com.mallory.test' })).toBeUndefined()
+    expect(pickSignInTarget(rows, { providerId: 'a', domain: 'acme.com' })).toEqual(
+      list
+    )
   })
 })

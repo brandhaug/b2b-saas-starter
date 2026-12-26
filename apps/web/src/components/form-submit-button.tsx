@@ -8,7 +8,7 @@ import { Spinner } from '@/components/ui/spinner'
  * (`AnyFormApi` does not expose `Subscribe`) — the same shape
  * `components/auth/auth-submit-button.tsx` subscribes to on the auth screens.
  */
-type SubscribableForm = {
+export type SubscribableForm = {
   readonly Subscribe: (props: {
     readonly selector: (state: {
       readonly canSubmit: boolean

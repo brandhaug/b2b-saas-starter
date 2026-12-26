@@ -1,4 +1,4 @@
-import { UserId } from '@b2b-saas-starter/db/ids'
+import { demoUserIdentity } from '@b2b-saas-starter/capabilities/seed-identity'
 import { WorkspaceDashboardPage } from '@/components/workspace-dashboard-page'
 import { WorkspaceMembersPage } from '@/components/workspace-members-page'
 import { WorkspaceApiTokensPage } from '@/components/workspace-api-tokens-page'
@@ -6,10 +6,7 @@ import { WorkspaceWebhooksPage } from '@/components/workspace-webhooks-page'
 import { WorkspaceAuditPage } from '@/components/workspace-audit-page'
 import { WorkspaceBillingPage } from '@/components/workspace-billing-page'
 import { WorkspaceSettingsPage } from '@/components/workspace-settings-page'
-import {
-  WorkspaceAssistantPage,
-  type AskAssistant
-} from '@/components/workspace-assistant-page'
+import { WorkspaceAssistantPage } from '@/components/workspace-assistant-page'
 import { LiveNotifications } from '@/components/live-notifications'
 import { PageHeader } from '@/components/page/page-header'
 import { WorkspaceShell } from '@/components/workspace-shell'
@@ -29,17 +26,6 @@ import { decodeWorkspaceAuditFilters } from '@/lib/server/workspace-audit'
 import { applyTableView } from '@/lib/table-view'
 import { DEMO_WORKSPACE_SLUG } from '@/lib/demo-workspace'
 import { m } from '@b2b-saas-starter/i18n/messages'
-
-function previewAssistantAsk(
-  ..._args: Parameters<AskAssistant>
-): ReturnType<AskAssistant> {
-  // oxlint-disable-next-line effect/noNewPromise -- The browser preview implements the assistant Promise contract.
-  return Promise.resolve({
-    ok: false,
-    reason: 'unavailable',
-    message: m.shell_demo_read_only()
-  })
-}
 
 /** One preview: the dataset's workspace in the chrome, its payloads in the page. */
 export function DemoPreviewFrame({
@@ -69,6 +55,7 @@ function DemoRenderer({
     case 'overview': {
       return (
         <WorkspaceDashboardPage
+          actorUserId={demoUserIdentity.id}
           data={fixtures.dashboard}
           ports={{
             listNotifications: dataset.notificationPorts.list,
@@ -85,7 +72,7 @@ function DemoRenderer({
         <WorkspaceMembersPage
           workspaceSlug={slug}
           data={fixtures.members}
-          actorUserId={UserId.make('usr_demo')}
+          actorUserId={demoUserIdentity.id}
         />
       )
     }
@@ -117,13 +104,7 @@ function DemoRenderer({
       return <WorkspaceSettingsPage workspaceSlug={slug} data={fixtures.settings} />
     }
     case 'assistant': {
-      return (
-        <WorkspaceAssistantPage
-          workspaceSlug={slug}
-          data={fixtures.assistant}
-          ask={previewAssistantAsk}
-        />
-      )
+      return <WorkspaceAssistantPage workspaceSlug={slug} data={fixtures.assistant} />
     }
     default: {
       return unreachable(section)
@@ -143,6 +124,7 @@ function DemoNotifications({ dataset }: { readonly dataset: DemoDataset }) {
     >
       <PageHeader title={m.notifications_title()} />
       <LiveNotifications
+        actorUserId={demoUserIdentity.id}
         workspaceSlug={DEMO_WORKSPACE_SLUG}
         fallback={dataset.fixtures.dashboard.notifications}
         listNotifications={dataset.notificationPorts.list}

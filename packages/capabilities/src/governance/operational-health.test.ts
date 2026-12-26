@@ -57,6 +57,8 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('operational health', (it) 
         const db = yield* Database
         for (const [id, reason] of [
           ['bounce', 'hard_bounce'],
+          ['render', 'render_failed'],
+          ['uncertain', 'acceptance_unknown'],
           ['transport', 'transport_unavailable']
         ]) {
           yield* db.insert(emailDeliveries).values({
@@ -74,12 +76,12 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('operational health', (it) 
             revision: 1
           })
         }
-        expect((yield* read).recentEmailFailures).toBe(1)
+        expect((yield* read).recentEmailFailures).toBe(2)
         yield* db
           .update(emailDeliveries)
           .set({ acceptedAt: iso, status: 'accepted' })
           .where(eq(emailDeliveries.id, 'ops_transport'))
-        expect((yield* read).recentEmailFailures).toBe(0)
+        expect((yield* read).recentEmailFailures).toBe(1)
       })
   )
 })

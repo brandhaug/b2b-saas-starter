@@ -3,16 +3,15 @@ import { ApiTokenId } from '@b2b-saas-starter/db/ids'
 import '@/test/qualified-session'
 // oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
 import '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
+import { actor } from '@/test/handler-session'
 import {
   loadWorkspaceApiTokensHandler,
   replaceApiTokenHandler,
   createApiTokenHandler,
   revokeApiTokenHandler
 } from './api-tokens.effects'
-import type * as AuthModule from './auth'
 
 /**
  * The API-token management surface, driven through its handlers: the session
@@ -22,11 +21,6 @@ import type * as AuthModule from './auth'
  *
  * Real clock on purpose: plain `it`, not `it.effect`.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
 
 describe('revokeApiTokenHandler', () => {
   beforeEach(() => {

@@ -8,12 +8,14 @@ import {
 } from '@b2b-saas-starter/db/ids'
 import { newCapabilityId } from '../internal/ids.ts'
 import { annotateWideEvent, currentTraceparent } from '@b2b-saas-starter/logger'
-import { Database, type RawD1 } from '@b2b-saas-starter/db/service'
+import { pendingDeliveryStatus } from './webhook-delivery-plan.ts'
+import { D1_BOUND_PARAMETER_LIMIT } from '../internal/d1-id-list.ts'
+import { batch, Database, RawD1 } from '@b2b-saas-starter/db/service'
 import {
   webhookDeliveries,
   webhookEndpoints
 } from '@b2b-saas-starter/db/schema/developer-platform'
-import { Context, Effect, Layer, Result, Schema } from 'effect'
+import { Array as Arr, Context, Effect, Layer, Result, Schema } from 'effect'
 import { and, eq } from 'drizzle-orm'
 import {
   CapabilityUnavailable,
@@ -54,6 +56,11 @@ export const WebhookQueueMessage = Schema.Struct({
 })
 export type WebhookQueueMessage = typeof WebhookQueueMessage.Type
 
+type QueueEntry = {
+  readonly body: WebhookQueueMessage
+  readonly contentType: 'json'
+}
+
 /**
  * Structural subset of Cloudflare's `Queue` binding so this package does not
  * depend on `@cloudflare/workers-types`.
@@ -65,9 +72,7 @@ export type WebhookQueueMessage = typeof WebhookQueueMessage.Type
  * this port, so nothing is assigned across the two shapes.
  */
 export type WebhookQueueBinding = QueueSendBinding<WebhookQueueMessage> & {
-  readonly sendBatch: (
-    messages: Iterable<{ readonly body: WebhookQueueMessage }>
-  ) => Promise<void>
+  readonly sendBatch: (messages: Iterable<QueueEntry>) => Promise<void>
 }
 
 const nullableString = Schema.NullOr(Schema.String)
@@ -113,11 +118,10 @@ export const WebhookEventPayloads = {
     previousPlanId: nullableString
   })
 } satisfies Readonly<Record<WebhookEventType, Schema.Schema<unknown>>>
-export type WebhookEventPayloads = typeof WebhookEventPayloads
 export type WebhookPayload = {
   readonly [K in WebhookEventType]: (typeof WebhookEventPayloads)[K]['Type']
 }
-export type WebhookEventInput = {
+export type PublishWebhookEventInput = {
   readonly [K in WebhookEventType]: {
     readonly eventType: K
     readonly payload: WebhookPayload[K]
@@ -141,7 +145,6 @@ function sanitizeWebhookPayload(
     )
   )
 }
-export type PublishWebhookEventInput = WebhookEventInput
 
 /**
  * One addressed message for {@link WebhookPublisher.enqueue}: the operator
@@ -215,6 +218,36 @@ export function publishWebhookEventForWorkspaceWith(
   )
 }
 
+const QUEUE_BATCH_LIMIT = 100
+const QUEUE_BATCH_BYTES = 256_000
+// Queues adds up to ~100 bytes per message. Leave room for framing too.
+const MESSAGE_OVERHEAD = 128
+const encodeQueueBody = Schema.encodeSync(Schema.fromJsonString(WebhookQueueMessage))
+const utf8 = new TextEncoder()
+
+function* queueBatches(
+  messages: ReadonlyArray<{ readonly body: WebhookQueueMessage }>
+) {
+  let chunk: Array<QueueEntry> = []
+  let bytes = 0
+  for (const { body } of messages) {
+    const size = utf8.encode(encodeQueueBody(body)).byteLength + MESSAGE_OVERHEAD
+    if (
+      chunk.length === QUEUE_BATCH_LIMIT ||
+      (chunk.length > 0 && bytes + size > QUEUE_BATCH_BYTES)
+    ) {
+      yield chunk
+      chunk = []
+      bytes = 0
+    }
+    chunk.push({ body, contentType: 'json' })
+    bytes += size
+  }
+  if (chunk.length > 0) {
+    yield chunk
+  }
+}
+
 const unavailable = orUnavailable('webhook-publisher')
 
 export function LiveWebhookPublisher(
@@ -222,57 +255,12 @@ export function LiveWebhookPublisher(
 ): Layer.Layer<WebhookPublisher, never, Database | RawD1 | AuditEventLog> {
   return Layer.effect(WebhookPublisher)(
     Effect.gen(function* () {
+      const d1 = yield* RawD1
       const db = yield* Database
       const recordEnqueueFailure = yield* makeLiveWebhookEnqueueFailure
 
-      return {
-        publish: Effect.fn('WebhookPublisher.publish')(function* (input) {
-          // Provider-light: without a queue binding the publisher no-ops
-          // instead of failing the app.
-          if (!queue) {
-            return
-          }
-          const ctx = yield* WorkspaceContext
-          yield* publishForWorkspace(input, ctx.workspace.id)
-        }),
-        publishForWorkspace: (workspaceId, input) =>
-          publishForWorkspace(input, workspaceId),
-        enqueue: (message) => {
-          if (!queue) {
-            return Effect.fail(
-              new CapabilityUnavailable({
-                capability: 'webhook-publisher',
-                reason: 'not_configured; nothing enqueued'
-              })
-            )
-          }
-          return makeQueuePublisher(
-            'webhook-publisher',
-            queue,
-            (input: EnqueueWebhookMessageInput) => ({
-              endpointId: input.endpointId,
-              workspaceId: input.workspaceId,
-              eventType: input.eventType,
-              payload: input.payload,
-              deliveryId: input.deliveryId
-            })
-          )(message).pipe(
-            narrowFailure(
-              () =>
-                new CapabilityUnavailable({
-                  capability: 'webhook-publisher',
-                  reason: 'enqueue_not_confirmed'
-                })
-            )
-          )
-        }
-      }
-
-      function publishForWorkspace(
-        input: PublishWebhookEventInput,
-        workspaceId: WorkspaceId
-      ) {
-        return Effect.gen(function* () {
+      const publishForWorkspace = Effect.fn('WebhookPublisher.publishForWorkspace')(
+        function* (workspaceId: WorkspaceId, input: PublishWebhookEventInput) {
           // Provider-light: without a queue binding the publisher no-ops
           // instead of failing the app.
           if (!queue) {
@@ -302,6 +290,7 @@ export function LiveWebhookPublisher(
           if (subscribed.length === 0) {
             return
           }
+          const payload = yield* sanitizeWebhookPayload(input)
           const messages = yield* Effect.forEach(subscribed, (endpoint) =>
             Effect.gen(function* () {
               return {
@@ -313,60 +302,103 @@ export function LiveWebhookPublisher(
                     ),
                     workspaceId,
                     eventType: input.eventType,
-                    payload: yield* sanitizeWebhookPayload(input)
+                    payload
                   },
                   traceparent
                 )
               }
             })
           )
-          // Fan-out used to create the delivery row only when the consumer
-          // observed the message. That left deliveryId unauthenticated at
-          // the queue boundary: a message could pair this workspace's
-          // endpoint with another delivery id and payload, dispatching
-          // before persistence rejected the mismatch. Reserve every
-          // delivery before enqueueing so the consumer can bind all three
-          // identities (delivery, endpoint, workspace) before releasing a
-          // signing secret.
+          // Reserve all identities before any send. D1 limits bindings per
+          // statement, while batch commits the entire fan-out atomically.
+          const rows = messages.map(
+            ({ body }): typeof webhookDeliveries.$inferInsert => ({
+              id: body.deliveryId,
+              endpointId: body.endpointId,
+              eventType: body.eventType,
+              payload: body.payload,
+              status: pendingDeliveryStatus
+            })
+          )
+          function insert(chunk: Array<typeof webhookDeliveries.$inferInsert>) {
+            return db.insert(webhookDeliveries).values(chunk)
+          }
+          const bindingsPerRow = insert(rows.slice(0, 1)).toSQL().params.length
+          const chunks = Arr.chunksOf(
+            rows,
+            Math.floor(D1_BOUND_PARAMETER_LIMIT / bindingsPerRow)
+          )
           yield* unavailable(
-            db.insert(webhookDeliveries).values(
-              messages.map(({ body }): typeof webhookDeliveries.$inferInsert => ({
-                id: body.deliveryId,
-                endpointId: body.endpointId,
-                eventType: body.eventType,
-                status: 'pending',
-                attempts: 0,
-                lastAttemptAt: null,
-                nextAttemptAt: null,
-                responseStatus: null,
-                payload: body.payload,
-                requestHeaders: null,
-                responseBody: null,
-                replayedFrom: null,
-                lastAttemptToken: null
-              }))
-            )
+            batch(chunks.map(insert)).pipe(Effect.provideService(RawD1, d1))
           )
-          const enqueued = yield* Effect.result(
-            tryPromiseOrUnavailable('webhook-publisher', () =>
-              queue.sendBatch(messages)
+          let failure: CapabilityUnavailable | undefined
+          for (const chunk of queueBatches(messages)) {
+            const enqueued = yield* Effect.result(
+              tryPromiseOrUnavailable('webhook-publisher', () => queue.sendBatch(chunk))
             )
-          )
-          if (Result.isFailure(enqueued)) {
-            yield* annotateWideEvent({ reason: 'webhook_enqueue_confirmation_failed' })
-            yield* recordEnqueueFailure(messages).pipe(
-              Effect.catchTag('CapabilityUnavailable', () =>
-                Effect.logError('webhook.enqueue.evidence_failed').pipe(
-                  Effect.annotateLogs({
-                    event: 'webhook.enqueue.evidence_failed',
-                    errorTag: 'CapabilityUnavailable'
-                  })
+            if (Result.isFailure(enqueued)) {
+              yield* annotateWideEvent({
+                reason: 'webhook_enqueue_confirmation_failed'
+              })
+              yield* recordEnqueueFailure(chunk).pipe(
+                Effect.catchTag('CapabilityUnavailable', () =>
+                  Effect.logError('webhook.enqueue.evidence_failed').pipe(
+                    Effect.annotateLogs({
+                      event: 'webhook.enqueue.evidence_failed',
+                      errorTag: 'CapabilityUnavailable'
+                    })
+                  )
                 )
               )
-            )
-            return yield* enqueued.failure
+              failure = enqueued.failure
+            }
           }
-        })
+          if (failure) {
+            return yield* failure
+          }
+        }
+      )
+
+      return {
+        publish: Effect.fn('WebhookPublisher.publish')(function* (input) {
+          // Provider-light: without a queue binding the publisher no-ops
+          // instead of failing the app.
+          if (!queue) {
+            return
+          }
+          const ctx = yield* WorkspaceContext
+          yield* publishForWorkspace(ctx.workspace.id, input)
+        }),
+        publishForWorkspace,
+        enqueue: (message) => {
+          if (!queue) {
+            return Effect.fail(
+              new CapabilityUnavailable({
+                capability: 'webhook-publisher',
+                reason: 'not_configured; nothing enqueued'
+              })
+            )
+          }
+          return makeQueuePublisher(
+            'webhook-publisher',
+            queue,
+            (input: EnqueueWebhookMessageInput) => ({
+              endpointId: input.endpointId,
+              workspaceId: input.workspaceId,
+              eventType: input.eventType,
+              payload: input.payload,
+              deliveryId: input.deliveryId
+            })
+          )(message).pipe(
+            narrowFailure(
+              () =>
+                new CapabilityUnavailable({
+                  capability: 'webhook-publisher',
+                  reason: 'enqueue_not_confirmed'
+                })
+            )
+          )
+        }
       }
     })
   )

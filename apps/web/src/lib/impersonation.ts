@@ -1,6 +1,5 @@
 import { useRouteContext } from '@tanstack/react-router'
 import { Option, Schema } from 'effect'
-import { stopImpersonatingServerFn } from '@/lib/server/admin'
 
 /**
  * What the shell's banner shows while a System Admin impersonates a user
@@ -16,9 +15,7 @@ export type ImpersonationState = {
 /** The banner's one server call, as an injectable call. */
 export type StopImpersonating = () => Promise<void>
 
-export function stopImpersonatingWithServerFn(): Promise<void> {
-  return stopImpersonatingServerFn()
-}
+export { stopImpersonatingServerFn as stopImpersonatingWithServerFn } from '@/lib/server/admin'
 
 /**
  * The slice of a gated route's context the banner reads: the `session` that

@@ -8,16 +8,18 @@ import { Schema } from 'effect'
 import { EMAIL_PATTERN } from '../email-pattern'
 
 /** A connection domain: labels, dots, hyphens — never an @ or a slash. */
-const Domain = Schema.String.check(
+export const SsoDomain = Schema.String.check(
   Schema.isMinLength(3),
   Schema.isPattern(/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/i)
 )
 
+export const SsoHttpsUrl = Schema.String.check(Schema.isPattern(/^https:\/\//))
+
 const CreateOidcInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   protocol: Schema.Literal('oidc'),
-  domain: Domain,
-  issuer: Schema.String.check(Schema.isMinLength(8), Schema.isPattern(/^https:\/\//)),
+  domain: SsoDomain,
+  issuer: SsoHttpsUrl,
   clientId: Schema.NonEmptyString,
   // Decoded server-side into `Redacted`; only the plugin call's body unwraps it.
   clientSecret: Schema.RedactedFromValue(Schema.NonEmptyString),
@@ -27,11 +29,11 @@ const CreateOidcInput = Schema.Struct({
 const CreateSamlInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
   protocol: Schema.Literal('saml'),
-  domain: Domain,
+  domain: SsoDomain,
   // XML or URL: exactly one. The issuer is derived from the request origin
   // when omitted (the conventional SP entity id).
   metadataXml: Schema.optional(Schema.NonEmptyString),
-  metadataUrl: Schema.optional(Schema.String.check(Schema.isPattern(/^https:\/\//))),
+  metadataUrl: Schema.optional(SsoHttpsUrl),
   issuer: Schema.optional(Schema.String),
   defaultWorkspaceRole: Schema.Literals(['member', 'admin'])
 }).check(
@@ -128,6 +130,7 @@ export const removeSsoConnectionServerFn = createServerFn({ method: 'POST' })
 /** The settings form's Test button answer: a verdict, never an error. */
 export type SsoTestResult =
   | { readonly outcome: 'passed' }
+  | { readonly outcome: 'endpoints_changed' }
   | {
       readonly outcome: 'failed'
       readonly code: string

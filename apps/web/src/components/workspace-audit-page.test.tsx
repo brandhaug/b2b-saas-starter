@@ -10,8 +10,6 @@ import {
 import { type WorkspaceAuditPayload } from '@/lib/server/workspace-audit'
 import { renderWithRouter } from '@/test/router-harness'
 
-// The page's one server call, as a port — a real function of the declared
-// shape, so the module under test is the one that ships.
 const applySearch = vi.fn<ApplyWorkspaceAuditSearch>()
 
 const payload: WorkspaceAuditPayload = {
@@ -67,6 +65,37 @@ describe('WorkspaceAuditPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next' }))
     expect(applySearch).toHaveBeenCalledWith({ actor: 'usr_demo', cursor: 'cur_2' })
   })
+
+  it.each(['filter', 'sort'])(
+    'removes the final %s without clearing actor and date',
+    async (kind) => {
+      await renderPage({
+        filters: { actorUserId: UserId.make('usr_demo'), since: '2026-08-01' },
+        view: {
+          match: 'all',
+          filters:
+            kind === 'filter'
+              ? [{ field: 'eventType', operator: 'contains', value: 'token' }]
+              : [],
+          sorts: kind === 'sort' ? [{ field: 'createdAt', direction: 'asc' }] : []
+        }
+      })
+      fireEvent.click(
+        screen.getByRole('button', {
+          name: kind === 'filter' ? /Event: .*token/ : /Sort · 1/
+        })
+      )
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: kind === 'filter' ? 'Remove filter Event' : 'Remove sort'
+        })
+      )
+      expect(applySearch).toHaveBeenLastCalledWith({
+        actor: 'usr_demo',
+        since: '2026-08-01'
+      })
+    }
+  )
 
   it('clears all filters and the cursor', async () => {
     await renderPage({

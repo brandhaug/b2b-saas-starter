@@ -70,7 +70,6 @@ export class AssistantAuthority extends Context.Service<
 /** Current rows only. A retained session proves expiry, never membership or consent. */
 export type AssistantAuthorityState = {
   readonly context: AssistantAuthorizedContext
-  readonly banned: boolean
   readonly suspended: boolean
   readonly currentSession: SessionEvidence | null
   readonly retainedSession:
@@ -129,7 +128,7 @@ function authorityService(
       ) {
         return yield* new AssistantAuthorityDenied({ reason: 'not_found' })
       }
-      if (state.banned || state.suspended) {
+      if (state.context.actor.banned || state.suspended) {
         return yield* new AssistantAuthorityDenied({ reason: 'policy_denied' })
       }
       const retained = state.retainedSession
@@ -290,7 +289,6 @@ export function LiveAssistantAuthority(
               },
               actorType: 'user'
             },
-            banned: identity.user.banned ?? false,
             suspended: isSuspendedWorkspace(identity.workspace.suspensionStatus),
             currentSession: currentSession ?? null,
             retainedSession: retainedSession ?? null,

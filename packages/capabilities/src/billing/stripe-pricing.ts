@@ -42,6 +42,7 @@ export const validatedStripePrice = Effect.fn('Billing.validatePrice')(function*
 ) {
   const price = yield* readStripeObject(
     secretKey,
+    'price.retrieve',
     `prices/${encodeURIComponent(priceId)}`,
     StripePriceResponse
   )

@@ -3,7 +3,7 @@ import { notifications } from '@b2b-saas-starter/db/schema/notifications'
 import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database } from '@b2b-saas-starter/db/service'
 import { eq, inArray } from 'drizzle-orm'
-import { DateTime, Effect } from 'effect'
+import { Effect } from 'effect'
 import { describe, expect, layer } from '@effect/vitest'
 
 import {
@@ -17,17 +17,11 @@ import {
   type NotificationFeedContractDataset
 } from './notification-feed.contract.ts'
 
-// The dataset is installed against the provisioned `wrk_live` workspace and
-// deleted again after each case: ids are minted per case so the persistent D1
-// never carries state from the previous case (or a previous run — the D1 file
-// outlives the process) into the next one, and the teardown keeps the file
-// from growing three rows per case forever.
-const runPrefix = `not_live_${DateTime.formatIso(DateTime.nowUnsafe())}_`
 let caseCounter = 0
 
 function freshIds(): NotificationFeedContractDataset {
   caseCounter += 1
-  const suffix = `${runPrefix}${String(caseCounter).padStart(3, '0')}`
+  const suffix = String(caseCounter)
   return {
     broadcastUnread: `not_live_broadcast_${suffix}`,
     broadcastRead: `not_live_read_${suffix}`,
@@ -92,48 +86,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
   describe('live notification feed contract', () => {
     for (const contractCase of notificationFeedContractCases(freshIds)) {
       it.effect(contractCase.name, () =>
-        Effect.flatMap(insertDataset(contractCase.dataset), () =>
-          Effect.flatMap(inWorkspace('live-lab', contractCase.assert), () =>
-            dropDataset(contractCase.dataset)
-          )
+        insertDataset(contractCase.dataset).pipe(
+          Effect.andThen(inWorkspace('live-lab', contractCase.assert)),
+          Effect.ensuring(dropDataset(contractCase.dataset).pipe(Effect.orDie))
         )
       )
     }
   })
-
-  // The actor-scoped cases need a workspace with two members: the addressee
-  // (owner) and another member who must not be able to mark the addressee's
-  // row. One workspace per case, keyed off the case's own ids so concurrent
-  // cases and persistent D1 never collide.
-  function provisionActorWorkspace(
-    ids: NotificationFeedContractDataset
-  ): Effect.Effect<string, unknown, Database> {
-    return Effect.gen(function* () {
-      const db = yield* Database
-      const workspaceId = WorkspaceId.make(`wrk_${ids.aliceUnread}`)
-      const slug = `notification-${ids.aliceUnread}`
-      yield* db.insert(workspaces).values({
-        id: workspaceId,
-        slug,
-        name: 'Notification Actor Lab'
-      })
-      yield* db.insert(workspaceMembers).values([
-        {
-          id: `mem_${ids.aliceUnread}_owner`,
-          workspaceId,
-          userId: UserId.make('usr_owner'),
-          role: 'owner'
-        },
-        {
-          id: `mem_${ids.aliceUnread}_bob`,
-          workspaceId,
-          userId: UserId.make('usr_bob'),
-          role: 'member'
-        }
-      ])
-      return slug
-    })
-  }
 
   function insertDatasetFor(
     workspaceId: WorkspaceId,
@@ -153,17 +112,59 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
     })
   }
 
-  /** Drops a provisioned workspace; member and notification rows cascade. */
-  function dropWorkspace(
-    workspaceId: WorkspaceId
-  ): Effect.Effect<void, unknown, Database> {
-    return Effect.gen(function* () {
+  it.effect('rechecks workspace membership for email but retains account notices', () =>
+    Effect.gen(function* () {
+      const ids = freshIds()
+      const slug = 'member-contract-lab'
+      const workspaceId = WorkspaceId.make('wrk_member_contract')
+      const userId = UserId.make('usr_removable')
       const db = yield* Database
+      const feed = yield* inWorkspace(slug, NotificationFeed)
+      const input = {
+        userId,
+        kind: 'announcement',
+        title: ids.aliceUnread,
+        message: 'membership'
+      } satisfies Parameters<typeof feed.notifyUser>[0]
+      const targeted = yield* feed.create({ ...input, workspaceId })
+      yield* feed.notifyUser(input)
+      const candidates = feed
+        .listDigestCandidates({
+          since: '1969-12-31T00:00:00.000Z',
+          until: '1970-01-02T00:00:00.000Z'
+        })
+        .pipe(
+          Effect.map((rows) =>
+            rows.filter(
+              (row) =>
+                row.recipient.userId === userId &&
+                row.notification.title === ids.aliceUnread
+            )
+          )
+        )
+      const before = yield* candidates
+      expect(before).toHaveLength(2)
+      const account =
+        before.find((row) => row.notification.id !== targeted.id)?.notification.id ??
+        expect.fail('missing account notice')
+      expect(yield* feed.loadForEmail(targeted.id, userId)).not.toBeNull()
       yield* db
-        .delete(workspaces)
-        .where(eq(workspaces.id, WorkspaceId.make(workspaceId)))
+        .delete(workspaceMembers)
+        .where(eq(workspaceMembers.id, 'mem_mc_removable'))
+      yield* db
+        .update(workspaces)
+        .set({ name: 'Private after removal' })
+        .where(eq(workspaces.id, workspaceId))
+      expect(yield* candidates).toMatchObject([
+        { notification: { id: account }, workspace: null }
+      ])
+      expect(yield* feed.loadForEmail(targeted.id, userId)).toBeNull()
+      expect(yield* feed.loadForEmail(account, userId)).toMatchObject({
+        notification: { id: account },
+        workspace: null
+      })
     })
-  }
+  )
 
   describe('record (ADR 0069)', () => {
     it.effect('records a row for one member, who reads it back unread', () =>
@@ -182,6 +183,24 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
           const listed = yield* feed.list
           expect(listed[0]?.title).toBe('Connection test failed')
           expect(listed[0]?.read).toBe(false)
+          const recipient = UserId.make('usr_owner')
+          const ordinary = yield* feed.create({
+            workspaceId: WorkspaceId.make('wrk_live'),
+            userId: recipient,
+            kind: 'announcement',
+            title: 'ordinary',
+            message: 'for email'
+          })
+          const feedOnly = listed[0]?.id ?? expect.fail('missing notice')
+          expect(yield* feed.loadForEmail(feedOnly, recipient)).toBeNull()
+          expect(yield* feed.loadForEmail(ordinary.id, recipient)).not.toBeNull()
+          const candidates = yield* feed.listDigestCandidates({
+            since: '1969-12-31T00:00:00.000Z',
+            until: '1970-01-02T00:00:00.000Z'
+          })
+          const ids = candidates.map((row) => row.notification.id)
+          expect(ids).toContain(ordinary.id)
+          expect(ids).not.toContain(feedOnly)
         }),
         { userId: UserId.make('usr_owner') }
       )
@@ -190,47 +209,45 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
 
   it.effect('marks a user-targeted row read for its addressee', () => {
     const ids = freshIds()
-    return Effect.flatMap(provisionActorWorkspace(ids), (slug) =>
-      Effect.flatMap(
-        insertDatasetFor(WorkspaceId.make(`wrk_${ids.aliceUnread}`), ids),
-        () =>
-          Effect.flatMap(
-            inWorkspace(
-              slug,
-              Effect.gen(function* () {
-                const feed = yield* NotificationFeed
-                expect(yield* feed.markRead([ids.aliceUnread])).toBe(1)
-                const rows = yield* feed.list
-                expect(
-                  rows.find((notification) => notification.id === ids.aliceUnread)?.read
-                ).toBe(true)
-              }),
-              { userId: UserId.make('usr_owner') }
-            ),
-            () => dropWorkspace(WorkspaceId.make(`wrk_${ids.aliceUnread}`))
-          )
-      )
+    return insertDatasetFor(WorkspaceId.make('wrk_member_contract'), ids).pipe(
+      Effect.andThen(
+        inWorkspace(
+          'member-contract-lab',
+          Effect.gen(function* () {
+            const feed = yield* NotificationFeed
+            const input = [
+              ids.aliceUnread,
+              ...Array.from({ length: 97 }, (_, index) => String(index)),
+              ids.aliceUnread
+            ]
+            expect(yield* feed.markRead(input)).toBe(1)
+            expect(yield* feed.markRead(input)).toBe(0)
+            const rows = yield* feed.list
+            expect(
+              rows.find((notification) => notification.id === ids.aliceUnread)?.read
+            ).toBe(true)
+          }),
+          { userId: UserId.make('usr_owner') }
+        )
+      ),
+      Effect.ensuring(dropDataset(ids).pipe(Effect.orDie))
     )
   })
 
   it.effect('another member cannot mark a row addressed to someone else', () => {
     const ids = freshIds()
-    return Effect.flatMap(provisionActorWorkspace(ids), (slug) =>
-      Effect.flatMap(
-        insertDatasetFor(WorkspaceId.make(`wrk_${ids.aliceUnread}`), ids),
-        () =>
-          Effect.flatMap(
-            inWorkspace(
-              slug,
-              Effect.gen(function* () {
-                const feed = yield* NotificationFeed
-                expect(yield* feed.markRead([ids.aliceUnread])).toBe(0)
-              }),
-              { userId: UserId.make('usr_bob') }
-            ),
-            () => dropWorkspace(WorkspaceId.make(`wrk_${ids.aliceUnread}`))
-          )
-      )
+    return insertDatasetFor(WorkspaceId.make('wrk_member_contract'), ids).pipe(
+      Effect.andThen(
+        inWorkspace(
+          'member-contract-lab',
+          Effect.gen(function* () {
+            const feed = yield* NotificationFeed
+            expect(yield* feed.markRead([ids.aliceUnread])).toBe(0)
+          }),
+          { userId: UserId.make('usr_bystander') }
+        )
+      ),
+      Effect.ensuring(dropDataset(ids).pipe(Effect.orDie))
     )
   })
 
@@ -238,7 +255,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('live notification feed', (
   // between two page fetches, and the resumed page's keyset window stays
   // frozen exactly where the first page ended.
   it.effect('an insert between page fetches does not shift the unseen window', () => {
-    const suffix = `${runPrefix}paging`
+    const suffix = 'paging'
     const pageIdA = `not_live_page_a_${suffix}`
     const pageIdB = `not_live_page_b_${suffix}`
     const insertedId = `not_live_page_inserted_${suffix}`

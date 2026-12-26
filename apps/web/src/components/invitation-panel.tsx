@@ -1,4 +1,4 @@
-import { roleLabel, statusLabel } from '@/lib/value-labels'
+import { invitationSendLabel, roleLabel, statusLabel } from '@/lib/value-labels'
 import { type Invitation } from '@b2b-saas-starter/capabilities/governance/workspace-invitations'
 import { type ComponentProps } from 'react'
 import { toast } from 'sonner'
@@ -25,11 +25,10 @@ import { ActionFeedback } from '@/components/page/action-feedback'
 import { Identifier } from '@/components/page/identifier'
 import { ListSection, Panel } from '@/components/page/panel'
 import { Spinner } from '@/components/ui/spinner'
-import { viewerCan, type Viewer } from '@/lib/permissions'
+import { viewerCan, workspaceRoles, type Viewer } from '@/lib/permissions'
 import {
   cancelInvitationServerFn,
-  resendInvitationServerFn,
-  type SentInvitation
+  resendInvitationServerFn
 } from '@/lib/server/invitations'
 import { useServerAction } from '@/hooks/use-server-action'
 import { useKeyedFailure } from '@/hooks/use-keyed-failure'
@@ -49,11 +48,7 @@ function invitationListFields(): ReadonlyArray<TableViewField> {
       id: 'role',
       label: m.common_role(),
       kind: 'select',
-      options: [
-        { value: 'owner', label: roleLabel('owner') },
-        { value: 'admin', label: roleLabel('admin') },
-        { value: 'member', label: roleLabel('member') }
-      ]
+      options: workspaceRoles.map((role) => ({ value: role, label: roleLabel(role) }))
     },
     {
       id: 'status',
@@ -68,17 +63,6 @@ function invitationListFields(): ReadonlyArray<TableViewField> {
   ]
 }
 
-function invitationSendLabel(sent: SentInvitation) {
-  const values = { email: sent.invitation.email }
-  if (sent.status === 'accepted') {
-    return m.email_delivery_invitation_accepted(values)
-  }
-  if (sent.status === 'logged') {
-    return m.email_delivery_invitation_logged(values)
-  }
-  return m.workspace_invitation_created_unsent(values)
-}
-
 export function InvitationPanel(props: ComponentProps<typeof WorkspaceInvitations>) {
   return <WorkspaceInvitations key={props.workspaceSlug} {...props} />
 }
@@ -90,13 +74,10 @@ function WorkspaceInvitations({
   emailDeliveries
 }: {
   readonly workspaceSlug: string
-  /** The payload's viewer; `invitation:create` decides the form vs its reason. */
   readonly viewer: Viewer
   readonly invitations: ReadonlyArray<Invitation>
   readonly emailDeliveries: ReadonlyArray<EmailDeliveryRow>
 }) {
-  // Presentation gate: the form yields to a reason for a role that cannot
-  // invite; the server fn re-checks the permission regardless.
   const canInvite = viewerCan(viewer, { invitation: ['create'] })
   const { view, update } = useWorkspaceView()
   const fields = invitationListFields()
@@ -161,9 +142,6 @@ function WorkspaceInvitations({
       title={m.panel_invitations()}
       description={m.panel_invitations_description()}
     >
-      {canInvite ? null : (
-        <p className="text-sm text-muted-foreground">{m.workspace_invite_denied()}</p>
-      )}
       {sent ? (
         <Alert variant="ok">
           <AlertTitle>{invitationSendLabel(sent)}</AlertTitle>
@@ -213,13 +191,7 @@ function WorkspaceInvitations({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={() =>
-                      update({
-                        invitationQuery: undefined,
-                        tableViews: undefined,
-                        page: undefined
-                      })
-                    }
+                    onClick={() => table.clearView('invitationQuery')}
                   >
                     {m.developer_list_clear_all()}
                   </Button>

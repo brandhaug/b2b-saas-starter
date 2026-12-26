@@ -25,9 +25,11 @@ export async function listNotificationsHandler(
   const session = await requireRequestSession()
   return runWorkspaceCapabilities(
     input.workspaceSlug,
-    Effect.flatMap(NotificationFeed, (feed) =>
-      Effect.map(feed.list, presentNotifications)
-    ),
+    Effect.gen(function* () {
+      yield* requireWorkspacePermission({ notification: ['read'] })
+      const feed = yield* NotificationFeed
+      return presentNotifications(yield* feed.list)
+    }),
     WorkspaceCaller.user(session.user.id)
   )
 }

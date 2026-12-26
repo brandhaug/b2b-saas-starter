@@ -10,6 +10,7 @@ import {
   Option,
   Predicate,
   References,
+  Struct,
   type Layer,
   type Scope,
   type Tracer
@@ -30,7 +31,6 @@ import {
   diagnosticErrorSummary,
   diagnosticLabel
 } from './sanitization.ts'
-import { failureMessage } from '@b2b-saas-starter/failure'
 import { narrowedCauseTag } from '@b2b-saas-starter/failure/narrowing'
 
 class WideEventFacts extends Context.Service<WideEventFacts, Record<string, unknown>>()(
@@ -71,7 +71,6 @@ export function withWideEventFacts<A, E, R, R2>(
  */
 type WideEventFailure = {
   readonly errorKind: 'fail' | 'interrupt' | 'defect'
-  readonly error?: string
   readonly errorTag?: string
   /** Narrowed failures only: the identity of the failure the narrowing replaced. */
   readonly causeTag?: string
@@ -83,7 +82,6 @@ function failureMetadata(head: unknown): WideEventFailure {
   const causeTag = narrowedCauseTag(head)
   const base: WideEventFailure = {
     errorKind: 'fail',
-    error: failureMessage(head),
     ...(causeTag !== undefined && { causeTag })
   }
   // oxlint-disable-next-line anti-slop/no-runtime-typeof -- one `_tag` read off an arbitrary failure value; there is no contract to parse it against
@@ -109,7 +107,7 @@ export function failureFacts(cause: Cause.Cause<unknown>): WideEventFailure {
   }
   // A defect carries no `_tag` to group by, so the scrubbed name-and-frame
   // summary is the only handle an error tracker gets on it.
-  const summary = diagnosticErrorSummary(Cause.pretty(cause))
+  const summary = diagnosticErrorSummary(cause.reasons.find(Cause.isDieReason)?.defect)
   if (summary === undefined) {
     return { errorKind: 'defect' }
   }
@@ -223,11 +221,22 @@ export function withRequestScope<A, E, R>(
           // from the event. onExit still fires on success, failure, and interrupt.
           // `withParentSpan` wraps the finalizer too, so the canonical line is
           // also recorded as an event on this span by `Logger.tracerLogger`.
-          return yield* withWideEventFacts(body, (facts, exit) =>
-            emitWideEvent(options, span, startedAt, exit).pipe(
-              Effect.annotateLogs(facts)
-            )
-          ).pipe(Effect.withParentSpan(span, { captureStackTrace: false }))
+          return yield* withWideEventFacts(body, (facts, exit) => {
+            const event = emitWideEvent(options, span, startedAt, exit)
+            if (Exit.isFailure(exit)) {
+              // A later failure supersedes any cause translated inside the handler.
+              return Effect.annotateLogs(
+                event,
+                Struct.omit(facts, [
+                  'errorKind',
+                  'errorTag',
+                  'errorSummary',
+                  'causeTag'
+                ])
+              )
+            }
+            return Effect.annotateLogs(event, facts)
+          }).pipe(Effect.withParentSpan(span, { captureStackTrace: false }))
         })
       )
   )
@@ -286,7 +295,7 @@ export type HttpRequestScopeOptions = {
 /**
  * Wide-event envelope for an HTTP-triggered handler. Owns the whole recipe —
  * trace continuation from `traceparent`/`b3`, the `x-trace-id` correlation key,
- * environment enrichment (env + cf colo), and `pathname`/`method` metadata — so
+ * environment enrichment (env + cf colo), and `method` metadata — so
  * every worker emits the same envelope from one call instead of hand-assembling
  * `withRequestScope` options.
  */
@@ -294,7 +303,6 @@ export function withHttpRequestScope<A, E, R>(
   options: HttpRequestScopeOptions,
   body: Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, Exclude<R, Scope.Scope>> {
-  const url = new URL(options.request.url)
   const colo = readCfColo(options.request)
   let coloHint: { readonly colo: string } | undefined
   if (colo !== undefined) {
@@ -311,7 +319,6 @@ export function withHttpRequestScope<A, E, R>(
       spanKind: 'server',
       environment: readWideEventEnvironment(options.env, coloHint),
       metadata: {
-        pathname: url.pathname,
         method: options.request.method,
         ...options.metadata
       }

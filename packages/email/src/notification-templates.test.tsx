@@ -1,5 +1,5 @@
 import { notificationKinds, type NotificationKind } from '@b2b-saas-starter/db/enums'
-import { render } from 'react-email'
+import { render, toPlainText } from 'react-email'
 import { Effect } from 'effect'
 import { type ReactElement } from 'react'
 import { describe, expect, it } from '@effect/vitest'
@@ -7,7 +7,7 @@ import * as m from '@b2b-saas-starter/i18n/messages'
 import {
   NOTIFICATION_PREVIEW_PROPS,
   NotificationDigestEmail,
-  notificationEmailFor
+  NotificationEmail
 } from './notification-emails.ts'
 
 const props = {
@@ -22,10 +22,9 @@ const props = {
 
 /** Both renderings of one element, the same way the dispatcher produces them. */
 function rendered(element: ReactElement) {
-  return Effect.all({
-    html: Effect.promise(() => render(element)),
-    text: Effect.promise(() => render(element, { plainText: true }))
-  })
+  return Effect.promise(() => render(element)).pipe(
+    Effect.map((html) => ({ html, text: toPlainText(html) }))
+  )
 }
 
 describe('notification email templates', () => {
@@ -35,20 +34,32 @@ describe('notification email templates', () => {
         {},
         { locale: 'en' }
       )
-      // The same Notification rendered under every kind: the only text that
-      // may differ between two renderings is the kind's own lead and action
-      // copy, so two identical renderings mean two kinds share one entry.
-      const texts = new Map<NotificationKind, string>()
+      const leads = {
+        'api_token.created': m.backend_email_notification_api_token_created_lead,
+        'api_token.revoked': m.backend_email_notification_api_token_revoked_lead,
+        'workspace_member.role_changed': m.backend_email_notification_role_changed_lead,
+        'two_factor.changed': m.backend_email_notification_two_factor_changed_lead,
+        'webhook.delivery_failed': m.backend_email_notification_webhook_failed_lead,
+        'workspace_member.joined': m.backend_email_notification_member_joined_lead,
+        'billing.plan_changed': m.backend_email_notification_plan_changed_lead,
+        'account.impersonated': m.backend_email_notification_impersonated_lead,
+        announcement: m.backend_email_notification_announcement_lead
+      } satisfies Record<
+        NotificationKind,
+        typeof m.backend_email_notification_announcement_lead
+      >
+      const seen = new Set<string>()
       for (const kind of notificationKinds) {
-        // Plain text, not HTML: the renderer escapes apostrophes in markup.
-        const { text } = yield* rendered(notificationEmailFor(kind, props))
-        texts.set(kind, text)
+        const { text } = yield* rendered(NotificationEmail({ kind, ...props }))
+        const expected = leads[kind]({}, { locale: 'en' })
+        expect(text.replaceAll(/\s+/gu, ' ')).toContain(expected)
+        seen.add(expected)
         if (kind !== 'announcement') {
           // A missing entry used to fall through to the announcement wording.
           expect(text).not.toContain(announcement)
         }
       }
-      expect(new Set(texts.values()).size).toBe(notificationKinds.length)
+      expect(seen.size).toBe(notificationKinds.length)
     })
   )
 
@@ -76,7 +87,9 @@ describe('notification email templates', () => {
             expect(preview.kindLabel).not.toBe('API token created')
             expect(preview.title).not.toBe('API token created')
           }
-          const { html, text } = yield* rendered(notificationEmailFor(kind, preview))
+          const { html, text } = yield* rendered(
+            NotificationEmail({ kind, ...preview })
+          )
           expect(html).toContain(preview.kindLabel)
           expect(html).toContain(preview.title)
           expect(text).toContain(preview.message)
@@ -87,7 +100,7 @@ describe('notification email templates', () => {
   describe.each(notificationKinds)('the %s notification', (kind) => {
     it.effect('renders with the notification copy and the unsubscribe link', () =>
       Effect.gen(function* () {
-        const { html, text } = yield* rendered(notificationEmailFor(kind, props))
+        const { html, text } = yield* rendered(NotificationEmail({ kind, ...props }))
         // The heading is the kind's shared label, not bespoke template copy.
         expect(html).toContain(`>${props.kindLabel}</`)
         expect(html).toContain('Webhook delivery gave up')
@@ -102,7 +115,7 @@ describe('notification email templates', () => {
   it.effect('omits the workspace line for an account-level notification', () =>
     Effect.gen(function* () {
       const { html } = yield* rendered(
-        notificationEmailFor('two_factor.changed', { ...props, workspaceName: null })
+        NotificationEmail({ kind: 'two_factor.changed', ...props, workspaceName: null })
       )
       expect(html).not.toContain('Workspace:')
     })

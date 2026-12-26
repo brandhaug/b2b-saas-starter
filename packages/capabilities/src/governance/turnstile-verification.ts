@@ -50,7 +50,8 @@ export class SiteverifyNoResponse extends Schema.TaggedError<SiteverifyNoRespons
  * in the verifier.
  */
 export type SiteverifyTransport = (
-  request: SiteverifyRequest
+  request: SiteverifyRequest,
+  signal: AbortSignal
 ) => Effect.Effect<Response, SiteverifyNoResponse>
 
 type TurnstileVerificationInput = {
@@ -93,14 +94,15 @@ const decodeSiteverifyResponse = Schema.decodeUnknownResult(SiteverifyResponse)
 /**
  * The Workers global `fetch`, mirroring the Stripe capability's
  * platform-adapter stance: an HTTP client dependency would add weight, not
- * safety, to one JSON POST. `Effect.tryPromise` passes its `AbortSignal`, so
+ * safety, to one JSON POST. The attempt owns the signal through body I/O so
  * interruption and the verifier's deadline reach the socket.
  */
 function fetchSiteverify(
-  request: SiteverifyRequest
+  request: SiteverifyRequest,
+  signal: AbortSignal
 ): Effect.Effect<Response, SiteverifyNoResponse> {
   return attemptPromise({
-    try: (signal) =>
+    try: () =>
       // oxlint-disable-next-line effect/noGlobals -- the Workers global fetch is the platform adapter here; JSON body encoding included; see the Stripe twin in billing.ts
       fetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
         method: 'POST',
@@ -145,38 +147,38 @@ function statusClass(status: number): SiteverifyFailureReason {
  * form. The status is checked before the body, so an error response carrying
  * `success: false` cannot read as a bot verdict.
  */
-const siteverifyOnce = Effect.fn('TurnstileVerifier.siteverify')(function* (
-  transport: SiteverifyTransport,
-  request: SiteverifyRequest
-) {
-  const response = yield* transport(request).pipe(
-    Effect.timeoutOrElse({
-      duration: '10 seconds',
-      orElse: () => Effect.fail(unavailableBecause('timeout'))
-    })
-  )
-  if (!response.ok) {
-    // The body is never read; cancelling it releases the connection.
-    const body = response.body
-    if (body !== null) {
-      // An errored stream rejects cancel(); the verifier still answers unavailable.
-      yield* Effect.tryPromise(() => body.cancel()).pipe(Effect.ignore)
+const siteverifyOnce = Effect.fn('TurnstileVerifier.siteverify')(
+  function* (transport: SiteverifyTransport, request: SiteverifyRequest) {
+    const signal = yield* Effect.abortSignal
+    const response = yield* transport(request, signal)
+    if (!response.ok) {
+      // The body is never read; cancelling it releases the connection.
+      const body = response.body
+      if (body !== null) {
+        // An errored stream rejects cancel(); the verifier still answers unavailable.
+        yield* Effect.tryPromise(() => body.cancel()).pipe(Effect.ignore)
+      }
+      return yield* unavailableBecause(statusClass(response.status))
     }
-    return yield* unavailableBecause(statusClass(response.status))
-  }
-  const json: unknown = yield* attemptPromise({
-    try: () => response.json(),
-    narrow: () => unavailableBecause('unparseable_body')
+    const json: unknown = yield* attemptPromise({
+      try: () => response.json(),
+      narrow: () => unavailableBecause('unparseable_body')
+    })
+    const decoded = decodeSiteverifyResponse(json)
+    if (Result.isFailure(decoded)) {
+      return yield* unavailableBecause('unparseable_body')
+    }
+    if (decoded.success.success === undefined) {
+      return yield* unavailableBecause('no_verdict')
+    }
+    return decoded.success
+  },
+  Effect.scoped,
+  Effect.timeoutOrElse({
+    duration: '10 seconds',
+    orElse: () => Effect.fail(unavailableBecause('timeout'))
   })
-  const decoded = decodeSiteverifyResponse(json)
-  if (Result.isFailure(decoded)) {
-    return yield* unavailableBecause('unparseable_body')
-  }
-  if (decoded.success.success === undefined) {
-    return yield* unavailableBecause('no_verdict')
-  }
-  return decoded.success
-})
+)
 
 function failureReason(failure: CapabilityUnavailable | SiteverifyNoResponse): string {
   if (failure._tag === 'SiteverifyNoResponse') {

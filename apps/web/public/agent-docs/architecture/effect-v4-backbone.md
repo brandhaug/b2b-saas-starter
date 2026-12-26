@@ -2,7 +2,7 @@
 
 Shared Effect services, schemas, errors, and HTTP contracts.
 
-Canonical: /en/docs/architecture/effect-v4-backbone
+Canonical: /docs/architecture/effect-v4-backbone
 Source: apps/web/content/docs/architecture/effect-v4-backbone.mdx
 Language: en
 

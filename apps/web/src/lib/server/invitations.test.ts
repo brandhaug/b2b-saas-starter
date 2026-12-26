@@ -1,6 +1,11 @@
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
-import { executeSql, insertUser, seededDatabase } from '@/test/seeded-worker-env'
+import {
+  executeSql,
+  insertUser,
+  seededD1,
+  seededDatabase
+} from '@/test/seeded-worker-env'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import {
   EmailDispatcher,
@@ -53,16 +58,19 @@ const env = vi.hoisted(() => {
   }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth', async (importOriginal) =>
   fixtureAuthModule(await importOriginal<typeof AuthModule>(), env)
 )
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./invitation-binding', async () => {
   const { fakeInvitationBinding } =
     await import('@b2b-saas-starter/capabilities/testing/live-harness')
   return { webInvitationBinding: fakeInvitationBinding(seededDatabase).binding }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply request state outside the TanStack server runtime.
 vi.mock('./request-origin', () => ({
   requestOrigin: () => env.origin
 }))
@@ -71,6 +79,7 @@ import type * as AuthEmailsModule from './auth-emails'
 import type * as AuthModule from './auth'
 import type * as RateLimitModule from '../rate-limit'
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the Worker rate limit binding without consuming shared quota.
 vi.mock('../rate-limit', async (importOriginal) => {
   const actual = await importOriginal<typeof RateLimitModule>()
   return {
@@ -80,6 +89,7 @@ vi.mock('../rate-limit', async (importOriginal) => {
   }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Intercept mail delivery at the imported adapter without sending email.
 vi.mock('./auth-emails', async (importOriginal) => ({
   ...(await importOriginal<typeof AuthEmailsModule>()),
   emailDispatcherLayer: () =>
@@ -190,6 +200,18 @@ describe('sendInvitationHandler', () => {
   })
 })
 
+async function invitationState(id: string) {
+  const invitation = await seededD1
+    .prepare('SELECT * FROM workspace_invitations WHERE id=?')
+    .bind(id)
+    .first()
+  const { results: deliveries } = await seededD1
+    .prepare('SELECT * FROM email_deliveries WHERE reference_id=?')
+    .bind(id)
+    .all()
+  return { invitation, deliveries }
+}
+
 describe('resendInvitationHandler', () => {
   beforeEach(() => {
     actingAs(UserId.make('usr_demo'))
@@ -213,7 +235,26 @@ describe('resendInvitationHandler', () => {
     expect(env.outbox).toEqual([])
   })
 
-  it('does not resend an unknown or another workspace invitation', async () => {
+  it('refuses an existing pending invitation in another workspace without sending', async () => {
+    await executeSql(
+      "INSERT INTO workspaces (id,slug,name) VALUES ('wrk_elsewhere','elsewhere','Elsewhere')"
+    )
+    await executeSql(
+      "INSERT INTO workspace_invitations (id,workspaceId,email,role,expiresAt,inviterId) VALUES ('inv_elsewhere','wrk_elsewhere','elsewhere@example.test','member',unixepoch()+86400,'usr_owner')"
+    )
+    const before = await invitationState('inv_elsewhere')
+    expect(before.invitation).toMatchObject({ status: 'pending' })
+    await expect(
+      resendInvitationHandler({
+        workspaceSlug: 'starter-lab',
+        invitationId: 'inv_elsewhere'
+      })
+    ).rejects.toMatchObject({ name: 'MembershipRefusedError' })
+    expect(await invitationState('inv_elsewhere')).toEqual(before)
+    expect(env.outbox).toEqual([])
+  })
+
+  it('does not resend an unknown invitation', async () => {
     await expect(
       resendInvitationHandler({ workspaceSlug: 'starter-lab', invitationId: 'unknown' })
     ).rejects.toMatchObject({ name: 'MembershipRefusedError' })
@@ -234,7 +275,24 @@ describe('cancelInvitationHandler', () => {
     ).rejects.toMatchObject({ name: 'ForbiddenError' })
   })
 
-  it('rejects an invitation that is not pending rather than reporting an outage', async () => {
+  it('refuses cancellation of a settled invitation without changing the invitation or delivery history', async () => {
+    const sent = await sendInvitationHandler({
+      workspaceSlug: 'starter-lab',
+      email: 'settled@example.test',
+      role: 'member'
+    })
+    const input = { workspaceSlug: 'starter-lab', invitationId: sent.invitation.id }
+    await cancelInvitationHandler(input)
+    const before = await invitationState(input.invitationId)
+    expect(before.invitation).toMatchObject({ status: 'canceled' })
+    expect(before.deliveries).toHaveLength(1)
+    await expect(cancelInvitationHandler(input)).rejects.toMatchObject({
+      name: 'MembershipRefusedError'
+    })
+    expect(await invitationState(input.invitationId)).toEqual(before)
+  })
+
+  it('rejects an unknown invitation rather than reporting an outage', async () => {
     await expect(
       cancelInvitationHandler({
         workspaceSlug: 'starter-lab',

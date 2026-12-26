@@ -4,10 +4,8 @@ import { getLocale } from '@b2b-saas-starter/i18n/runtime'
 import { useState, type ReactNode } from 'react'
 import {
   columnVisibilityFeature,
-  createPaginatedRowModel,
   flexRender,
   functionalUpdate,
-  rowPaginationFeature,
   sortFn_alphanumeric,
   sortFn_datetime,
   sortFn_text,
@@ -16,9 +14,9 @@ import {
   type CellData,
   type ColumnDef,
   type ReactTable,
+  type Row,
   type RowData,
   type SortingState,
-  type PaginationState,
   type Updater
 } from '@tanstack/react-table'
 import { Button } from '@/components/ui/button'
@@ -54,8 +52,6 @@ const dataTableFeatures = tableFeatures({
     datetime: sortFn_datetime,
     text: sortFn_text
   },
-  rowPaginationFeature,
-  paginatedRowModel: createPaginatedRowModel(),
   columnVisibilityFeature
 })
 
@@ -102,29 +98,25 @@ type DataTableProps<TData extends RowData> = {
     readonly onChange: (value: string) => void
   }
   readonly pagination?: {
-    readonly value: PaginationState
-    readonly onChange: (value: Updater<PaginationState>) => void
+    readonly pageIndex: number
+    readonly onChange: (update: (index: number) => number) => void
   }
   readonly children: ReactNode
-}
-
-type ControlledPaginationOptions = {
-  onPaginationChange?: (next: Updater<PaginationState>) => void
-  autoResetPageIndex?: boolean
 }
 
 function DataTableTable<TData extends RowData>({
   columns,
   emptyMessage,
   tableLabel,
+  rows,
   table
 }: {
   readonly columns: ReadonlyArray<DataTableColumnDef<TData>>
   readonly emptyMessage: string
   readonly tableLabel: string | undefined
+  readonly rows: ReadonlyArray<Row<DataTableFeatures, TData>>
   readonly table: ReactTable<DataTableFeatures, TData>
 }) {
-  const rowModel = table.getRowModel()
   return (
     <Table aria-label={tableLabel}>
       <TableHeader>
@@ -168,14 +160,14 @@ function DataTableTable<TData extends RowData>({
         ))}
       </TableHeader>
       <TableBody>
-        {rowModel.rows.length === 0 ? (
+        {rows.length === 0 ? (
           <TableRow>
             <TableCell colSpan={columns.length} tone="muted" className="text-center">
               {emptyMessage}
             </TableCell>
           </TableRow>
         ) : (
-          rowModel.rows.map((row) => (
+          rows.map((row) => (
             <TableRow key={row.id} className="group">
               {row.getVisibleCells().map((cell) => {
                 const isSticky = cell.column.columnDef.meta?.sticky === true
@@ -289,7 +281,7 @@ export function DataTableColumns() {
 
 export function DataTablePagination() {
   const {
-    pagination,
+    pageIndex,
     filteredCount,
     pageCount,
     canPreviousPage,
@@ -303,7 +295,7 @@ export function DataTablePagination() {
         {m.shell_table_page({
           count: filteredCount,
           rows: formatNumber(filteredCount, getLocale()),
-          page: formatNumber(pagination.pageIndex + 1, getLocale()),
+          page: formatNumber(pageIndex + 1, getLocale()),
           pages: formatNumber(pageCount, getLocale())
         })}
       </span>
@@ -356,18 +348,13 @@ export function DataTable<TData extends RowData>({
     globalFilter: viewOptions?.state.globalFilter ?? globalFilter,
     columnVisibility
   }
-  const paginationOptions: ControlledPaginationOptions = {}
-  if (pagination) {
-    paginationOptions.onPaginationChange = pagination.onChange
-    paginationOptions.autoResetPageIndex = false
-  }
+  const [localPage, setLocalPage] = useState(0)
   const table = useTable({
     ...viewOptions,
     features: dataTableFeatures,
     data,
     columns,
-    state: pagination ? { ...state, pagination: pagination.value } : state,
-    ...paginationOptions,
+    state,
     onSortingChange: (next) => {
       if (sort) {
         sort.onChange(next)
@@ -375,41 +362,54 @@ export function DataTable<TData extends RowData>({
         setSorting((current) => functionalUpdate(next, current))
       }
       if (!pagination) {
-        table.setPageIndex(0)
+        setLocalPage(0)
       }
     },
     enableSorting: !manualSorting,
     manualSorting,
     onGlobalFilterChange: setGlobalFilter,
-    onColumnVisibilityChange: setColumnVisibility,
-    manualPagination: pageSize === undefined,
-    initialState: {
-      pagination: { pageIndex: 0, pageSize: pageSize ?? 10 }
-    }
+    onColumnVisibilityChange: setColumnVisibility
   })
-  const filteredCount = table.getFilteredRowModel().rows.length
+  // A saved page can outlive its rows. Slice the filtered, sorted model and move
+  // from the same clamped page, including on the first render of a restored URL.
+  const rows = table.getRowModel().rows
+  const pageCount =
+    pageSize === undefined ? 1 : Math.max(1, Math.ceil(rows.length / pageSize))
+  function clamp(index: number) {
+    return Math.max(0, Math.min(index, pageCount - 1))
+  }
+  const pageIndex = clamp(pagination?.pageIndex ?? localPage)
+  const setPage = pagination?.onChange ?? setLocalPage
+  function movePage(offset: number) {
+    setPage((index) => clamp(clamp(index) + offset))
+  }
+  const visibleRows =
+    pageSize === undefined
+      ? rows
+      : rows.slice(pageIndex * pageSize, (pageIndex + 1) * pageSize)
   return (
     <DataTableContext
       value={{
         globalFilter,
-        pagination: table.state.pagination,
+        pageIndex,
         setGlobalFilter: (filterValue: string) => {
           setGlobalFilter(filterValue)
           if (!pagination) {
-            table.setPageIndex(0)
+            setLocalPage(0)
           }
         },
-        previousPage: () => table.previousPage(),
-        nextPage: () => table.nextPage(),
-        filteredCount,
-        pageCount: table.getPageCount(),
-        canPreviousPage: table.getCanPreviousPage(),
-        canNextPage: table.getCanNextPage(),
+        previousPage: () => movePage(-1),
+        nextPage: () => movePage(1),
+        filteredCount: rows.length,
+        pageCount,
+        canPreviousPage: pageIndex > 0,
+        canNextPage: pageIndex < pageCount - 1,
         content: (
           <DataTableTable
             columns={columns}
             emptyMessage={emptyMessage}
             tableLabel={tableLabel}
+            rows={visibleRows}
             table={table}
           />
         ),

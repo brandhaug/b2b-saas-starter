@@ -374,12 +374,13 @@ export class TestD1 extends Context.Service<TestD1, NonNullable<StarterEnv['DB']
  * The provisioned D1 is a live suite's fixture: acquired once and released when
  * the test layer's scope closes, so no test lifecycle hooks are needed.
  */
+export const acquireTestD1 = Effect.acquireRelease(
+  Effect.promise(provisionTestD1),
+  (resource) => Effect.promise(resource.dispose)
+)
 export const TestDatabase = Layer.unwrap(
   Effect.gen(function* () {
-    const provisioned = yield* Effect.acquireRelease(
-      Effect.promise(() => provisionTestD1()),
-      (testD1) => Effect.promise(() => testD1.dispose())
-    )
+    const provisioned = yield* acquireTestD1
     const database = layerFromD1(provisioned.d1)
     yield* insertFixtureRows.pipe(Effect.provide(database))
     return Layer.merge(database, Layer.succeed(TestD1)(provisioned.d1))
@@ -397,10 +398,7 @@ export function withRawTestD1<A, E, R>(
   use: (d1: NonNullable<StarterEnv['DB']>) => Effect.Effect<A, E, R>
 ): Effect.Effect<A, E, R> {
   return Effect.gen(function* () {
-    const provisioned = yield* Effect.acquireRelease(
-      Effect.promise(() => provisionTestD1()),
-      (testD1) => Effect.promise(() => testD1.dispose())
-    )
+    const provisioned = yield* acquireTestD1
     return yield* use(provisioned.d1)
   }).pipe(Effect.scoped)
 }
@@ -621,13 +619,8 @@ export function fakeLifecycleBinding(db: EffectDatabase) {
             .where(eq(workspaces.slug, input.slug))
             .limit(1)
           if (existing.length > 0) {
-            // The port is promise-shaped and its rejections are what
-            // `callBinding` classifies, so the stand-in has to reject the way
-            // the plugin does: by throwing an `Error` carrying a status.
-            // oxlint-disable-next-line effect/noThrowStatement, effect/noNewError -- mimics the plugin's own APIError rejection, which the classifier under test reads
-            throw Object.assign(new Error('slug already in use'), {
-              statusCode: 409
-            })
+            // oxlint-disable-next-line effect/noThrowStatement -- mimic the plugin's rejected APIError at the Promise boundary
+            throw pluginRejection(409, 'slug already in use')
           }
           mintedWorkspaces += 1
           const id = WorkspaceId.make(`wrk_lc_${mintedWorkspaces}`)
@@ -705,11 +698,8 @@ export function fakeAccountLifecycleBinding(
       return Effect.runPromise(
         Effect.gen(function* () {
           if (input.password !== options.password) {
-            // The port is promise-shaped and its rejections are what
-            // `callBinding` classifies, so the fake rejects the way the
-            // endpoint does: an `Error` carrying a 4xx status.
-            // oxlint-disable-next-line effect/noThrowStatement, effect/noNewError -- mimics the plugin's own APIError rejection
-            throw Object.assign(new Error('invalid password'), { statusCode: 400 })
+            // oxlint-disable-next-line effect/noThrowStatement -- mimic the plugin's rejected APIError at the Promise boundary
+            throw pluginRejection(400, 'invalid password')
           }
           // Absent hooks are the store doing nothing around the row delete;
           // present ones are read once into locals so the closures below see
@@ -756,7 +746,8 @@ function oidcBlob(input: BindingCreateInput): string | null {
     clientSecret: Redacted.value(input.clientSecret),
     authorizationEndpoint: input.endpoints.authorizationEndpoint,
     tokenEndpoint: input.endpoints.tokenEndpoint,
-    jwksEndpoint: input.endpoints.jwksEndpoint
+    jwksEndpoint: input.endpoints.jwksEndpoint,
+    userInfoEndpoint: input.endpoints.userInfoEndpoint
   })
 }
 

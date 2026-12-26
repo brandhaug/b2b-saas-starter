@@ -2,6 +2,7 @@ import { Effect, Schema, Stream } from 'effect'
 import { AiError, type Response } from 'effect/ai'
 import { Sse } from 'effect/encoding'
 
+const maxEventSize = 131_072
 const TokenCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))
 const Usage = Schema.Struct({
   prompt_tokens: Schema.optionalKey(TokenCount),
@@ -55,6 +56,9 @@ export function providerTextStream(
         inputTokens: {},
         outputTokens: {}
       }
+      let responseId = requestId
+      let actualModel = modelId
+      let hasText = false
       let done = false
       let ended = false
       const chunks = Stream.fromReadableStream({
@@ -63,12 +67,19 @@ export function providerTextStream(
           providerStreamError(provider, 'Provider stream transport failed.')
       }).pipe(
         Stream.decodeText(),
-        Stream.pipeThroughChannel(Sse.decode({ maxEventSize: 131_072 })),
+        Stream.pipeThroughChannel(Sse.decode({ maxEventSize })),
         Stream.mapError(() =>
           providerStreamError(provider, 'Provider stream framing is invalid.')
         ),
         Stream.mapEffect(
           Effect.fn('AssistantProvider.decodeChunk')(function* (event) {
+            // The SSE decoder limits buffered fragments. A complete frame can arrive at once.
+            if (event.data.length > maxEventSize) {
+              return yield* providerStreamError(
+                provider,
+                'Provider event exceeds the size limit.'
+              )
+            }
             if (event.data === '[DONE]') {
               done = true
               return []
@@ -94,29 +105,29 @@ export function providerTextStream(
               )
             }
             const parts: Array<Response.StreamPartEncoded> = []
-            if (chunk.id !== undefined || chunk.model !== undefined) {
+            const nextId = requestId ?? chunk.id ?? responseId
+            const nextModel = chunk.model ?? actualModel
+            if (nextId !== responseId || nextModel !== actualModel) {
+              responseId = nextId
+              actualModel = nextModel
               parts.push({
                 type: 'response-metadata',
-                id: requestId ?? chunk.id,
-                modelId: chunk.model ?? modelId
+                id: responseId,
+                modelId: actualModel
               })
             }
             if (chunk.usage !== undefined && chunk.usage !== null) {
               usage = {
-                inputTokens: { total: chunk.usage.prompt_tokens },
-                outputTokens: { total: chunk.usage.completion_tokens }
+                inputTokens: {
+                  total: chunk.usage.prompt_tokens ?? usage.inputTokens.total
+                },
+                outputTokens: {
+                  total: chunk.usage.completion_tokens ?? usage.outputTokens.total
+                }
               }
-            }
-            if (chunk.response !== undefined) {
-              if (ended) {
-                return yield* providerStreamError(
-                  provider,
-                  'Provider sent text after the finish reason.'
-                )
-              }
-              parts.push({ type: 'text-delta', id: 'answer', delta: chunk.response })
             }
             const choice = chunk.choices?.[0]
+            let text = chunk.response
             if (choice !== undefined) {
               const delta = yield* decodeDelta(choice.delta, {
                 onExcessProperty: 'error'
@@ -128,19 +139,27 @@ export function providerTextStream(
                   )
                 )
               )
-              if (
-                delta.content !== undefined &&
-                delta.content !== null &&
-                delta.content !== ''
-              ) {
-                if (ended) {
+              if (delta.content !== undefined && delta.content !== null) {
+                if (text !== undefined) {
                   return yield* providerStreamError(
                     provider,
-                    'Provider sent text after the finish reason.'
+                    'Provider sent two text sources.'
                   )
                 }
-                parts.push({ type: 'text-delta', id: 'answer', delta: delta.content })
+                text = delta.content
               }
+            }
+            if (text) {
+              if (ended) {
+                return yield* providerStreamError(
+                  provider,
+                  'Provider sent text after the finish reason.'
+                )
+              }
+              hasText = true
+              parts.push({ type: 'text-delta', id: 'answer', delta: text })
+            }
+            if (choice !== undefined) {
               if (choice.finish_reason !== undefined && choice.finish_reason !== null) {
                 let nextReason: Response.FinishReason
                 if (choice.finish_reason === 'content_filter') {
@@ -188,6 +207,11 @@ export function providerTextStream(
               providerStreamError(provider, 'Provider stream ended without completion.')
             )
           }
+          if (!hasText && (reason === 'stop' || reason === 'unknown')) {
+            return Effect.fail(
+              providerStreamError(provider, 'Provider returned no answer.')
+            )
+          }
           return Effect.succeed(
             Stream.fromIterable([
               { type: 'text-end', id: 'answer' },
@@ -196,10 +220,12 @@ export function providerTextStream(
           )
         })
       )
-      return Stream.fromIterable([
-        { type: 'response-metadata', modelId, id: requestId },
-        { type: 'text-start', id: 'answer' }
-      ] satisfies Array<Response.StreamPartEncoded>).pipe(
+      const start: Array<Response.StreamPartEncoded> = []
+      if (requestId !== undefined) {
+        start.push({ type: 'response-metadata', modelId, id: requestId })
+      }
+      start.push({ type: 'text-start', id: 'answer' })
+      return Stream.fromIterable(start).pipe(
         Stream.concat(chunks),
         Stream.concat(finish)
       )

@@ -1,3 +1,5 @@
+import { samlMetadata as METADATA } from '@/test/saml-metadata'
+import { narrowedCauseTag } from '@b2b-saas-starter/failure/narrowing'
 import { Effect } from 'effect'
 import { afterEach, describe, expect, it, vi } from '@effect/vitest'
 
@@ -10,20 +12,6 @@ import { resolveOidcIssuer, validateSamlMetadata } from './sso-discovery'
  *   mocked round trip in `packages/auth/src/sso.test.ts` covers from the
  *   success side.
  */
-
-const METADATA = `<?xml version="1.0"?>
-<EntityDescriptor xmlns="urn:oasis:names:tc:SAML:2.0:metadata"
-                  entityID="https://idp.acme.com/saml">
-  <IDPSSODescriptor protocolSupportEnumeration="urn:oasis:names:tc:SAML:2.0:protocol">
-    <KeyDescriptor><KeyInfo><X509Data><X509Certificate>MIIB</X509Certificate></X509Data></KeyInfo></KeyDescriptor>
-    <SingleSignOnService
-      Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect"
-      Location="https://idp.acme.com/saml/sso"/>
-    <SingleSignOnService
-      Binding="urn:oasis:names:tc:SAML:2.0:bindings:HTTP-POST"
-      Location="https://idp.acme.com/saml/sso/post"/>
-  </IDPSSODescriptor>
-</EntityDescriptor>`
 
 function metadataWithEntryPoint(
   entryPoint: string,
@@ -44,6 +32,42 @@ describe('validateSamlMetadata', () => {
         expect(result.entityId).toBe('https://idp.acme.com/saml')
         expect(result.entryPoint).toBe('https://idp.acme.com/saml/sso')
       })
+  )
+
+  it.effect('reads only the exact redirect binding and Location attribute', () =>
+    Effect.gen(function* () {
+      const xml = METADATA.replace(
+        'Location="https://idp.acme.com/saml/sso"',
+        `ResponseLocation="https://wrong.example" Location = 'https://right.example/sso?x=a&amp;y=b'`
+      )
+      expect((yield* validateSamlMetadata(xml)).entryPoint).toBe(
+        'https://right.example/sso?x=a&y=b'
+      )
+      for (const metadata of [
+        METADATA.replace('HTTP-Redirect', 'HTTP-Redirect-other'),
+        METADATA.replace('Location=', 'ResponseLocation=')
+      ]) {
+        expect((yield* Effect.flip(validateSamlMetadata(metadata))).code).toBe(
+          'saml_metadata_missing_entry_point'
+        )
+      }
+    })
+  )
+
+  it.effect('refuses malformed metadata and document type declarations', () =>
+    Effect.gen(function* () {
+      for (const xml of [
+        METADATA.replace('</EntityDescriptor>', ''),
+        METADATA.replace(
+          '<EntityDescriptor',
+          '<!DOCTYPE EntityDescriptor><EntityDescriptor'
+        )
+      ]) {
+        expect((yield* Effect.flip(validateSamlMetadata(xml))).code).toBe(
+          'saml_metadata_invalid'
+        )
+      }
+    })
   )
 
   it.effect('refuses metadata with no usable SSO service', () =>
@@ -111,11 +135,11 @@ describe('resolveOidcIssuer', () => {
 
   it.effect('fails discovery_unreachable for an issuer nothing answers', () =>
     Effect.gen(function* () {
-      // No network in tests: `.invalid` never resolves, which is the same
-      // refusal the form shows for a typo'd issuer.
-      const failure = yield* Effect.flip(
-        resolveOidcIssuer('https://login.unreachable.invalid')
-      )
+      const fetchSpy = vi.fn().mockRejectedValue(new Error('offline'))
+      vi.stubGlobal('fetch', fetchSpy)
+      const failure = yield* Effect.flip(resolveOidcIssuer('https://1.1.1.1'))
+      expect(fetchSpy).toHaveBeenCalledOnce()
+      expect(narrowedCauseTag(failure)).toBeDefined()
       expect(failure).toMatchObject({ code: 'discovery_unreachable' })
     })
   )

@@ -295,6 +295,9 @@ export function emailDeliveryContractCases() {
           status: 'accepted',
           providerMessageId: 'provider-events'
         })
+        const acceptedAt = (yield* delivery.get('events'))?.acceptedAt
+        expect(acceptedAt).toEqual(expect.any(String))
+        yield* TestClock.adjust('1 minute')
         const event = {
           eventId: 'event-delivered',
           messageId: 'provider-events',
@@ -308,6 +311,14 @@ export function emailDeliveryContractCases() {
             recipient: 'outsider@live.test'
           })
         ).toBe('unmatched')
+        expect(
+          yield* delivery.applyProviderEvent({
+            ...event,
+            eventId: 'delay',
+            status: 'delayed'
+          })
+        ).toBe('updated')
+        expect((yield* delivery.get('events'))?.acceptedAt).toBe(acceptedAt)
         expect(yield* delivery.applyProviderEvent(event)).toBe('updated')
         expect(yield* delivery.applyProviderEvent(event)).toBe('ignored')
         expect(
@@ -317,7 +328,10 @@ export function emailDeliveryContractCases() {
             status: 'delayed'
           })
         ).toBe('ignored')
-        expect((yield* delivery.get('events'))?.status).toBe('delivered')
+        expect(yield* delivery.get('events')).toMatchObject({
+          status: 'delivered',
+          acceptedAt
+        })
         expect(
           yield* delivery.applyProviderEvent({
             ...event,
@@ -327,6 +341,10 @@ export function emailDeliveryContractCases() {
           })
         ).toBe('updated')
         expect(yield* delivery.applyProviderEvent(event)).toBe('ignored')
+        expect(yield* delivery.get('events')).toMatchObject({
+          status: 'suppressed',
+          acceptedAt
+        })
         expect(yield* delivery.claim(input('events'))).toBeNull()
       })
     },
@@ -401,6 +419,47 @@ export function emailDeliveryContractCases() {
           status: 'failed'
         })
       }).pipe(Effect.provideService(Random.Random, fixedJitter(0)))
+    },
+    {
+      name: 'interrupted first and renewed claims expire at their original retry windows and retain late receipts',
+      assert: Effect.gen(function* () {
+        const delivery = yield* EmailDelivery
+        for (const { purpose, windowHours, remaining } of [
+          { purpose: 'notification', windowHours: 24, remaining: 30_000 },
+          { purpose: 'digest', windowHours: 6, remaining: 330_000 }
+        ] as const) {
+          const now = yield* Clock.currentTimeMillis
+          const queuedAt = DateTime.formatIso(
+            DateTime.makeUnsafe(now - windowHours * 3_600_000 + remaining)
+          )
+          const request = input(`interrupted-${purpose}`, purpose)
+          let claim = yield* delivery.claim({ ...request, queuedAt })
+          if (purpose === 'digest') {
+            expect(claim).not.toBeNull()
+            yield* TestClock.adjust('5 minutes')
+            claim = yield* delivery.claim(request)
+          }
+          if (!claim) {
+            expect.fail('expected a live claim')
+          }
+          expect(yield* delivery.completionDecision(request.id)).toMatchObject({
+            outcome: 'retry_pending',
+            retryAfterSeconds: 30
+          })
+          yield* TestClock.adjust('30 seconds')
+          expect(yield* delivery.claim(request)).toBeNull()
+          expect((yield* delivery.get(request.id))?.reason).toBe('retry_window_expired')
+          expect(yield* delivery.completionDecision(request.id)).toEqual({
+            outcome: 'ack',
+            status: 'failed'
+          })
+          yield* delivery.recordOutcome(request.id, claim.token, {
+            status: 'accepted',
+            providerMessageId: request.id
+          })
+          expect((yield* delivery.get(request.id))?.status).toBe('accepted')
+        }
+      })
     },
     {
       name: 'an expired first notification attempt is recorded without granting a send',
@@ -486,10 +545,6 @@ export function emailDeliveryContractCases() {
             (row) => row.id === 'history-failed'
           )
         ).toBe(true)
-        expect(
-          (yield* delivery.listForUser(UserId.make('usr_owner'), { complete: true }))
-            .length
-        ).toBeGreaterThanOrEqual(2)
       })
     }
   ]

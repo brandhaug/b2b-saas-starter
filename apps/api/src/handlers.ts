@@ -33,26 +33,9 @@ import {
   READ_OPERATIONS
 } from './operations.ts'
 
-/**
- * Contract response literal. Declared with the literal type the `StarterApi`
- * success schema pins down, so the value is *checked* against the contract
- * instead of asserted with `as const`.
- */
 const HEALTH_OK = { status: 'ok' } satisfies { readonly status: 'ok' }
 
-/**
- * The one wrapper every workspace-scoped handler composes — reads and writes
- * alike: the permission gate, the per-slug workspace layer, and the request's
- * wide event. Bearer auth and the group's rate-limit bucket are the contract's
- * `BearerAuth` middleware's job, so a handler composes only this and the
- * capability call. The event name is passed whole — reads sit under
- * `workspace.*` (see `workspaceRead`), a write's table key is its event
- * (`api-tokens.create`, see `workspaceWrite`).
- *
- * Every REST workspace operation rides a bearer token, so the workspace layer
- * the body runs against carries the `api_token` caller kind — the label a
- * mutating capability's audit row then records.
- */
+// Workspace mutations record the API token as the audit caller.
 function workspaceOperation<A, E, R>(
   env: ApiEnv,
   event: string,
@@ -104,10 +87,6 @@ export function workspaceGroup(env: ApiEnv) {
     query: ListPageInput | undefined,
     request: HttpServerRequest.HttpServerRequest
   ) {
-    // The decoded `query` rides along: paged list rows page on it (ADR
-    // 0057), the overview row ignores it — one shape for every row of the
-    // table. An endpoint read names which endpoint it served, the
-    // same way the write handlers annotate ids below.
     return workspaceOperation(
       env,
       `workspace.${op.endpoint.identifier}`,
@@ -124,9 +103,6 @@ export function workspaceGroup(env: ApiEnv) {
   }
 
   return HttpApiBuilder.group(StarterApi, 'workspace', (handlers) => {
-    // Every read composes gate + capability from the shared operation
-    // table (operations.ts) — the same rows the MCP tools are derived from,
-    // so the two Capability Interfaces cannot disagree about permissions.
     return handlers
       .handle('overview', ({ params, request }) =>
         workspaceRead(READ_OPERATIONS.overview, params, undefined, request)

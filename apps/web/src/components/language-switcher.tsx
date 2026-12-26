@@ -11,20 +11,13 @@ import {
   AlertDialogCancel,
   AlertDialogFooter
 } from '@/components/ui/alert-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
+import { Select, SelectTrigger } from '@/components/ui/select'
 import { useClientValue } from '@/lib/client-only-value'
 import { presentationSettings } from '@/lib/i18n'
 import { hasEditedForms } from '@/lib/unsaved-form'
 import { useServerAction } from '@/hooks/use-server-action'
 import { setLocalePreferencesServerFn } from '@/lib/server/account-preferences'
-import { LocaleFlag } from '@/components/locale-flag'
+import { LocaleOptions, LocaleValue } from '@/components/locale-flag'
 import { usePreview } from '@/lib/preview-context'
 
 export function LanguageSwitcher() {
@@ -74,23 +67,9 @@ export function LanguageSwitcher() {
           variant="compact"
           className="min-w-32 max-w-40"
         >
-          <SelectValue>
-            <LocaleFlag locale={getLocale()} />
-            {getLocale() === 'nb' ? 'Norsk' : 'English'}
-          </SelectValue>
+          <LocaleValue locale={getLocale()} />
         </SelectTrigger>
-        <SelectContent>
-          <SelectGroup>
-            <SelectItem value="en">
-              <LocaleFlag locale="en" />
-              English
-            </SelectItem>
-            <SelectItem value="nb">
-              <LocaleFlag locale="nb" />
-              Norsk
-            </SelectItem>
-          </SelectGroup>
-        </SelectContent>
+        <LocaleOptions />
       </Select>
       {switchLanguage.error ? (
         <p role="alert" className="text-xs text-destructive">

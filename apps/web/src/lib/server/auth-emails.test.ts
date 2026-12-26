@@ -19,6 +19,7 @@ const captured = vi.hoisted(() => {
   return { outbox }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Intercept mail delivery at the imported adapter without sending email.
 vi.mock('@b2b-saas-starter/email', async (importOriginal) => {
   const actual = await importOriginal<typeof EmailModule>()
   return {

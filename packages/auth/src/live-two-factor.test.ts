@@ -6,22 +6,20 @@ import {
   session as sessionTable,
   twoFactor
 } from '@b2b-saas-starter/db/schema/auth'
-import { Effect, type Layer } from 'effect'
+import { Effect } from 'effect'
 import {
   cookieHeader as toCookieHeader,
   cookiePairs,
   mergeCookiePairs
 } from 'effectful-better-auth'
 import { eq } from 'drizzle-orm'
-import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest'
+import { describe, expect, it } from '@effect/vitest'
 import { type AuthEmailSender, Auth } from './index.ts'
 import {
-  buildAuthLayer,
   enableTotp,
-  provisionAuthD1,
-  signUpSession,
-  type AuthService,
-  type ProvisionedAuthD1
+  authSuite,
+  requireStoredSession,
+  signUpSession
 } from './test-auth-layer.ts'
 import { decodeUriSecret, nextTotpCode } from './test-totp.ts'
 
@@ -48,8 +46,6 @@ const PASSWORD = 'correct-horse-battery-staple'
 const BASE_URL = 'http://localhost:3071'
 
 let db: DrizzleDatabase
-let provisioned: ProvisionedAuthD1
-let authLayer: Layer.Layer<AuthService>
 
 // The email-otp codes, captured so the gap test can play the mailbox.
 const sentCodes: Array<{ readonly email: string; readonly otp: string }> = []
@@ -65,26 +61,12 @@ const capturingEmailSender: AuthEmailSender = {
   sendPasswordResetConfirmation: () => Promise.resolve()
 }
 
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- owns the workerd process
-beforeAll(
-  () =>
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the hook is the port: layer() suites expose no live tester for a real-clock suite, and a memoized fixture could not dispose its workerd process
-    Effect.runPromise(
-      Effect.gen(function* () {
-        provisioned = yield* Effect.promise(() => provisionAuthD1())
-        db = provisioned.db
-        authLayer = buildAuthLayer(db, { emails: capturingEmailSender })
-      })
-    ),
-  60_000
+const run = authSuite(
+  (database) => {
+    db = database
+  },
+  { emails: capturingEmailSender }
 )
-
-// oxlint-disable-next-line effect/noTestLifecycleHooks -- disposes the workerd process
-afterAll(() => provisioned.dispose())
-
-function run<A, E>(effect: Effect.Effect<A, E, AuthService>) {
-  return Effect.provide(effect, authLayer)
-}
 
 /** The raw instance handler's answer for one credential sign-in attempt. */
 function signInWithEmail(email: string, cookie = '') {
@@ -131,8 +113,7 @@ function secretOf(totpURI: string): string {
 function totpUser(email: string) {
   return Effect.gen(function* () {
     const session = yield* signUpSession(email)
-    const { response } = yield* enableTotp(session)
-    const secret = secretOf(response.totpURI)
+    const { response, secret } = yield* enableTotp(session)
 
     const rows = yield* Effect.promise(() =>
       db.select().from(user).where(eq(user.email, email))
@@ -152,22 +133,7 @@ function codeFor(email: string): string {
 }
 
 function storedSession(cookieHeader: string, phase = 'session') {
-  return Effect.gen(function* () {
-    const auth = yield* Auth.Tag
-    const current = yield* auth.api.getSession({
-      headers: new Headers({ cookie: cookieHeader })
-    })
-    if (!current) {
-      return yield* Effect.die(`Expected an authenticated session at ${phase}`)
-    }
-    const [row] = yield* Effect.promise(() =>
-      db.select().from(sessionTable).where(eq(sessionTable.id, current.session.id))
-    )
-    if (!row) {
-      return yield* Effect.die('Session missing from D1')
-    }
-    return row
-  })
+  return requireStoredSession(db, new Headers({ cookie: cookieHeader }), phase)
 }
 
 function weakEmailSession(email: string) {

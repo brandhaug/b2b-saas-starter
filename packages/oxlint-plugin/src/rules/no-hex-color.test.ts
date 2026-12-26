@@ -28,8 +28,9 @@ describe('starter/no-hex-color', () => {
     }
   )
 
+  rule.invalid('reports a four-digit hex color', `export const accent = '#ffff'`)
   rule.invalid(
-    'reports a four-digit hex color with surrounding whitespace',
+    'reports a three-digit hex color with surrounding whitespace',
     `export const accent = ' #fff '`
   )
 

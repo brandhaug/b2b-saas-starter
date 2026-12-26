@@ -6,7 +6,7 @@ import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-
 import { describe, expect, layer, test } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
 import { type HttpApiEndpoint } from 'effect/http-api'
-import { ApiHandler, jsonBody, seededApi } from './test-utils.ts'
+import { send, jsonBody, seededApi } from './test-utils.ts'
 import {
   mirroredRestPath,
   mutationOperations,
@@ -58,10 +58,6 @@ function makeRequest(method: string, path: string, body?: Schema.Json): Request 
   })
 }
 
-function send(request: Request) {
-  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
-}
-
 type GatedOperation = {
   /** `METHOD <openapi template>`, so the completeness test can match the document. */
   readonly operation: string
@@ -80,7 +76,7 @@ const SLUG = 'starter-lab'
  * derived from — so the matrix cannot disagree with either surface.
  * Parameterized rows build their request with the row's own sample value.
  */
-const READ_ROWS: ReadonlyArray<GatedOperation> = readOperations().map((op) => ({
+const READ_ROWS: ReadonlyArray<GatedOperation> = readOperations.map((op) => ({
   operation: `GET /${mirroredRestPath(op.endpoint.path)}`,
   permission: permissionLabel(op.permission),
   expected: 200,
@@ -232,7 +228,7 @@ describe('permission policy', () => {
     // the expected answer. Full objects also catch extra required permissions.
     expect(
       Object.fromEntries(
-        [...readOperations(), ...mutationOperations()].map((op) => [
+        [...readOperations, ...mutationOperations()].map((op) => [
           `${op.endpoint.method} /${mirroredRestPath(op.endpoint.path)}`,
           op.permission
         ])

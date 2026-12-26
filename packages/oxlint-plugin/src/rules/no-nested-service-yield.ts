@@ -1,8 +1,8 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
 import { isEffectImport } from '../internal/effect-import.ts'
 import {
-  getPropertyName,
-  getStringValue,
+  definitionOf,
+  memberName,
   parentOf,
   unwrapExpression
 } from '../internal/ast.ts'
@@ -35,10 +35,7 @@ export default defineRule({
         }
         // Resolve the reference, not its spelling: a parameter named Effect can
         // shadow the import and implement an unrelated generator protocol.
-        const reference = context.sourceCode
-          .getScope(namespace)
-          .references.find((candidate) => candidate.identifier === namespace)
-        const definition = reference?.resolved?.defs[0]
+        const definition = definitionOf(context.sourceCode, namespace)
         if (definition?.type !== 'ImportBinding' || !isEffectImport(definition.node)) {
           return
         }
@@ -65,10 +62,7 @@ function isServiceReference(node: ESTree.Node | null): boolean {
   ) {
     return false
   }
-  let name = getPropertyName(reference.property)
-  if (reference.computed) {
-    name = getStringValue(reference.property)
-  }
+  const name = memberName(reference)
   return name !== undefined && /^[A-Z]/u.test(name)
 }
 
@@ -101,10 +95,7 @@ function generatorNamespace(
       if (callee?.type !== 'MemberExpression') {
         return undefined
       }
-      let method = getPropertyName(callee.property)
-      if (callee.computed) {
-        method = getStringValue(callee.property)
-      }
+      const method = memberName(callee)
       if (
         method !== 'fn' &&
         (curried || (method !== 'gen' && method !== 'fnUntraced'))

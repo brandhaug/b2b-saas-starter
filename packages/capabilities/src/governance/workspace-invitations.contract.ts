@@ -4,7 +4,7 @@ import { expect } from '@effect/vitest'
 import { type MembershipChangeRejected } from '../errors.ts'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 import { failureTag } from '../internal/failure-tag.ts'
-import { type WorkspaceContext } from '../workspace-context.ts'
+import { WorkspaceContext } from '../workspace-context.ts'
 import { AuditEventLog } from './audit-event-log.ts'
 import { WorkspaceInvitations } from './workspace-invitations.ts'
 import { WorkspaceMembership } from './workspace-membership.ts'
@@ -255,16 +255,17 @@ export function workspaceInvitationsContractCases(
 
         const found = yield* invitations.find(created.id)
         if (Option.isNone(found)) {
-          expect('none').toBe('some')
-          return
+          expect.fail('missing invitation')
         }
         expect(found.value.email).toBe(email)
         expect(found.value.role).toBe('member')
         expect(found.value.status).toBe('pending')
-        // The workspace rides along because the accept page has only the id: it
-        // cannot name a workspace it is not yet allowed to look up by slug.
-        expect(found.value.workspaceSlug.length).toBeGreaterThan(0)
-        expect(found.value.workspaceName.length).toBeGreaterThan(0)
+        const { workspace } = yield* WorkspaceContext
+        expect(found.value).toMatchObject({
+          workspaceId: workspace.id,
+          workspaceSlug: workspace.slug,
+          workspaceName: workspace.name
+        })
       })
     },
     {

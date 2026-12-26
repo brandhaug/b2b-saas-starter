@@ -67,9 +67,4 @@ describe('nextProviderEventStatus', () => {
     }
     expect(isCompletedProviderEvent(undefined)).toBe(false)
   })
-
-  it('covers the stored vocabulary', () => {
-    // Compile-time exhaustiveness plus a runtime guard for the test itself.
-    expect(billingProviderEventStatuses).toContain('conflict')
-  })
 })

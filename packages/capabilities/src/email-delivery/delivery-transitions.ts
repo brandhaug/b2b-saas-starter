@@ -152,18 +152,6 @@ function adverseReasonRank(reason: string | null): number {
 }
 
 /**
- * Provider statuses that prove the provider took the message: only these
- * backfill `accepted_at`. A bounce or a suppression is evidence against
- * submission and must not manufacture an acceptance that never happened.
- */
-const submissionProofStatuses = new Set<ProviderEventStatus>(['delivered', 'delayed'])
-
-/** Whether a provider event status proves the provider took the message. */
-export function isSubmissionProof(status: ProviderEventStatus): boolean {
-  return submissionProofStatuses.has(status)
-}
-
-/**
  * Statuses a delivery never leaves by claim. `failed` still accepts
  * stronger adverse evidence (the lattice above), but no new attempt is ever
  * granted; a non-null `accepted_at` is terminal evidence for any status —
@@ -181,16 +169,14 @@ export function isTerminalDelivery(
   status: EmailDeliveryStatus,
   acceptedAt: string | null
 ): boolean {
-  return acceptedAt !== null || includesStatus(terminalDeliveryStatuses, status)
+  return acceptedAt !== null || terminalDeliveryStatuses.includes(status)
 }
 
 /**
  * The statuses a queued retry or a completion decision may still act on:
  * `queued` holds the first attempt, `temporary_failure` and `ambiguous`
- * hold retries inside their window. Lease rules: every claim parks
- * `next_attempt_at` one lease ahead, and an `ambiguous` outcome — a lost
- * response — schedules its own retry a full lease out, so no second worker
- * can double-send while the first attempt's fate is unknown. `claim()`
+ * hold retries inside their window. Claims and ambiguous outcomes reserve
+ * one lease, capped by the original retry deadline for queued sends. `claim()`
  * refuses rows outside this set (via the terminal predicate), rows whose
  * lease has not expired, and rows past `retry_until`.
  */
@@ -202,15 +188,7 @@ export const claimableDeliveryStatuses: ReadonlyArray<EmailDeliveryStatus> = [
 
 /** Whether the status still owes a retry or a completion decision. */
 export function isClaimableDelivery(status: EmailDeliveryStatus): boolean {
-  return includesStatus(claimableDeliveryStatuses, status)
-}
-
-/** Membership at vocabulary width; the exported sets keep narrow element types. */
-function includesStatus(
-  set: ReadonlyArray<EmailDeliveryStatus>,
-  status: EmailDeliveryStatus
-): boolean {
-  return set.includes(status)
+  return claimableDeliveryStatuses.includes(status)
 }
 
 /** The claim lease: how long one worker's attempt fences every other. */
@@ -275,9 +253,8 @@ export const initialDeliveryStatus: EmailDeliveryStatus = 'queued'
 export const operationalFailureStatus: EmailDeliveryStatus = 'failed'
 
 /**
- * Statuses that permit claiming a fresh invitation send: each proves the
- * previous attempt ended without acceptance. A non-null `accepted_at`
- * forbids the resend regardless of status.
+ * Invitation attempts without confirmed acceptance may qualify for a resend.
+ * A stored `accepted_at` or an adverse reason independently blocks it.
  */
 export const resendEligibleStatuses: ReadonlyArray<EmailDeliveryStatus> = [
   'failed',

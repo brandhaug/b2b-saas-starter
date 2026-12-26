@@ -38,6 +38,13 @@ function prose(node: TextNode): string {
   return (node.children ?? []).map(prose).join(' ')
 }
 
+// Vite may report a watch event with different separators than Node's filesystem paths.
+export function docsRelativePath(root: string, file: string): string | undefined {
+  const prefix = `${root.replaceAll('\\', '/')}/`
+  const path = file.replaceAll('\\', '/')
+  return path.startsWith(prefix) ? path.slice(prefix.length) : undefined
+}
+
 function buildIndex(root: string): ReadonlyArray<DocsSearchArticle> {
   const processor = createProcessor({ remarkPlugins: [remarkFrontmatter, remarkGfm] })
   return readdirSync(root, { recursive: true, withFileTypes: true })
@@ -45,7 +52,8 @@ function buildIndex(root: string): ReadonlyArray<DocsSearchArticle> {
     .map((entry) => resolve(entry.parentPath, entry.name))
     .toSorted()
     .map((file) => {
-      const relative = file.slice(root.length + 1)
+      const relative = docsRelativePath(root, file)
+      assert(relative, 'Expected an article inside the public docs directory')
       const [category, filename, extra] = relative.split('/')
       assert(
         category && filename && !extra && isDocCategory(category),
@@ -93,7 +101,7 @@ export function docsSearchIndex(): Plugin {
       return `export default ${json}`
     },
     handleHotUpdate({ file, server }) {
-      if (file.startsWith(`${root}/`) && file.endsWith('.mdx')) {
+      if (docsRelativePath(root, file)?.endsWith('.mdx')) {
         server.moduleGraph.invalidateAll()
         server.ws.send({ type: 'full-reload' })
         return []

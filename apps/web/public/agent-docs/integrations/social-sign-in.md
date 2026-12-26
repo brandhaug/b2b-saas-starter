@@ -2,7 +2,7 @@
 
 Env-gated GitHub and Google sign-in; exact variables, OAuth callback URLs, account linking, and the audit trail.
 
-Canonical: /en/docs/integrations/social-sign-in
+Canonical: /docs/integrations/social-sign-in
 Source: apps/web/content/docs/integrations/social-sign-in.mdx
 Language: en
 

@@ -153,14 +153,8 @@ function scenario(exchanges: Array<Exchange>, stage = 'prod') {
         lifecycle: Effect.Success<ReturnType<typeof makeEmailSendingLifecycle>>
       ) => Effect.Effect<A, E>
     ) =>
-      // oxlint-disable-next-line starter/no-run-promise-in-tests -- Scoped HTTP contract driver bridges the provider to vite-plus Promise assertions; the scripted transport uses no live clock or background fibers.
-      Effect.runPromise(
-        makeEmailSendingLifecycle({ accountId, stage }).pipe(
-          Effect.flatMap(f),
-          Effect.provide(fromApiToken({ apiToken: Redacted.make('test-token') })),
-          Effect.provideService(HttpClient.HttpClient, client),
-          Effect.scoped
-        )
+      runEffect(
+        makeEmailSendingLifecycle({ accountId, stage }).pipe(Effect.flatMap(f))
       ),
     done: () => expect(index).toBe(exchanges.length)
   }

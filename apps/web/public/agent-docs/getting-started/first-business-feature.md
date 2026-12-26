@@ -2,7 +2,7 @@
 
 Add workspace notes with D1 persistence, an Effect capability, permissions, an authenticated page, and REST.
 
-Canonical: /en/docs/getting-started/first-business-feature
+Canonical: /docs/getting-started/first-business-feature
 Source: apps/web/content/docs/getting-started/first-business-feature.mdx
 Language: en
 

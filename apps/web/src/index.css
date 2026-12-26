@@ -65,11 +65,7 @@
      was defined and never referenced. Add a rung when a surface needs it. */
   --shadow-md: 0 1px 3px 0px oklch(0 0 0 / 0.1), 0 2px 4px -1px oklch(0 0 0 / 0.1);
   --shadow-lg: 0 1px 3px 0px oklch(0 0 0 / 0.1), 0 4px 6px -1px oklch(0 0 0 / 0.1);
-  /* Signal pair: Catppuccin peach. Both halves are the same value now that
-     every surface is dark — there is no light surface needing an AA-on-light
-     variant, but the two names stay so component call sites are unchanged. */
   --signal: oklch(0.8237 0.1015 52.6294); /* mocha peach #fab387 */
-  --signal-ink: oklch(0.8237 0.1015 52.6294);
   /* Status vocabulary: Catppuccin green/yellow/blue, shared by badges, alerts
      and toasts so a status is one hue everywhere. The charts read these too:
      their bars carry a health judgement, not a series identity, so the app
@@ -88,13 +84,13 @@
    is still the PublicLayout wrapper that scopes the showcase's typography,
    focus rings and prose token map (further down) — it no longer redefines
    any color token. No hardcoded colors in marketing components; they go
-   through the shadcn tokens or the `--signal` pair. */
+   through the shadcn tokens or the `--signal` token. */
 
 /* Drenched band. Sunk to Catppuccin crust so the landing page keeps its
    section rhythm against the base background; primary flips to peach so CTAs
    pop, and the surfaces that sat on base slide down one step. Only the
    overrides live here — everything else (text, card, popover, border, input,
-   the signal pair) inherits :root, including the control-edge rule, whose
+   the signal color) inherits :root, including the control-edge rule, whose
    overlay0 clears 3:1 against this band's crust too (3.84:1, and 3.59:1 on
    the mantle card). */
 .band-deep {
@@ -111,7 +107,6 @@
 
 @theme inline {
   --color-signal: var(--signal);
-  --color-signal-ink: var(--signal-ink);
   --color-status-ok: var(--status-ok);
   --color-status-warn: var(--status-warn);
   --color-status-info: var(--status-info);
@@ -245,45 +240,32 @@
   --code-punctuation: oklch(0.751 0.0396 273.932); /* mocha subtext0 */
 }
 
-[data-code-theme]
-  :is(
-    .code-token-comment,
-    .code-token-keyword,
-    .code-token-string,
-    .code-token-number,
-    .code-token-function,
-    .code-token-constant,
-    .code-token-punctuation
-  ) {
-  color: var(--code-token-color);
-}
-
 [data-code-theme] .code-token-comment {
-  --code-token-color: var(--code-comment);
+  color: var(--code-comment);
 }
 
 [data-code-theme] .code-token-keyword {
-  --code-token-color: var(--code-keyword);
+  color: var(--code-keyword);
 }
 
 [data-code-theme] .code-token-string {
-  --code-token-color: var(--code-string);
+  color: var(--code-string);
 }
 
 [data-code-theme] .code-token-number {
-  --code-token-color: var(--code-number);
+  color: var(--code-number);
 }
 
 [data-code-theme] .code-token-function {
-  --code-token-color: var(--code-function);
+  color: var(--code-function);
 }
 
 [data-code-theme] .code-token-constant {
-  --code-token-color: var(--code-constant);
+  color: var(--code-constant);
 }
 
 [data-code-theme] .code-token-punctuation {
-  --code-token-color: var(--code-punctuation);
+  color: var(--code-punctuation);
 }
 
 .assistant-markdown {

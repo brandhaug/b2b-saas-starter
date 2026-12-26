@@ -21,14 +21,9 @@ import {
   type SetNotificationPreferenceInput
 } from './notification-preferences'
 
-/**
- * One row of the `/account` preferences section: the resolved preference plus
- * the copy the page shows for it. Assembled here so the component renders
- * words and never imports the kind table.
- */
-export function toPreferenceRow(
+function toPreferenceRow(
   preference: NotificationPreference,
-  locale: Locale = 'en'
+  locale: Locale
 ): NotificationPreferenceRow {
   return {
     ...preference,
@@ -45,7 +40,7 @@ export function toPreferenceRow(
  */
 export function notificationPreferencesPayload(input: {
   readonly userId: UserId
-  readonly locale?: Locale | undefined
+  readonly locale: Locale
 }): Effect.Effect<
   NotificationPreferencesPayload,
   CapabilityUnavailable,
@@ -63,11 +58,6 @@ export function notificationPreferencesPayload(input: {
   )
 }
 
-/**
- * The `/account/notifications` loader segment: the signed-in user's full
- * preference matrix. The handler the server fn delegates to; the session
- * keys the read.
- */
 export async function loadNotificationPreferencesHandler(): Promise<NotificationPreferencesPayload> {
   const session = await requireRequestSession()
   return runCapabilities(

@@ -106,7 +106,10 @@ export function LiveWorkspaceMembership(
         userId: UserId
       ) {
         const target = yield* findWorkspaceMember(db, { workspaceId, userId })
-        const ownerCount = yield* countWorkspaceOwners(db, workspaceId)
+        let ownerCount = 0
+        if (target?.role === 'owner') {
+          ownerCount = yield* countWorkspaceOwners(db, workspaceId)
+        }
         return { targetRole: target?.role ?? null, ownerCount }
       })
 
@@ -130,6 +133,43 @@ export function LiveWorkspaceMembership(
           )
         )
       }
+      type DepartureMetadata = { readonly reason?: 'left' }
+      const recordDeparture = Effect.fn('WorkspaceMembership.recordDeparture')(
+        function* (
+          workspaceId: WorkspaceId,
+          userId: UserId,
+          reason: 'left' | 'removed'
+        ) {
+          yield* recordSecurityEvidence(
+            { kind: 'workspace_access_removed', subjectId: userId, workspaceId },
+            securityEvidence
+          )
+          let operation = 'workspace_membership.remove'
+          let metadata: DepartureMetadata = {}
+          if (reason === 'left') {
+            metadata = { reason }
+            operation = 'workspace_membership.leave'
+          }
+          yield* recordCompletedMutationAudit(
+            audit,
+            {
+              eventType: 'workspace_member.removed',
+              targetType: 'workspace_member',
+              targetId: userId,
+              metadata
+            },
+            operation
+          )
+          yield* publishSeatSyncWith(seatSync, {
+            workspaceId,
+            reason: 'member_removed'
+          })
+          yield* publishWebhookEventWith(publisher, {
+            eventType: 'workspace_member.removed',
+            payload: { userId, ...metadata }
+          })
+        }
+      )
 
       return {
         listMembers: Effect.gen(function* () {
@@ -235,31 +275,7 @@ export function LiveWorkspaceMembership(
               bound.removeMember({ workspaceId: ctx.workspace.id, memberId })
             )
           )
-          yield* recordSecurityEvidence(
-            {
-              kind: 'workspace_access_removed',
-              subjectId: input.userId,
-              workspaceId: ctx.workspace.id
-            },
-            securityEvidence
-          )
-          yield* recordCompletedMutationAudit(
-            audit,
-            {
-              eventType: 'workspace_member.removed',
-              targetType: 'workspace_member',
-              targetId: input.userId
-            },
-            'workspace_membership.remove'
-          )
-          yield* publishSeatSyncWith(seatSync, {
-            workspaceId: ctx.workspace.id,
-            reason: 'member_removed'
-          })
-          yield* publishWebhookEventWith(publisher, {
-            eventType: 'workspace_member.removed',
-            payload: { userId: input.userId }
-          })
+          yield* recordDeparture(ctx.workspace.id, input.userId, 'removed')
         }),
         leave: Effect.gen(function* () {
           const ctx = yield* WorkspaceContext
@@ -296,32 +312,7 @@ export function LiveWorkspaceMembership(
               bound.leave({ workspaceId: ctx.workspace.id })
             )
           )
-          yield* recordSecurityEvidence(
-            {
-              kind: 'workspace_access_removed',
-              subjectId: actor.userId,
-              workspaceId: ctx.workspace.id
-            },
-            securityEvidence
-          )
-          yield* recordCompletedMutationAudit(
-            audit,
-            {
-              eventType: 'workspace_member.removed',
-              targetType: 'workspace_member',
-              targetId: actor.userId,
-              metadata: { reason: 'left' }
-            },
-            'workspace_membership.leave'
-          )
-          yield* publishSeatSyncWith(seatSync, {
-            workspaceId: ctx.workspace.id,
-            reason: 'member_removed'
-          })
-          yield* publishWebhookEventWith(publisher, {
-            eventType: 'workspace_member.removed',
-            payload: { userId: actor.userId, reason: 'left' }
-          })
+          yield* recordDeparture(ctx.workspace.id, actor.userId, 'left')
         }).pipe(Effect.withSpan('WorkspaceMembership.leave')),
         changeRole: Effect.fn('WorkspaceMembership.changeRole')(function* (
           input: MemberRoleInput

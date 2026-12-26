@@ -6,51 +6,25 @@ import {
   TestDatabase,
   TestD1
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
-import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
-import { RateLimiter } from '@b2b-saas-starter/api'
 import { expect, layer } from '@effect/vitest'
-import { DateTime, Effect, Layer, Schema } from 'effect'
-import { HttpRouter } from 'effect/http'
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { buildWebHandler } from './http.ts'
-import { mcpProtocolLayer } from './mcp.ts'
-import { makeOAuthTokenVerifier, OAuthTokenVerifier } from './oauth-access-token.ts'
-import { jsonBody, mcpClient } from './test-utils.ts'
+import { DateTime, Effect, Schema } from 'effect'
+import { SignJWT } from 'jose'
+import {
+  execute,
+  callMcpTool as call,
+  mcpClient,
+  signedMcpServer,
+  seededWebHandler
+} from './test-utils.ts'
 
 const allow = { limit: () => Promise.resolve({ success: true }) }
 const rateBindings = { RATE_LIMITER_MCP: allow, RATE_LIMITER_REST_WRITE: allow }
-const envelope = Schema.Struct({
-  result: Schema.Struct({
-    isError: Schema.optional(Schema.Boolean),
-    content: Schema.Array(Schema.Struct({ text: Schema.String }))
-  })
-})
 const decodeRecord = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
 )
 const decodeDownload = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ url: Schema.String, expiresAt: Schema.String }))
 )
-function call(
-  client: ReturnType<typeof mcpClient>,
-  name: string,
-  args: Schema.Json = {}
-) {
-  return Effect.promise(() => client.rpc('tools/call', { name, arguments: args })).pipe(
-    Effect.flatMap((response) => jsonBody(response, envelope)),
-    Effect.map((body) => body.result)
-  )
-}
-function execute(sql: string, ...values: ReadonlyArray<string | number>) {
-  return Effect.flatMap(TestD1, (db) =>
-    Effect.promise(() =>
-      db
-        .prepare(sql)
-        .bind(...values)
-        .run()
-    )
-  )
-}
 const TOKEN_INSERT = `INSERT INTO api_tokens (id,workspace_id,name,token_prefix,token_hash,scopes,created_at) VALUES (?, ?, 'MCP live test', 'bsk_test', ?, '["admin"]', '2026-01-01T00:00:00Z')`
 
 layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it) => {
@@ -58,15 +32,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
     'existing foreign IDs cannot disclose or mutate another tenant',
     () =>
       Effect.gen(function* () {
-        const DB = yield* TestD1
-        yield* execute(
-          `INSERT INTO passkey (id,userId,publicKey,credentialID,counter,deviceType,backedUp,createdAt)
-          VALUES ('pk_mcp_live_owner','usr_owner','fixture-public-key','credential_mcp_live_owner',0,'singleDevice',0,strftime('%s','now'))`
-        )
-        yield* execute(
-          `INSERT INTO session (id,token,userId,expiresAt,createdAt,updatedAt,strongAuthAt,strongAuthMethod,strongAuthCredentialId)
-          VALUES ('ses_mcp_live_owner','tok_mcp_live_owner','usr_owner',strftime('%s','now')+3600,strftime('%s','now'),strftime('%s','now'),strftime('%s','now'),'passkey','pk_mcp_live_owner')`
-        )
         const own = 'bsk_own_live'
         const foreign = 'bsk_foreign_live'
         yield* execute(
@@ -81,7 +46,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
           'wrk_other',
           yield* hashSha256(foreign)
         )
-        const { handler } = buildWebHandler({ DB, ...rateBindings })
+        const handler = yield* seededWebHandler(rateBindings)
         const client = mcpClient(handler, `Bearer ${own}`)
         const other = mcpClient(handler, `Bearer ${foreign}`)
         yield* Effect.promise(() => client.initialize())
@@ -137,7 +102,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
     'Live missing and rejected queues preserve exactly one pending row per call',
     () =>
       Effect.gen(function* () {
-        const DB = yield* TestD1
         yield* execute(
           TOKEN_INSERT,
           ApiTokenId.make('tok_queue_test'),
@@ -145,7 +109,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
           yield* hashSha256(SEED_API_TOKEN)
         )
         const missing = mcpClient(
-          buildWebHandler({ DB, ...rateBindings }).handler,
+          yield* seededWebHandler(rateBindings),
           `Bearer ${SEED_API_TOKEN}`
         )
         yield* Effect.promise(() => missing.initialize())
@@ -168,7 +132,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
           sendBatch: () => Promise.resolve()
         }
         const failing = mcpClient(
-          buildWebHandler({ DB, WEBHOOK_QUEUE: queue, ...rateBindings }).handler,
+          yield* seededWebHandler({ WEBHOOK_QUEUE: queue, ...rateBindings }),
           `Bearer ${SEED_API_TOKEN}`
         )
         yield* Effect.promise(() => failing.initialize())
@@ -177,6 +141,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
             .isError
         ).toBe(true)
         expect(attempts).toBe(1)
+        const DB = yield* TestD1
         const rows = yield* Effect.promise(() =>
           DB.prepare('SELECT status FROM webhook_deliveries WHERE endpoint_id = ?')
             .bind(endpoint.id)
@@ -190,9 +155,14 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
     'the same signed OAuth credential observes bans, demotion, removal and consent versions',
     () =>
       Effect.gen(function* () {
-        const DB = yield* TestD1
-        const issuer = 'https://issuer.test/api/auth'
-        const audience = 'https://api.test/mcp'
+        yield* execute(
+          `INSERT INTO passkey (id,userId,publicKey,credentialID,counter,deviceType,backedUp,createdAt)
+          VALUES ('pk_mcp_live_owner','usr_owner','fixture-public-key','credential_mcp_live_owner',0,'singleDevice',0,strftime('%s','now'))`
+        )
+        yield* execute(
+          `INSERT INTO session (id,token,userId,expiresAt,createdAt,updatedAt,strongAuthAt,strongAuthMethod,strongAuthCredentialId)
+          VALUES ('ses_mcp_live_owner','tok_mcp_live_owner','usr_owner',strftime('%s','now')+3600,strftime('%s','now'),strftime('%s','now'),strftime('%s','now'),'passkey','pk_mcp_live_owner')`
+        )
         const clientId = 'live-oauth-client'
         yield* execute(
           `INSERT INTO oauth_client (id,clientId,redirectUris,disabled) VALUES ('client-live', ?, '[]', 0)`,
@@ -202,26 +172,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
           `INSERT INTO oauth_consent (id,userId,clientId,referenceId,resources,scopes) VALUES ('consent-live','usr_owner',?,'wrk_dev_contract','["https://api.test/mcp"]','["mcp:read","mcp:write"]')`,
           clientId
         )
-        const keys = yield* Effect.promise(() => generateKeyPair('EdDSA'))
-        const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
-        const verifier = Layer.succeed(OAuthTokenVerifier)(
-          makeOAuthTokenVerifier(
-            { issuer, audience },
-            createLocalJWKSet({ keys: [jwk] })
-          )
-        )
-        const handler = HttpRouter.toWebHandler(
-          mcpProtocolLayer({ DB }).pipe(
-            Layer.provide(
-              Layer.mergeAll(
-                selectCapabilitiesLayer({ DB }),
-                verifier,
-                Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
-              )
-            )
-          ),
-          { disableLogger: true }
-        ).handler
+        const { issuer, audience, privateKey, handler } = yield* signedMcpServer
         function token(binding: string) {
           return Effect.promise(() =>
             new SignJWT({
@@ -239,7 +190,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
               .setAudience(audience)
               .setIssuedAt()
               .setExpirationTime('1h')
-              .sign(keys.privateKey)
+              .sign(privateKey)
           )
         }
         const jwt = yield* token('consent-live:0')
@@ -314,7 +265,6 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
     'exports preserve pending, failed, foreign, and expired refusals and cap URL lifetime',
     () =>
       Effect.gen(function* () {
-        const DB = yield* TestD1
         const token = 'bsk_exports_live'
         yield* execute(
           TOKEN_INSERT,
@@ -323,7 +273,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('MCP live boundaries', (it)
           yield* hashSha256(token)
         )
         const client = mcpClient(
-          buildWebHandler({ DB, ...rateBindings }).handler,
+          yield* seededWebHandler(rateBindings),
           `Bearer ${token}`
         )
         yield* Effect.promise(() => client.initialize())

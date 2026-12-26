@@ -401,10 +401,7 @@ type TwoFactorChangedEmailProps = {
   readonly locale?: Locale | undefined
 }
 
-/** Security notification for a two-factor state change (enable or disable). */
 export function TwoFactorChangedEmail({ enabled, locale }: TwoFactorChangedEmailProps) {
-  // The rule against ternaries applies here too; plain branches keep the
-  // two wordings next to each other.
   let copy: SecurityNoticeCopy = {
     preview: m.backend_email_auth_two_factor_enabled_preview,
     heading: m.backend_email_auth_two_factor_enabled_heading,
@@ -429,7 +426,6 @@ type PasskeyChangedEmailProps = {
   readonly locale?: Locale | undefined
 }
 
-/** Security notification for a passkey change (added or removed). */
 export function PasskeyChangedEmail({ added, locale }: PasskeyChangedEmailProps) {
   let copy: SecurityNoticeCopy = {
     preview: m.backend_email_auth_passkey_added_preview,
@@ -496,8 +492,6 @@ PasswordChangedEmail.PreviewProps = {
  * Rotation invalidates the codes the account holder saved at enrollment, so
  * the email is the only honest warning that those no longer work — the new
  * codes travel in the endpoint response the account page shows, never here.
- * No props: like its siblings, everything it says is flow state, not
- * per-recipient data (the address rides the envelope, not the template).
  */
 export function BackupCodesRotatedEmail({
   locale

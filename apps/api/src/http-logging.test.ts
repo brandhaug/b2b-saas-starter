@@ -13,6 +13,7 @@ import { type ApiEnv } from './env.ts'
 import { buildWebHandler } from './http.ts'
 
 // ESM exports are immutable; retain the real HTTP module behind a replaceable serializer for fault injection.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Inject a serializer failure into the immutable Effect HTTP namespace.
 vi.mock('effect/http', (importOriginal) =>
   importOriginal<typeof Http>().then((actual) => ({
     ...actual,

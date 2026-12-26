@@ -115,12 +115,8 @@ export const LiveWorkspaceOnboarding: Layer.Layer<
       dismiss: Effect.gen(function* () {
         const ctx = yield* WorkspaceContext
         const now = yield* DateTime.now
-        // The pre-check is "still showing": an already-dismissed workspace
-        // matches nothing, so neither the update nor the audit row is written.
         return yield* auditedMutation({
-          matched: readDismissedAt(ctx.workspace.id).pipe(
-            Effect.map((dismissedAt) => dismissedAt === null)
-          ),
+          matched: Effect.succeed(true),
           auditEvent: {
             ...workspaceAuditAttribution(ctx),
             eventType: 'workspace.onboarding_dismissed',

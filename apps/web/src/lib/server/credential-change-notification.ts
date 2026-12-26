@@ -1,3 +1,4 @@
+import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import { Effect } from 'effect'
 import {
   exchangeRow,
@@ -29,33 +30,22 @@ export type CredentialChangeSender = (input: {
  * rejection all resolve quietly — the failure mode belongs to the wide
  * event, not to Better Auth's answer.
  */
-export async function notifyCredentialChanged(
-  exchange: AuthExchange,
-  response: Response,
-  send: CredentialChangeSender,
-  context?: AuthAuditContext
-): Promise<void> {
-  const change = exchangeRow(exchange)?.notifyOnSuccess
-  if (!response.ok || change === undefined || context?.actorEmail === undefined) {
-    return
+export const notifyCredentialChangedEffect = Effect.fn('Auth.notifyCredentialChanged')(
+  function* (
+    exchange: AuthExchange,
+    response: Response,
+    send: CredentialChangeSender,
+    context?: AuthAuditContext
+  ) {
+    const change = exchangeRow(exchange)?.notifyOnSuccess
+    const email = context?.actorEmail
+    if (!response.ok || change === undefined || email === undefined) {
+      return
+    }
+    yield* Effect.tryPromise(() => send({ email, change })).pipe(
+      Effect.catch(() =>
+        annotateWideEvent({ authReason: 'credential_notification_failed' })
+      )
+    )
   }
-  // oxlint-disable-next-line effect/noTryCatch -- a notification failure must not fail the exchange that produced it; the wide event carries it instead
-  try {
-    await send({ email: context.actorEmail, change })
-  } catch {
-    // Swallowed by contract: the notification never fails the exchange it
-    // observes; the wide event already carries the audit outcome.
-  }
-}
-
-/** Effect-shaped wrapper so the route can annotate failures on the wide event. */
-export function notifyCredentialChangedEffect(
-  exchange: AuthExchange,
-  response: Response,
-  send: CredentialChangeSender,
-  context?: AuthAuditContext
-): Effect.Effect<void> {
-  return Effect.promise(() =>
-    notifyCredentialChanged(exchange, response, send, context)
-  )
-}
+)

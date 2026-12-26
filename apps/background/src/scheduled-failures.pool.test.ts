@@ -1,14 +1,17 @@
+import { captureWorkerLogs } from './test/worker-logs.ts'
 import {
   RETENTION_DEFAULTS,
   retentionPolicyDigest
 } from '@b2b-saas-starter/capabilities/governance/retention-policy'
 import {
+  notificationDigestCron,
+  notificationDigestRetryCron,
   billingReconciliationCron,
   retentionCleanupCron
 } from '@b2b-saas-starter/infra'
 import { createScheduledController } from 'cloudflare:test'
 import { Effect } from 'effect'
-import { beforeAll, beforeEach, expect, it } from 'vite-plus/test'
+import { beforeAll, beforeEach, expect, it, vi } from 'vite-plus/test'
 
 import worker from './index.ts'
 import { type Env } from './queue-consumer.ts'
@@ -237,5 +240,65 @@ it('retains failed conversation deletion while releasing expired reservations ex
           )
         )
       ).toEqual([{ target_id: 'expired' }])
+    })
+  ))
+
+it('both digest schedules select the same 08:00 window and send once', () =>
+  // oxlint-disable-next-line starter/no-run-promise-in-tests -- scheduled worker/D1 promise boundary
+  Effect.runPromise(
+    Effect.gen(function* () {
+      const until = '2026-10-09T08:00:00.000Z'
+      yield* Effect.promise(() =>
+        db()
+          .prepare(
+            "insert into notifications (id,user_id,title,message,created_at) values ('digest_notice','usr_scheduled','Digest','Unread','2026-10-09T07:59:00.000Z')"
+          )
+          .run()
+      )
+      // The worker uses its own runtime clock for durable email claims.
+      vi.useFakeTimers({ toFake: ['Date'] })
+      try {
+        for (const [cron, offset, sent] of [
+          [notificationDigestCron, 0, 1],
+          [notificationDigestRetryCron, 15, 0]
+        ] as const) {
+          const at = Date.parse(until) + offset * 60_000
+          vi.setSystemTime(at)
+          const { events } = yield* captureWorkerLogs(
+            Effect.promise(() =>
+              worker.scheduled(createScheduledController({ cron, scheduledTime: at }), {
+                DB: db()
+              })
+            )
+          )
+          expect(events).toContainEqual(
+            expect.objectContaining({
+              message: 'notification_digest',
+              annotations: expect.objectContaining({
+                candidates: 1,
+                digests: 1,
+                sent,
+                failed: 0
+              })
+            })
+          )
+        }
+      } finally {
+        vi.useRealTimers()
+      }
+      expect(
+        yield* Effect.promise(() =>
+          rows(
+            "select id,reference_id,status,attempt_count from email_deliveries where purpose='digest'"
+          )
+        )
+      ).toEqual([
+        {
+          id: `digest:${until}:usr_scheduled`,
+          reference_id: until,
+          status: 'logged',
+          attempt_count: 1
+        }
+      ])
     })
   ))

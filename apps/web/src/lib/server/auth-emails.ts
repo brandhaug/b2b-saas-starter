@@ -37,18 +37,10 @@ import { runCapabilities } from '../capabilities'
  *
  * Auth send failures propagate to Better Auth after their sanitized outcome
  * is recorded. Public recovery presentation still uses its generic response.
- * The log-mode dispatcher never fails; only a real, broken `EMAIL` binding
- * can, and failing loudly there is the honest behavior.
  */
 let selected: Layer.Layer<EmailDispatcher> | undefined
 
 /**
- * Provider-light by the same selector the invitation flow uses (`invitations.ts`
- * imports this): with no `EMAIL` binding configured this is the logging
- * dispatcher, so password reset and email verification work end to end locally
- * without an email provider — the link lands in the console log instead of an
- * inbox.
- *
  * Selected once per isolate, not once per send. Which dispatcher is right is a
  * function of the isolate's env bag, which cannot change under it, and the
  * layer is a `Layer.succeed` closing over the `EMAIL` binding — no I/O state of
@@ -125,23 +117,6 @@ export async function recipientLocale(email: string): Promise<Locale> {
   }
 }
 
-/**
- * The subject lines for one-time codes, keyed by Better Auth's own OTP type.
- * A record rather than branches so the four flows sit next to each other.
- */
-type OneTimeCodeSubjectKey =
-  | 'sign_in_code'
-  | 'email_verification_code'
-  | 'password_reset_code'
-  | 'change_email_code'
-
-const ONE_TIME_CODE_SUBJECTS = {
-  'sign-in': 'sign_in_code',
-  'email-verification': 'email_verification_code',
-  'forget-password': 'password_reset_code',
-  'change-email': 'change_email_code'
-} satisfies Record<OneTimeCodePurpose, OneTimeCodeSubjectKey>
-
 const ONE_TIME_CODE_PURPOSES = {
   'sign-in': 'security',
   'email-verification': 'verification',
@@ -149,22 +124,19 @@ const ONE_TIME_CODE_PURPOSES = {
   'change-email': 'security'
 } satisfies Record<OneTimeCodePurpose, 'security' | 'verification' | 'recovery'>
 
-export function oneTimeCodeSubject(
-  type: Parameters<AuthEmailSender['sendOneTimeCode']>[0]['type'],
-  locale: Locale
-): string {
+export function oneTimeCodeSubject(type: OneTimeCodePurpose, locale: Locale): string {
   const options = { locale }
-  switch (ONE_TIME_CODE_SUBJECTS[type]) {
-    case 'sign_in_code': {
+  switch (type) {
+    case 'sign-in': {
       return m.backend_email_subject_sign_in_code({}, options)
     }
-    case 'email_verification_code': {
+    case 'email-verification': {
       return m.backend_email_subject_email_verification_code({}, options)
     }
-    case 'password_reset_code': {
+    case 'forget-password': {
       return m.backend_email_subject_password_reset_code({}, options)
     }
-    case 'change_email_code': {
+    case 'change-email': {
       return m.backend_email_subject_change_email_code({}, options)
     }
   }
@@ -210,10 +182,7 @@ export function makeAuthEmailSender(): AuthEmailSender {
         element: MagicLinkEmail({ url, locale })
       })
     },
-    // `onPasswordReset`: fired after a link reset succeeded and every prior
-    // session was revoked, so the email is the holder-facing record of a
-    // takeover response having run — one template with the signed-in change,
-    // discriminated only by the flow sentence.
+    // Both link and code resets use this confirmation.
     sendPasswordResetConfirmation: ({ user }) =>
       dispatch({
         to: user.email,

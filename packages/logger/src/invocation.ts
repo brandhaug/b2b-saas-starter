@@ -7,22 +7,9 @@ import { annotateWideEvent, withHttpRequestScope } from './wide-event.ts'
  * One HTTP-triggered worker invocation: the wide-event scope *and* the
  * exporters that must live and die with it.
  *
- * The two halves are one recipe, not two choices. `withHttpRequestScope`
- * cannot be provided a per-isolate OTLP layer (invariant 4 — a Worker may not
- * flush on behalf of an invocation that already ended), and `makeOtlpLayer`
- * must build *inside* the isolate-level loggers so `loggerMergeWithExisting`
- * keeps the console JSON event. Writing both at every entry point is how the
- * two drift; writing them here is how they cannot.
- *
- * What the caller still owns is what genuinely differs between workers: which
- * loggers are in context (a module-scope `ManagedRuntime` in `apps/web`, the
- * router layer in `apps/api`) and what the body does inside the scope.
- *
- * Queue and cron triggers do **not** come through here. They have no `Request`
- * to continue a trace from, and — in `apps/background` — one invocation
- * carries a whole batch, so its exporters wrap N wide-event scopes rather than
- * one. That path stays on `withTriggerScope` plus its own per-invocation
- * runner.
+ * HTTP owns one exporter per request, inside the isolate's logger layer
+ * (logger/AGENTS.md invariant 3). Queue and cron runners own the exporter
+ * around the entire batch of trigger scopes.
  */
 export type HttpInvocationOptions = {
   readonly service: string

@@ -98,12 +98,13 @@ function liveCapabilitiesOptions(env: StarterEnv): CapabilityBindings {
   const options: CapabilityBindings = {
     ...bindings,
     assistantResource: env.ASSISTANT_RESOURCE_URL ?? bindings.assistantResource,
-    webhookQueue: env.WEBHOOK_QUEUE,
-    seatSyncQueue: env.BILLING_QUEUE,
-    notificationEmailQueue: env.NOTIFICATION_EMAIL_QUEUE,
+    webhookQueue: env.WEBHOOK_QUEUE ?? bindings.webhookQueue,
+    seatSyncQueue: env.BILLING_QUEUE ?? bindings.seatSyncQueue,
+    notificationEmailQueue:
+      env.NOTIFICATION_EMAIL_QUEUE ?? bindings.notificationEmailQueue,
     workspaceExports: {
-      queue: env.WORKSPACE_EXPORT_QUEUE,
-      bucket: env.WORKSPACE_EXPORT_BUCKET
+      queue: env.WORKSPACE_EXPORT_QUEUE ?? bindings.workspaceExports?.queue,
+      bucket: env.WORKSPACE_EXPORT_BUCKET ?? bindings.workspaceExports?.bucket
     }
   }
   if (env.ASSISTANT_CONVERSATIONS !== undefined) {

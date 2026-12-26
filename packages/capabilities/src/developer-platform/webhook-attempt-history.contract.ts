@@ -86,7 +86,7 @@ export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformCon
           payload: {}
         }
         const results = yield* Effect.all(
-          Array.from({ length: 20 }, (_, index) =>
+          Array.from({ length: 21 }, (_, index) =>
             dispatch.recordDeliveryAttempt({
               ...base,
               id: WebhookDeliveryId.make(`whd_atomic_${index}`)
@@ -94,9 +94,10 @@ export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformCon
           ),
           { concurrency: 'unbounded' }
         )
+        expect(results.filter((row) => row.failureAction === 'disable')).toHaveLength(1)
         expect(
           results.map((row) => row.consecutiveFailures).toSorted((a, b) => a - b)
-        ).toEqual(Array.from({ length: 20 }, (_, index) => index + 1))
+        ).toEqual(Array.from({ length: 21 }, (_, index) => index + 1))
         expect(
           yield* dispatch.getDispatchTarget(
             endpoint.id,
@@ -129,7 +130,7 @@ export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformCon
         })
         expect(terminal.recorded).toBe(true)
         expect(terminal.failureAction).toBe('silent')
-        expect(terminal.consecutiveFailures).toBe(20)
+        expect(terminal.consecutiveFailures).toBe(21)
         expect(
           yield* dispatch.getDispatchTarget(
             endpoint.id,
@@ -142,10 +143,11 @@ export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformCon
             eventType: 'webhook_endpoint.auto_disabled'
           })).items.filter((row) => row.targetId === endpoint.id)
         ).toHaveLength(1)
-        yield* dispatch.recordDeliveryAttempt({
+        const disabledAgain = yield* dispatch.recordDeliveryAttempt({
           ...base,
           id: WebhookDeliveryId.make('whd_atomic_after_reenable')
         })
+        expect(disabledAgain.failureAction).toBe('disable')
         expect(
           yield* dispatch.getDispatchTarget(
             endpoint.id,
@@ -463,6 +465,18 @@ export function webhookAttemptHistoryCases(): ReadonlyArray<DeveloperPlatformCon
             deliveryId: WebhookDeliveryId.make('whd_history_foreign')
           })
         ).toHaveLength(0)
+        const pending = yield* service.sendTestEvent({ endpointId: endpoint.id })
+        const mismatch = yield* dispatch.recordTerminalDeliveryAttempt({
+          ...input,
+          deliveryId: pending.deliveryId,
+          workspaceId: WorkspaceId.make('wrk_other')
+        })
+        expect(mismatch.recorded).toBe(false)
+        const unchanged = yield* deliveryLog.inspectDelivery({
+          deliveryId: pending.deliveryId
+        })
+        expect(unchanged.delivery.status).toBe('pending')
+        expect(unchanged.attempts).toEqual([])
         const visible = yield* deliveryLog
           .listDeliveryAttempts({ deliveryId: input.deliveryId })
           .pipe(

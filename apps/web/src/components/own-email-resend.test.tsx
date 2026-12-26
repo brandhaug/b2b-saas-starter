@@ -1,20 +1,10 @@
+import { authClientDouble } from '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
 import { OwnEmailResend } from './own-email-resend'
 import { renderWithRouter } from '@/test/router-harness'
-import { authClientDouble } from '@/test/fake-auth-client'
 
-/**
- * Both buttons hit Turnstile-gated auth endpoints, so the component drives
- * the shared ports rather than the client directly — and the tests drive the
- * REAL ports over the fake client, which is what proves the header the auth
- * route demands actually rides the request (and rides nothing when the
- * provider is unconfigured).
- */
-vi.mock('@/lib/auth-client', async () => {
-  const doubles = await import('@/test/fake-auth-client')
-  return { authClient: doubles.authClientDouble }
-})
+// auth-client-ports.test.ts covers forwarding a completed Turnstile challenge.
 
 const origin = 'http://localhost:3000'
 

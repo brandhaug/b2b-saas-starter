@@ -1,6 +1,7 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { AssistantDirectory } from '../assistant/directory.ts'
-import { Effect } from 'effect'
+import { Effect, Deferred } from 'effect'
+import { LiveWorkspaceSuspension } from './workspace-suspension.live.ts'
 import { Database } from '@b2b-saas-starter/db/service'
 import { sql } from 'drizzle-orm'
 import { WorkspaceLifecycle } from './workspace-lifecycle.ts'
@@ -171,11 +172,27 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       inWorkspace(
         'live-lab',
         Effect.gen(function* () {
-          const suspension = yield* WorkspaceSuspensionService
           const audit = yield* AuditEventLog
           const feed = yield* NotificationFeed
           const beforeAudit = yield* audit.listGlobal
           const beforeNotices = yield* feed.list
+          const ready = yield* Deferred.make<undefined>()
+          let arrived = 0
+          const gated = NotificationFeed.of({
+            ...feed,
+            prepareWorkspaceOwners: (...args) =>
+              Effect.gen(function* () {
+                if (++arrived === 2) {
+                  yield* Deferred.succeed(ready, undefined)
+                }
+                yield* Deferred.await(ready)
+                return yield* feed.prepareWorkspaceOwners(...args)
+              })
+          })
+          const suspension = yield* WorkspaceSuspensionService.pipe(
+            Effect.provide(LiveWorkspaceSuspension),
+            Effect.provideService(NotificationFeed, gated)
+          )
           yield* Effect.forEach(
             [1, 2],
             () =>
@@ -190,20 +207,25 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           )
           const afterAudit = yield* audit.listGlobal
           const afterNotices = yield* feed.list
-          expect(
-            afterAudit.filter((event) => event.eventType === 'workspace.suspended')
-              .length -
-              beforeAudit.filter((event) => event.eventType === 'workspace.suspended')
-                .length
-          ).toBe(1)
-          expect(afterNotices.length - beforeNotices.length).toBe(1)
-          const transition = afterAudit.find(
-            (event) =>
-              event.eventType === 'workspace.suspended' && event.targetId === 'wrk_live'
+          const added = afterAudit.filter(
+            (event) => !beforeAudit.some((old) => old.id === event.id)
           )
-          expect(transition?.actor).toBe('Sys Admin')
-          expect(transition?.actorType).toBe('user')
-          expect(afterNotices.at(-1)?.message).not.toContain('concurrent review')
+          expect(
+            added.filter((event) => event.eventType === 'workspace.suspended')
+          ).toMatchObject([
+            {
+              eventType: 'workspace.suspended',
+              targetId: 'wrk_live',
+              actor: 'Sys Admin',
+              actorType: 'user'
+            }
+          ])
+          const notices = afterNotices.filter(
+            (notice) => !beforeNotices.some((old) => old.id === notice.id)
+          )
+          expect(notices).toHaveLength(1)
+          expect(notices[0]?.message).toContain('Access is temporarily limited.')
+          expect(notices[0]?.message).not.toContain('concurrent review')
         }),
         { userId: UserId.make('usr_owner') }
       )

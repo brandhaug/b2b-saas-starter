@@ -50,8 +50,12 @@ export const readConversationHistory = Effect.fn('ConversationTranscript.history
     }
     const questions = yield* store.questions(page)
     let selected = questions
+    let nextCursor: string | null = null
     if (!input.full) {
       selected = questions.slice(-30)
+      if (questions.length > selected.length) {
+        nextCursor = selected[0]?.id ?? null
+      }
     }
     const attempts = yield* store.attempts(selected.map((question) => question.id))
     const text = new Map(
@@ -63,9 +67,9 @@ export const readConversationHistory = Effect.fn('ConversationTranscript.history
       )
     )
     return conversationHistoryPage({
-      ...input,
-      cursor: null,
-      questions,
+      policyRevision: input.policyRevision,
+      nextCursor,
+      questions: selected,
       attempts,
       text: (id) => text.get(id) ?? ''
     })
@@ -91,8 +95,8 @@ export const prepareTranscriptContext = Effect.fn(
         reason = 'stopped'
       } else if (attempt.reason === 'output_limit') {
         reason = 'output_limit'
-      } else if (attempt.reason === 'provider') {
-        reason = 'provider'
+      } else if (attempt.reason === 'provider' || attempt.reason === 'storage') {
+        reason = attempt.reason
       }
       return { questionId: attempt.questionId, attemptId: attempt.id, reason }
     }

@@ -24,7 +24,6 @@ import { ActionFeedback } from '@/components/page/action-feedback'
 import { validateWorkspaceName } from '@/lib/workspace-name'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-/** The rename call, as a port — same shape as `CreateApiToken`. */
 export type RenameWorkspace = (input: {
   readonly data: { readonly workspaceSlug: string; readonly name: string }
 }) => Promise<{ readonly name: string }>
@@ -180,7 +179,6 @@ function DeleteSection({
   readonly remove: DeleteWorkspace
 }) {
   const [open, setOpen] = useState(false)
-  // The typed-name gate: confirm unlocks only when this matches the slug.
   const cancelRef = useRef<HTMLButtonElement | null>(null)
 
   // No loader to re-run: the workspace is gone and its routes no longer

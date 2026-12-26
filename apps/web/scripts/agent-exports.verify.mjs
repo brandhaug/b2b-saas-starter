@@ -42,7 +42,7 @@ await test('public collection generates deterministic linked Markdown with verif
     const source = join(root, 'content/docs/getting-started/quickstart.mdx')
     writeFileSync(
       source,
-      `${readFileSync(source, 'utf8')}\n[Title](/docs/architecture/overview "/docs/architecture/overview")\n\n[Reference][architecture]\n\n[architecture]: /docs/architecture/overview#workers\n`
+      `${readFileSync(source, 'utf8')}\n[Title](/docs/architecture/overview "/docs/architecture/overview")\n\n[Norsk](/no/docs/architecture/overview)\n\n[Index](/no/docs)\n\n[Reference][architecture]\n\n[architecture]: /docs/architecture/overview#workers\n`
     )
     const result = generate(root)
     assert.equal(result.status, 0, result.stderr)
@@ -57,7 +57,8 @@ await test('public collection generates deterministic linked Markdown with verif
         article.digest,
         `sha256:${createHash('sha256').update(markdown).digest('hex')}`
       )
-      assert.ok(article.canonicalUrl.startsWith('/en/docs/'))
+      assert.equal(article.canonicalUrl, `/${article.id}`)
+      assert.ok(markdown.includes(`Canonical: ${article.canonicalUrl}`))
       assert.ok(article.sourcePath.startsWith('apps/web/content/docs/'))
       assert.ok(markdown.startsWith(`# ${article.title}\n`))
       assert.ok(!markdown.includes('PRIVATE_SENTINEL'))
@@ -67,6 +68,8 @@ await test('public collection generates deterministic linked Markdown with verif
       'utf8'
     )
     assert.ok(quickstart.includes('```bash\nvp install'))
+    assert.ok(quickstart.includes('[Norsk](/agent-docs/architecture/overview.md)'))
+    assert.ok(quickstart.includes('[Index](/llms.txt)'))
     assert.ok(quickstart.includes('](/agent-docs/getting-started/seed-workspace.md)'))
     assert.ok(
       quickstart.includes(

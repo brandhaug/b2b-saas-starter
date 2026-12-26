@@ -16,6 +16,7 @@ import noTestRetry from './rules/no-test-retry.ts'
 import noUiAppearanceOverride from './rules/no-ui-appearance-override.ts'
 import noUnknownErrorMessage from './rules/no-unknown-error-message.ts'
 import noUnsignaledPoll from './rules/no-unsignaled-poll.ts'
+import noViteModuleMocking from './rules/no-vite-module-mocking.ts'
 import preferEffectPredicate from './rules/prefer-effect-predicate.ts'
 import requireSuppressionReason from './rules/require-suppression-reason.ts'
 
@@ -41,6 +42,7 @@ export default definePlugin({
     'no-ui-appearance-override': noUiAppearanceOverride,
     'no-unknown-error-message': noUnknownErrorMessage,
     'no-unsignaled-poll': noUnsignaledPoll,
+    'no-vite-module-mocking': noViteModuleMocking,
     'prefer-effect-predicate': preferEffectPredicate,
     'require-suppression-reason': requireSuppressionReason
   }

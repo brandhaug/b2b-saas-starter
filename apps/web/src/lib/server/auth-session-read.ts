@@ -36,7 +36,8 @@ const READ_FAILED_REASON = 'the session read failed'
 function runSessionRead(headers: Headers): Promise<Session | null> {
   const availability = authAvailability()
   if (!availability.available) {
-    return Effect.runPromise(Effect.succeed(null))
+    // oxlint-disable-next-line effect/noNewPromise -- the session reader returns a Promise even when local D1 is absent
+    return Promise.resolve(null)
   }
   return availability.runtime.runPromise(
     withWebRequestScope(

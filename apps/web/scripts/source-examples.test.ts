@@ -54,12 +54,9 @@ test('documentation builds validate current source and preserve explicit snippet
     ] satisfies Array<[string, string, string]>) {
       await expect(compile(meta, text)).rejects.toThrow(diagnostic)
     }
-    await expect(compile('source="src/example.ts"', 'changed')).rejects.toThrow(
-      'example.mdx'
-    )
-    await expect(compile('source="src/example.ts"', 'changed')).rejects.toThrow(
-      'src/example.ts'
-    )
+    const mismatch = compile('source="src/example.ts"', 'changed')
+    await expect(mismatch).rejects.toThrow('example.mdx')
+    await expect(mismatch).rejects.toThrow('src/example.ts')
     await writeFile(sourceFile, `${source}\n${source}\n`)
     await expect(compile('source="src/example.ts"')).rejects.toThrow(
       'ambiguous excerpt'

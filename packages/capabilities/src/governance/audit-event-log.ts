@@ -97,6 +97,8 @@ export function workspaceAuditAttribution(
 }
 
 export type RecordAuditEventInput = {
+  /** Reuse across queue redeliveries of a billing sync retry. */
+  readonly operatorRequestId?: string
   readonly workspaceId?: WorkspaceId | null
   readonly actorUserId?: UserId | null
   /**
@@ -170,34 +172,6 @@ export class AuditEventLog extends Context.Service<
 >()('@b2b-saas-starter/capabilities/AuditEventLog') {}
 
 /**
- * Records an event against the workspace in context, attributed to the actor
- * in context. The plugin-backed mutations (`WorkspaceMembership`,
- * `WorkspaceInvitations`, `WorkspaceLifecycle.rename`) all end the same way —
- * call the binding, read the row back, audit it — and this is that last step,
- * reading `workspaceId`, `actorUserId`, and the caller's actor type off
- * `WorkspaceContext` instead of having each call site restate them.
- *
- * The audit row is deliberately NOT atomic with the write it follows, and it
- * cannot be: D1 rejects an explicit BEGIN, and a plugin write that happens over
- * HTTP cannot join a `batch()`. A crash between the two leaves the mutation
- * without its audit row. Accepted and recorded (ADR 0051), not an oversight —
- * capabilities that write to D1 themselves use `auditedMutations`
- * (`audited-mutation.ts`), which commits both in one batch.
- */
-export function recordInWorkspace(
-  audit: AuditEventLogInterface,
-  event: Omit<RecordAuditEventInput, 'workspaceId' | 'actorUserId' | 'actorType'>
-): Effect.Effect<void, CapabilityUnavailable, WorkspaceContext> {
-  return Effect.gen(function* () {
-    const ctx = yield* WorkspaceContext
-    yield* audit.record({
-      ...event,
-      ...workspaceAuditAttribution(ctx)
-    })
-  })
-}
-
-/**
  * Record evidence after a mutation whose authoritative write already finished.
  * Plugin and provider writes cannot join the D1 audit batch, so an audit outage
  * must remain visible without making a completed action look unsuccessful.
@@ -234,11 +208,7 @@ export function recordCompletedAudit(
   )
 }
 
-/**
- * Record evidence after a mutation whose authoritative write already finished.
- * Plugin and provider writes cannot join the D1 audit batch, so an audit outage
- * must remain visible without making a completed action look unsuccessful.
- */
+/** Use the completed audit policy (ADR 0051) with attribution from WorkspaceContext. */
 export function recordCompletedMutationAudit(
   audit: AuditEventLogInterface,
   event: Omit<RecordAuditEventInput, 'workspaceId' | 'actorUserId' | 'actorType'>,

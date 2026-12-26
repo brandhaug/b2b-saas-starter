@@ -2,11 +2,9 @@ import { describe, expect, it } from 'vite-plus/test'
 
 import {
   checkoutClaimEventFromSessionStatus,
-  isOpenCheckoutClaim,
   nextCheckoutClaimStatus,
   openCheckoutClaimStatuses
 } from './checkout-claims.ts'
-import { billingCheckoutStatuses } from '@b2b-saas-starter/db/enums'
 
 describe('nextCheckoutClaimStatus', () => {
   it('advances a pending claim to created when the provider session exists', () => {
@@ -55,11 +53,6 @@ describe('nextCheckoutClaimStatus', () => {
 
   it('treats only pending and created as open', () => {
     expect([...openCheckoutClaimStatuses]).toEqual(['pending', 'created'])
-    for (const status of billingCheckoutStatuses) {
-      expect(isOpenCheckoutClaim(status)).toBe(
-        status === 'pending' || status === 'created'
-      )
-    }
   })
 })
 

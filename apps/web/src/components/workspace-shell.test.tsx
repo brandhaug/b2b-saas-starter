@@ -1,7 +1,10 @@
+import { WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { WorkspaceDirectoryContext } from '@/lib/workspace-directory'
+import { WorkspaceSwitcher } from './workspace-switcher'
+import { authClientDouble } from '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
-import { authClientDouble } from '@/test/fake-auth-client'
 import { WorkspaceShell, type StopImpersonating } from './workspace-shell'
 import { PreviewProvider } from '@/components/preview-provider'
 import { noWorkspaceFrame } from '@/lib/workspace-frame'
@@ -11,10 +14,6 @@ import { noWorkspaceFrame } from '@/lib/workspace-frame'
 // `useSession` answers the pre-hydration shape the shell must render anyway.
 // The sign-out endpoint is the shell's own server call, read straight off
 // the client module.
-vi.mock('@/lib/auth-client', async () => {
-  const { authClientDouble: double } = await import('@/test/fake-auth-client')
-  return { authClient: double }
-})
 
 const signOut = authClientDouble.signOut
 const stopImpersonating = vi.fn<StopImpersonating>()
@@ -85,7 +84,7 @@ function renderOptions(
 
 describe('WorkspaceShell', () => {
   beforeEach(() => {
-    signOut.mockClear()
+    signOut.mockReset()
     stopImpersonating.mockReset()
     stopImpersonating.mockResolvedValue(undefined)
   })
@@ -139,8 +138,58 @@ describe('WorkspaceShell', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/admin'))
   })
 
+  it('keeps the workspace and shows a safe error when sign-out is refused', async () => {
+    signOut.mockResolvedValue({ data: null, error: { message: 'private diagnostic' } })
+    const { router } = await renderShell()
+    fireEvent.click(screen.getByRole('button', { name: 'Open user menu' }))
+    fireEvent.click(screen.getByText('Sign out'))
+    await screen.findByText('Sign-out failed')
+    expect(screen.queryByText('private diagnostic')).toBeNull()
+    expect(router.state.location.pathname).toBe('/workspaces/starter-lab')
+    expect(router.options.context.lastWorkspace).toEqual({
+      slug: 'starter-lab',
+      name: 'starter-lab'
+    })
+  })
+
+  it('marks only the current workspace and lets the user return to its overview', async () => {
+    const { router } = await renderWithRouter(
+      <WorkspaceDirectoryContext
+        value={['starter-lab', 'another'].map((slug) => ({
+          workspace: {
+            id: WorkspaceId.make(slug),
+            slug,
+            name: slug,
+            planId: 'starter'
+          },
+          memberCount: 1,
+          notificationCount: 0
+        }))}
+      >
+        <WorkspaceSwitcher workspaceSlug="starter-lab" />
+      </WorkspaceDirectoryContext>,
+      {
+        path: '/workspaces/starter-lab/settings',
+        destinations: ['/workspaces/$workspaceSlug']
+      }
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Switch workspace' }))
+    const current = await screen.findByRole('menuitem', {
+      name: 'starter-lab',
+      current: true
+    })
+    expect(
+      screen.getByRole('menuitem', { name: 'another', current: false })
+    ).toBeTruthy()
+    fireEvent.click(current)
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/workspaces/starter-lab')
+    )
+  })
+
   it('renders the user menu with sign out, and signs out through the port', async () => {
     const { router } = await renderShell()
+    signOut.mockResolvedValue({ data: { success: true }, error: null })
     // The visit is remembered before it is forgotten.
     await waitFor(() =>
       expect(router.options.context.lastWorkspace).toEqual({

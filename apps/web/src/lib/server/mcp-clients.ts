@@ -14,12 +14,6 @@ export const loadMcpClientConnectionsServerFn = createServerFn({
   return loadMcpClientConnectionsHandler()
 })
 
-/**
- * Revokes one connection: the consent, the tokens it minted, and the
- * `mcp_client.consent_revoked` Audit Event, in one batch inside the
- * capability. The owner is the session, never the input — another user's
- * connection id revokes nothing and returns `false`.
- */
 export const revokeMcpClientServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(RevokeInput))
   .handler(async ({ data }): Promise<boolean> => {

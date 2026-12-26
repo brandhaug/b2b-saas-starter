@@ -6,15 +6,7 @@ import { expect, it, vi } from 'vite-plus/test'
 import { makeOtlpLayer } from './otlp.ts'
 import { WideEventLoggerLive, withRequestScope } from './wide-event.ts'
 
-async function requestBody(init: RequestInit | undefined): Promise<string> {
-  const response = new Response(init?.body)
-  if (new Headers(init?.headers).get('content-encoding') === 'gzip' && response.body) {
-    return new Response(
-      response.body.pipeThrough(new DecompressionStream('gzip'))
-    ).text()
-  }
-  return response.text()
-}
+import { requestBody } from './otlp-test-support.ts'
 
 it('exports one-level web child facts in OTLP logs and trace events without child secrets', async () => {
   const secret = 'NESTED_PRIVATE_SENTINEL'

@@ -26,7 +26,7 @@ const state = vi.hoisted(() => ({
   /** Whether a connection resolves at all, and the row it resolves to. */
   sso: {
     resolves: false,
-    saml: false,
+    lookup: vi.fn(),
     providerId: 'sso_test',
     workspaceId: 'wrk_test',
     domain: 'acme.test',
@@ -35,6 +35,7 @@ const state = vi.hoisted(() => ({
   }
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('./auth-session-read', async () => {
   const effect = await import('effect')
   const { fixtureSession: session } = await import('@/test/fixture-session')
@@ -60,6 +61,7 @@ vi.mock('./auth-session-read', async () => {
   }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('../capabilities', async () => {
   const effect = await import('effect')
   const ids = await import('@b2b-saas-starter/db/ids')
@@ -67,19 +69,11 @@ vi.mock('../capabilities', async () => {
     await import('@b2b-saas-starter/capabilities/governance/strong-authentication')
   const { SsoConnections: Connections } =
     await import('@b2b-saas-starter/capabilities/governance/workspace-sso-connections')
-  /** The capability's protocol union, from the mutable flag the tests flip. */
-  function signInProtocol(): 'oidc' | 'saml' {
-    if (state.sso.saml) {
-      return 'saml'
-    }
-    return 'oidc'
-  }
-
   function signInTarget() {
     const sso = state.sso
     return {
       providerId: sso.providerId,
-      protocol: signInProtocol(),
+      protocol: 'oidc' as const,
       workspaceId: ids.WorkspaceId.make(sso.workspaceId),
       domain: sso.domain,
       enabled: sso.enabled,
@@ -93,10 +87,12 @@ vi.mock('../capabilities', async () => {
       requireRecent: () => effect.Effect.void
     }),
     effect.Layer.succeed(Connections)({
-      resolveSignInTarget: () =>
-        effect.Effect.succeed(
+      resolveSignInTarget: (keys) => {
+        state.sso.lookup(keys)
+        return effect.Effect.succeed(
           state.sso.resolves ? effect.Option.some(signInTarget()) : effect.Option.none()
-        ),
+        )
+      },
       // The sign-in gate reads exactly one method; the rest of the
       // capability's surface belongs to the settings form, and a guard that
       // reached for it here would be a defect, not a refusal.
@@ -364,13 +360,80 @@ describe('auth request guard interface', () => {
     const handler = plugin()
 
     const result = await run(
-      request('POST', '/api/auth/admin/stop-impersonating'),
+      request('POST', '/api/auth/admin/stop-impersonating', { userId: 'untrusted' }),
       handler
     )
 
     expect(result.outcome).toBe('allowed')
     expect(handler).toHaveBeenCalledOnce()
+    expect(result.context).toMatchObject({
+      actorUserId: 'usr_admin',
+      targetUserId: 'usr_actor'
+    })
   })
+
+  it('attributes a rejected ordinary exit to its caller without a target', async () => {
+    const result = await run(
+      request('POST', '/api/auth/admin/stop-impersonating', { userId: 'untrusted' }),
+      () => Effect.succeed(new Response(null, { status: 400 }))
+    )
+    expect(result.context).toMatchObject({
+      actorUserId: 'usr_actor',
+      targetUserId: null
+    })
+  })
+
+  it.each([
+    { routing: { domain: ' AcMe.tESt ' }, lookup: { domain: 'acme.test' } },
+    { routing: { providerId: ' sso_test ' }, lookup: { providerId: 'sso_test' } },
+    { routing: { email: 'someone@acme.test' }, lookup: { email: 'someone@acme.test' } }
+  ])(
+    'forwards the provider the gate checked for $routing',
+    async ({ routing, lookup }) => {
+      state.sso.resolves = true
+      const input = request('POST', '/api/auth/sign-in/sso', {
+        ...routing,
+        callbackURL: '/after',
+        scopes: ['profile']
+      })
+      input.headers.set('x-test', 'preserved')
+      input.headers.set('content-length', '80')
+      const result = await run(input, (forwarded) =>
+        Effect.promise(async () => {
+          expect(forwarded.headers.get('x-test')).toBe('preserved')
+          expect(forwarded.headers.has('content-length')).toBe(false)
+          return Response.json(await forwarded.json())
+        })
+      )
+      expect(state.sso.lookup).toHaveBeenLastCalledWith(expect.objectContaining(lookup))
+      await expect(result.response.json()).resolves.toMatchObject({
+        providerId: 'sso_test',
+        callbackURL: '/after',
+        scopes: ['profile']
+      })
+    }
+  )
+
+  it.each([
+    { organizationSlug: 'other' },
+    { organizationSlug: 'other', domain: 'acme.test' },
+    { organizationSlug: 'other', providerId: 'sso_test' }
+  ])(
+    'refuses unsupported workspace selection before plugin routing for %j',
+    async (routing) => {
+      state.sso.resolves = true
+      const handler = plugin()
+      const result = await run(
+        request('POST', '/api/auth/sign-in/sso', { ...routing, callbackURL: '/after' }),
+        handler
+      )
+      expect(result.response.status).toBe(400)
+      await expect(refusalCode(result.response)).resolves.toBe(
+        'sso_unsupported_selector'
+      )
+      expect(handler).not.toHaveBeenCalled()
+    }
+  )
 
   it('stops required-SSO credential sign-in before Better Auth', async () => {
     state.session.anonymous = true

@@ -19,14 +19,7 @@ import {
   type StrongAuthenticationRequired
 } from '@b2b-saas-starter/capabilities/governance/strong-authentication'
 
-/**
- * What a workspace page's loader effect is, once assembled: the payload the
- * route renders, the two failures every page can raise, and the requirements
- * `runWorkspaceCapabilities` provides. Annotating the loader effect with this
- * is what pins the assembled shape to the page's declared payload type — the
- * requirement union is the same for every page, so spelling out each page's
- * own services bought nothing but eight copies of it.
- */
+/** Shared loader contract for the payload and gates of a workspace page. */
 export type WorkspacePageFrame<Payload> = Effect.Effect<
   Payload,
   | AuthorizationDenied

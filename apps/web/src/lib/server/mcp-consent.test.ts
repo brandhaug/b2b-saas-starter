@@ -4,8 +4,7 @@ import '@/test/qualified-session'
 import '@/test/seeded-worker-env'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-import { fixtureAuthModule } from '@/test/fixture-session'
-import type * as AuthModule from './auth'
+import { actor } from '@/test/handler-session'
 
 /**
  * The consent grant's own gate, over the seeded D1: the workspace the
@@ -14,17 +13,12 @@ import type * as AuthModule from './auth'
  * hand the OAuth provider a consent scoped to a workspace the app never
  * authorized (ADR 0068). `usr_demo` is the seed owner of `wrk_starter`.
  */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
+
 const plugin = vi.hoisted(() => ({ calls: new Array<string>() }))
 
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
-vi.mock('./strong-authentication.effects', () => ({
-  requireRecentAuthentication: async () => undefined
-}))
 // The provider's three hops: the grant must not reach them for a workspace
 // the gate refuses, which is what the recorded calls prove.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./plugin-call', () => ({
   sessionCall: async () => {
     plugin.calls.push('provider')
@@ -35,7 +29,6 @@ vi.mock('./plugin-call', () => ({
 import { grantOAuthConsentHandler } from './mcp-consent.effects'
 
 const input = {
-  clientId: 'https://client.example/metadata.json',
   workspaceId: WorkspaceId.make('wrk_starter'),
   oauthQuery: 'client_id=x&sig=abc'
 }

@@ -3,22 +3,8 @@ import { type Session } from '@b2b-saas-starter/auth'
 import { Effect } from 'effect'
 
 /**
- * A Better Auth session stand-in for server-fn handler tests. The handlers
- * under test read exactly three things off the session — `user.id` (the
- * actor), `user.email` (the invitation surfaces), and
- * `session.impersonatedBy` (the admin stop path) — so this is the whole
- * shape that matters; the plugin-inferred `Session` carries many more
- * optional fields no reader in this app touches.
- *
- * The canonical wiring beside every handler test — copy it verbatim, flip
- * the id per case:
- *
- * ```ts
- * const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
- * vi.mock('./auth', async (importOriginal) =>
- *   fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
- * )
- * ```
+ * Handler tests can import actor from ./handler-session before importing the handler.
+ * Change actor.userId to exercise another identity.
  *
  * `fixtureAuthModule` answers BOTH session gates — the Promise-returning
  * `requireRequestSession` a handler awaits and the Effect

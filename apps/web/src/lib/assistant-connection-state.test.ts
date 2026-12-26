@@ -70,11 +70,7 @@ describe('connectionTransition', () => {
   })
 
   it('lets a new observer start recover a denied connection', () => {
-    const denied = connectionTransition(fresh, {
-      type: 'start',
-      observer: 3,
-      reconnecting: false
-    })
+    const denied: Connection = { status: 'denied', observer: 3, message: 'Access lost' }
     const recovered = connectionTransition(denied, {
       type: 'start',
       observer: 4,

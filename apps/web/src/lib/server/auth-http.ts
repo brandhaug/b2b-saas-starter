@@ -85,12 +85,6 @@ async function sendCredentialChangeEmail(input: {
  * `auth_sign_in` bucket's table. Every gated path has a widget on the screen
  * that drives it (`components/auth/turnstile-challenge.tsx`); a gated path
  * without one would refuse its own form.
- *
- * Unconfigured, `verify` returns `inactive` and the request passes through
- * untouched — provider-light local development is unaffected. Returns a JSON
- * error response for `rejected` / `unavailable`, or `null` to let the request
- * proceed. Runs OUTSIDE the request scope (no `Effect.annotateLogsScoped`
- * here); the caller annotates the wide event from the response it gets back.
  */
 const TURNSTILE_GATED_POST_PATHS = [
   '/sign-up/email',

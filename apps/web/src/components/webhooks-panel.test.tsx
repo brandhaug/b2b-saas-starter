@@ -1,7 +1,10 @@
+import { PreviewProvider } from './preview-provider'
+import { Schema } from 'effect'
+import { deferred } from '@/test/deferred'
 import { WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import { type WebhookDelivery } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
 import { type WebhookEndpoint } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import {
   WebhooksPanel,
@@ -11,16 +14,9 @@ import {
 import { type ReplayDelivery, type SendTestEvent } from './webhook-deliveries-drawer'
 import { renderWithRouter } from '@/test/router-harness'
 
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
+const decodeTableViews = Schema.decodeUnknownSync(
+  Schema.Struct({ webhooks: Schema.fromJsonString(Schema.Json) })
+)
 
 const delivery: WebhookDelivery = {
   id: WebhookDeliveryId.make('dlv_1'),
@@ -138,42 +134,22 @@ describe('WebhooksPanel', () => {
     expect(screen.queryByText(endpoint.url)).toBeNull()
   })
 
-  it('stores search and sort choices in the URL', async () => {
-    const tableViews = encodeURIComponent(
-      JSON.stringify({
-        webhooks: JSON.stringify({
-          match: 'all',
-          filters: [],
-          sorts: [
-            { field: 'successRate', direction: 'desc' },
-            { field: 'url', direction: 'asc' }
-          ]
-        })
-      })
-    )
-    const { router } = await renderPanel({
-      role: 'owner',
-      initialEntry: `/?tableViews=${tableViews}`
-    })
-    fireEvent.change(screen.getByRole('textbox', { name: 'Search endpoints' }), {
-      target: { value: 'example' }
-    })
-    await waitFor(() => expect(router.state.location.search.query).toBe('example'))
-    expect(screen.getByText(endpoint.url)).not.toBeNull()
-  })
-
   it('sorts before pagination and resets the page when searching', async () => {
     const endpoints = Array.from({ length: 21 }, (_, index) => ({
       ...endpoint,
       id: WebhookEndpointId.make(`row_${index}`),
       url: `https://example.com/${String(index).padStart(2, '0')}`
     }))
+    const sorts = [
+      { field: 'successRate', direction: 'desc' },
+      { field: 'url', direction: 'desc' }
+    ]
     const tableViews = encodeURIComponent(
       JSON.stringify({
         webhooks: JSON.stringify({
           match: 'all',
           filters: [],
-          sorts: [{ field: 'url', direction: 'desc' }]
+          sorts
         })
       })
     )
@@ -191,6 +167,9 @@ describe('WebhooksPanel', () => {
     await waitFor(() => expect(router.state.location.search.page).toBeUndefined())
     expect(screen.getByText('https://example.com/20')).not.toBeNull()
     expect(router.state.location.search.tableViews).toEqual(savedViews)
+    expect(router.state.location.search.query).toBe('20')
+    const decoded = decodeTableViews(router.state.location.search.tableViews)
+    expect(decoded.webhooks).toMatchObject({ sorts })
   })
 
   it('resets the page when changing a status filter', async () => {
@@ -250,6 +229,20 @@ describe('WebhooksPanel', () => {
     )
     fireEvent.click(screen.getByRole('menuitem', { name: 'Rotate secret' }))
     await screen.findByText('Secret rotated. Copy it now, it will not be shown again.')
+    const row = within(
+      screen.getByText(endpoint.url).closest<HTMLElement>('[role="listitem"]')!
+    )
+    fireEvent.click(row.getByRole('button', { name: 'Show Webhook secret' }))
+    row.getByText('whsec_rotated')
+    rotateSecret.mockResolvedValueOnce('whsec_next')
+    fireEvent.click(
+      row.getByRole('button', { name: `More actions for ${endpoint.url}` })
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rotate secret' }))
+    fireEvent.click(await row.findByRole('button', { name: 'Show Webhook secret' }))
+    row.getByText('whsec_next')
+    expect(row.queryByText('whsec_rotated')).toBeNull()
+    expect(rotateSecret).toHaveBeenCalledTimes(2)
     expect(rotateSecret).toHaveBeenCalledWith({
       data: { workspaceSlug: 'starter-lab', endpointId: 'whe_1' }
     })
@@ -276,6 +269,11 @@ describe('WebhooksPanel', () => {
     ).toBe(true)
     pending.resolve('whsec_current')
     await screen.findByText('Secret rotated. Copy it now, it will not be shown again.')
+    const row = within(
+      screen.getByText(endpoint.url).closest<HTMLElement>('[role="listitem"]')!
+    )
+    fireEvent.click(row.getByRole('button', { name: 'Show Webhook secret' }))
+    row.getByText('whsec_current')
   })
 
   it('surfaces a failure from either mutation on the row it happened on', async () => {
@@ -303,6 +301,32 @@ describe('WebhookDeliveriesDrawer', () => {
     deliveries: [delivery, failedDelivery]
   }
 
+  it('keeps synthetic delivery IDs out of authenticated assistant links', async () => {
+    await renderWithRouter(
+      <PreviewProvider workspace={{ name: 'Starter Lab', slug: 'starter-lab' }}>
+        <WebhooksPanel
+          workspaceSlug="starter-lab"
+          endpoints={[endpointWithFailure]}
+          viewer={{ role: 'owner' }}
+        />
+      </PreviewProvider>,
+      { path: '/demo/webhooks', initialEntry: '/demo/webhooks?record=whe_1' }
+    )
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).queryByText('Investigate')).toBeNull()
+    expect(dialog.querySelector('a[href*="/workspaces/"]')).toBeNull()
+  })
+
+  it('does not replay an unknown delivery status', async () => {
+    await renderPanel({
+      role: 'owner',
+      initialEntry: '/?record=whe_1',
+      endpoints: [{ ...endpoint, deliveries: [{ ...delivery, status: 'unknown' }] }]
+    })
+    const dialog = within(await screen.findByRole('dialog'))
+    expect(dialog.queryByRole('button', { name: 'Replay' })).toBeNull()
+  })
+
   it('serializes replays across delivery rows', async () => {
     const pending = deferred<{ readonly deliveryId: WebhookDeliveryId }>()
     replayDelivery.mockReturnValue(pending.promise)
@@ -328,15 +352,15 @@ describe('WebhookDeliveriesDrawer', () => {
   it('opens per endpoint and shows the attempt timeline with evidence', async () => {
     await renderPanel({ role: 'owner', endpoints: [endpointWithFailure] })
     fireEvent.click(screen.getByRole('button', { name: /Deliveries \(2\)/ }))
-    await screen.findByRole('dialog')
-    // The timeline lists both attempts with the recorded response status...
-    expect(screen.getAllByText('failed').length).toBeGreaterThan(0)
-    expect(screen.getByText('HTTP 500')).not.toBeNull()
-    // ...and the recorded evidence for the failed row.
-    expect(screen.queryByText('upstream connect error')).toBeNull()
+    const drawer = within(await screen.findByRole('dialog'))
+    drawer.getByText('delivered')
+    drawer.getByText('failed')
+    drawer.getByText('HTTP 500')
+    expect(drawer.queryByText('upstream connect error')).toBeNull()
     expect(
-      screen.getAllByRole('button', { name: 'View attempt history' })
+      drawer.getAllByRole('button', { name: 'View attempt history' })
     ).toHaveLength(2)
+    expect(drawer.getAllByRole('link', { name: 'Investigate' })).toHaveLength(2)
   })
 
   it('opens the drawer through the URL and browser Back closes it', async () => {

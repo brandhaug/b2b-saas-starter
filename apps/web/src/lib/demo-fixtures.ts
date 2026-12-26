@@ -24,17 +24,7 @@ import { type WorkspaceSettingsPayload } from '@/lib/server/workspace-settings'
 import { type WorkspaceWebhooksPayload } from '@/lib/server/webhooks'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-export type DemoSection =
-  | 'overview'
-  | 'members'
-  | 'billing'
-  | 'api-tokens'
-  | 'webhooks'
-  | 'audit'
-  | 'settings'
-  | 'assistant'
-  | 'notifications'
-export const demoSections: ReadonlyArray<DemoSection> = [
+const demoSections = [
   'overview',
   'members',
   'billing',
@@ -44,7 +34,9 @@ export const demoSections: ReadonlyArray<DemoSection> = [
   'settings',
   'assistant',
   'notifications'
-]
+] as const
+export type DemoSection = (typeof demoSections)[number]
+
 export function isDemoSection(value: string): value is DemoSection {
   return demoSections.some((section) => section === value)
 }
@@ -246,8 +238,8 @@ const auditDetails = [
   {
     id: 'aud_member',
     actorType: 'user',
-    eventType: 'workspace_member.joined',
-    targetType: 'member',
+    eventType: 'workspace_member.added',
+    targetType: 'workspace_member',
     targetId: 'usr_dev',
     actor: 'Demo Admin',
     createdAt: '2026-05-15T14:45:00.000Z',
@@ -425,22 +417,14 @@ export function demoDataset(records: DemoRecords) {
       },
       resourceEntitlements: {
         apiTokens: {
-          resource: 'api_token',
-          limit: null,
           used: records.tokens.length,
-          eligibleIds: tokenIds,
-          selectedIds: tokenIds,
-          activeIds: tokenIds,
-          paused: false
+          limit: null,
+          activeCount: tokenIds.length
         },
         webhookEndpoints: {
-          resource: 'webhook_endpoint',
-          limit: null,
           used: records.endpoints.length,
-          eligibleIds: endpointIds,
-          selectedIds: enabledEndpointIds,
-          activeIds: endpointIds,
-          paused: false
+          limit: null,
+          activeCount: endpointIds.length
         }
       },
       apiTokens: records.tokens.map(({ id, name }) => ({ id, name })),
@@ -469,8 +453,7 @@ export function demoDataset(records: DemoRecords) {
     notificationPorts: {
       // oxlint-disable-next-line typescript/require-await -- static preview port implements the production promise contract without I/O
       list: async () => records.notifications,
-      // oxlint-disable-next-line effect/noNewPromise -- this port deliberately rejects to make standalone preview usage explicitly read-only
-      markRead: () => Promise.reject(new LocalizedError(m.shell_demo_read_only()))
+      markRead: refusePreviewAction
     },
     webhookPorts: {
       listAttempts: async ({

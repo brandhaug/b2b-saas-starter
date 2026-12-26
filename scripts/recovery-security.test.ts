@@ -1,6 +1,6 @@
 import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -41,6 +41,90 @@ const bundle: SecurityEvidenceBundle = {
 }
 
 describe('recovery security sanitation', () => {
+  it.each([null, WorkspaceId.make(''), WorkspaceId.make('  ')])(
+    'rejects missing workspace target %s',
+    (workspaceId) => {
+      expect(() =>
+        buildRecoverySecuritySql(
+          {
+            ...bundle,
+            records: [
+              {
+                id: 'missing-target',
+                kind: 'workspace_access_removed',
+                workspaceId,
+                subjectId: 'member',
+                occurredAt: '2026-09-07T12:00:00Z'
+              }
+            ]
+          },
+          bundle.coverageStart,
+          bundle.coverageEnd
+        )
+      ).toThrow(/workspace/)
+    }
+  )
+
+  it('resolves the remote name before applying sanitation and surfaces execution failure', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'recovery-cli-'))
+    const bin = join(root, 'packages/db/node_modules/.bin')
+    try {
+      await mkdir(bin, { recursive: true })
+      await mkdir(join(root, 'scripts'))
+      await mkdir(join(root, 'packages/db/scripts'))
+      await symlink(
+        join(ROOT, 'packages/db/node_modules/@b2b-saas-starter'),
+        join(root, 'packages/db/node_modules/@b2b-saas-starter'),
+        'dir'
+      )
+      await symlink(join(ROOT, 'node_modules'), join(root, 'node_modules'), 'dir')
+      for (const file of [
+        'scripts/recovery-security.ts',
+        'packages/db/scripts/wrangler-d1.ts'
+      ]) {
+        await copyFile(join(ROOT, file), join(root, file))
+      }
+      await writeFile(join(root, 'package.json'), '{"type":"module"}')
+      await writeFile(join(root, 'evidence.json'), JSON.stringify(bundle))
+      await writeFile(
+        join(bin, 'wrangler'),
+        `#!/usr/bin/env node
+const [, ,command,action,target,...args] = process.argv
+if(command!=='d1') process.exit(2)
+if(action==='list') console.log(JSON.stringify([{name:'b2b-saas-starter',uuid:'remote-uuid'}]))
+else if(action==='execute' && target==='remote-uuid' && args.includes('--remote') && args.some(arg=>arg.startsWith('--file='))) {
+  console.log('resolved remote-uuid')
+  process.exit(7)
+} else process.exit(3)
+`,
+        { mode: 0o700 }
+      )
+      await expect(
+        run(
+          process.execPath,
+          [
+            'scripts/recovery-security.ts',
+            'apply',
+            '--evidence=evidence.json',
+            `--restore-point=${bundle.coverageStart}`,
+            `--freeze-time=${bundle.coverageEnd}`,
+            '--database=b2b-saas-starter',
+            '--confirm-target=fixture/b2b-saas-starter'
+          ],
+          {
+            cwd: root,
+            env: { PATH: process.env.PATH, CLOUDFLARE_ACCOUNT_ID: 'fixture' }
+          }
+        )
+      ).rejects.toMatchObject({
+        stdout: expect.stringContaining('resolved remote-uuid'),
+        stderr: expect.stringContaining('exit 7')
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   it('reconstructs deleted conversation addresses before restored objects can serve content', () => {
     const sql = buildRecoverySecuritySql(
       {
@@ -138,6 +222,9 @@ describe('recovery security sanitation', () => {
         INSERT INTO audit_events (id,workspace_id,actor_user_id,actor_type,event_type,target_type,target_id,metadata,created_at) VALUES ('audit_deleted','wrk_restore','usr_deleted','user','workspace.renamed','workspace','wrk_restore','{}','2026-09-01T00:00:00Z');
         INSERT INTO api_tokens (id,workspace_id,name,token_prefix,token_hash,scopes,created_by_user_id,created_at) VALUES ('token_deleted','wrk_restore','Token','prefix','hash','["read"]','usr_deleted','2026-09-01T00:00:00Z');
         INSERT INTO workspace_members (id,workspaceId,userId,role) VALUES ('mem_restore','wrk_restore','usr_admin','owner');
+        INSERT INTO assistant_conversations(id,workspace_id,creator_user_id,created_at,deleted_at,cleaned_at,policy_revision) VALUES
+          ('cleaned','wrk_restore','usr_keep','2026-09-02','2026-09-07T12:00:00Z','2026-09-07T14:00:00Z',4),
+          ('active','wrk_restore','usr_keep','2026-09-02',NULL,NULL,4);
         INSERT INTO session (id,expiresAt,token,userId) VALUES ('ses_restore',4102444800,'restore-token','usr_keep');`
       )
       await run(
@@ -202,6 +289,21 @@ describe('recovery security sanitation', () => {
             occurredAt: '2026-09-07T12:00:00Z'
           },
           {
+            id: 'revoked',
+            kind: 'sessions_revoked',
+            subjectId: 'usr_keep',
+            workspaceId: null,
+            occurredAt: '2026-09-07T12:00:00Z'
+          },
+          ...['active', 'cleaned', 'missing'].map((subjectId) => ({
+            id: subjectId,
+            kind: 'assistant_conversation_deleted' as const,
+            subjectId,
+            creatorUserId: UserId.make('usr_keep'),
+            workspaceId: WorkspaceId.make('wrk_restore'),
+            occurredAt: '2026-09-07T12:00:00Z'
+          })),
+          {
             id: 'outside-window',
             kind: 'account_banned',
             subjectId: 'usr_keep',
@@ -241,6 +343,7 @@ describe('recovery security sanitation', () => {
           `--config=${CONFIG}`,
           `--persist-to=${persist}`,
           `--command=SELECT
+            (SELECT COUNT(*) FROM assistant_conversations WHERE deleted_at IS NOT NULL AND ((id='cleaned' AND policy_revision=4 AND cleaned_at IS NOT NULL) OR (id='active' AND policy_revision=5 AND cleaned_at IS NULL) OR (id='missing' AND policy_revision=0))) AS tombstones,
             (SELECT COUNT(*) FROM session) AS sessions,
             (SELECT COUNT(*) FROM user WHERE id = 'usr_deleted') AS deleted_accounts,
             (SELECT COUNT(*) FROM workspace_deletion_fences) AS remaining_fences,
@@ -253,6 +356,7 @@ describe('recovery security sanitation', () => {
         ],
         { cwd: ROOT, env: environment }
       )
+      expect(result.stdout).toContain('"tombstones": 3')
       expect(result.stdout).toContain('"sessions": 0')
       expect(result.stdout).toContain('"deleted_accounts": 0')
       expect(result.stdout).toContain('"remaining_fences": 0')

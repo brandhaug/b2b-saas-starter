@@ -36,22 +36,31 @@ const membersPayload: WorkspacePageFrame<WorkspaceMembersPayload> = workspacePag
         {
           plan: Effect.flatMap(Billing, (billing) => billing.currentPlan),
           members: Effect.flatMap(WorkspaceMembership, (roster) => roster.listMembers),
-          invitations: whenPermitted(
+          invitationData: whenPermitted(
             { invitation: ['create'] },
-            Effect.flatMap(WorkspaceInvitations, (invites) => invites.list)
-          ),
-          emailDeliveries: whenPermitted(
-            { invitation: ['create'] },
-            listInvitationEmailHistory().pipe(Effect.flatMap(deliveryRows))
+            Effect.all(
+              {
+                invitations: Effect.flatMap(
+                  WorkspaceInvitations,
+                  (invites) => invites.list
+                ),
+                emailDeliveries: listInvitationEmailHistory().pipe(
+                  Effect.flatMap(deliveryRows)
+                )
+              },
+              { concurrency: 'unbounded' }
+            )
           )
         },
         { concurrency: 'unbounded' }
       ),
-      (segments) => ({
-        ...segments,
+      ({ plan, members, invitationData }) => ({
+        members,
+        invitations: invitationData?.invitations ?? null,
+        emailDeliveries: invitationData?.emailDeliveries ?? null,
         // The plan gate's seat half: a flat plan past its included seats
         // prompts for an upgrade; a per-seat plan just bills the seats.
-        seatUsage: seatUsage(segments.plan, segments.members.length)
+        seatUsage: seatUsage(plan, members.length)
       })
     )
 )

@@ -4,8 +4,9 @@ import {
 } from '@b2b-saas-starter/db/ids'
 import { Link } from '@tanstack/react-router'
 import { statusLabel } from '@/lib/value-labels'
-import { type WebhookDelivery } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
-import { type WebhookEndpoint } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
+import { Schema } from 'effect'
+import { usePreview } from '@/lib/preview-context'
+import { replayableDeliveryStatuses } from '@b2b-saas-starter/capabilities/developer-platform/webhook-delivery-plan'
 import { Fragment } from 'react'
 import { WebhookDeliveryTimeline } from './webhook-delivery-timeline'
 
@@ -24,19 +25,15 @@ import { ActionFeedback } from '@/components/page/action-feedback'
 import { webhookDeliveryStatusVariant } from '@/lib/badge-variants'
 import { formatTimestampOr } from '@/lib/format-date'
 import { viewerCan, type Viewer } from '@/lib/permissions'
-import {
-  replayWebhookDeliveryServerFn,
-  sendTestEventServerFn
-} from '@/lib/server/webhooks'
+import { type WorkspaceWebhooksPayload } from '@/lib/server/webhooks'
 import { useServerAction } from '@/hooks/use-server-action'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { type ListDeliveryAttempts } from '@/components/webhook-delivery-timeline'
 
-/**
- * Mutating a delivery, as a port. Defaulted to the production server
- * functions so every caller but a test passes nothing — the same convention
- * the webhooks panel's ports follow.
- */
+const isReplayableDeliveryStatus = Schema.is(
+  Schema.Literals(replayableDeliveryStatuses)
+)
+
 export type ReplayDelivery = (input: {
   readonly data: {
     readonly workspaceSlug: string
@@ -57,23 +54,22 @@ export function WebhookDeliveriesDrawer({
   open,
   onOpenChange,
   viewer,
-  replayDelivery = replayWebhookDeliveryServerFn,
-  sendTestEvent = sendTestEventServerFn,
+  replayDelivery,
+  sendTestEvent,
   listDeliveryAttempts
 }: {
   readonly workspaceSlug: string
-  readonly endpoint: WebhookEndpoint & {
-    readonly deliveries: ReadonlyArray<WebhookDelivery>
-  }
+  readonly endpoint: WorkspaceWebhooksPayload['endpoints'][number]
   readonly open: boolean
   readonly onOpenChange: (open: boolean) => void
   readonly viewer: Viewer
-  readonly replayDelivery?: ReplayDelivery
-  readonly sendTestEvent?: SendTestEvent
+  readonly replayDelivery: ReplayDelivery
+  readonly sendTestEvent: SendTestEvent
   readonly listDeliveryAttempts?: ListDeliveryAttempts
 }) {
   const canReplay = viewerCan(viewer, { webhook: ['replay'] })
-  const canInvestigate = viewerCan(viewer, { assistant: ['read'], webhook: ['list'] })
+  const canInvestigate =
+    !usePreview() && viewerCan(viewer, { assistant: ['read'], webhook: ['list'] })
   const canTest = viewerCan(viewer, { webhook: ['test'] })
 
   const replay = useServerAction(
@@ -128,8 +124,7 @@ export function WebhookDeliveriesDrawer({
                 const replayable =
                   canReplay &&
                   endpoint.enabled &&
-                  delivery.status !== 'delivered' &&
-                  delivery.status !== 'pending'
+                  isReplayableDeliveryStatus(delivery.status)
                 return (
                   <Fragment key={delivery.id}>
                     {index > 0 ? <Separator /> : null}

@@ -5,7 +5,6 @@ import settings from '../../deployment.config.ts'
 import { requiredEnv } from '../../scripts/lib/env.ts'
 
 type FetchLike = (input: string, init?: RequestInit) => Promise<Response>
-type EnvWriter = (content: string) => Promise<void>
 
 /**
  * The workers.dev URLs are not known until deploy time: the subdomain comes
@@ -24,16 +23,13 @@ export function stageEnv(subdomain: string, stage: string): string {
 
 export async function main(
   env: NodeJS.ProcessEnv = process.env,
-  fetchImpl: FetchLike = fetch,
-  writeEnv: EnvWriter = async (content) => {
-    await appendFile(env.GITHUB_ENV ?? '/dev/stdout', `${content}\n`)
-  }
+  fetchImpl: FetchLike = fetch
 ): Promise<void> {
   const stage = requiredEnv('ALCHEMY_STAGE', env)
   const accountId = requiredEnv('CLOUDFLARE_ACCOUNT_ID', env)
   const token = requiredEnv('CLOUDFLARE_API_TOKEN', env)
   const subdomain = await resolveSubdomain(accountId, token, fetchImpl)
-  await writeEnv(stageEnv(subdomain, stage))
+  await appendFile(env.GITHUB_ENV ?? '/dev/stdout', `${stageEnv(subdomain, stage)}\n`)
 }
 
 if (import.meta.main) {

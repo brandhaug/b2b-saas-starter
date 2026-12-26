@@ -2,7 +2,7 @@
 
 Install, seed, and run the starter locally.
 
-Canonical: /en/docs/getting-started/quickstart
+Canonical: /docs/getting-started/quickstart
 Source: apps/web/content/docs/getting-started/quickstart.mdx
 Language: en
 
@@ -14,15 +14,16 @@ A Cloudflare account is needed for deployment only.
 ```bash
 vp install
 cp .env.example .env
-pnpm run db:migrate:local
-pnpm run db:seed
 pnpm run dev
 ```
 
 The development command runs the web app on port 3071, the REST/MCP API on 8787,
-and the background Worker on 8788. They share persisted local D1. To run one app,
-use `pnpm -C apps/web dev`, `pnpm -C apps/api dev`, or
-`pnpm -C apps/background dev`.
+and the background Worker on 8788. On first start, Alchemy
+imports the seed into the local D1 database shared by all three Workers.
+
+The compiled end-to-end preview uses a separate local D1 database. To prepare
+that database, run `pnpm run db:migrate:local` followed by `pnpm run db:seed`.
+Reseeding resets the preview's fixture records.
 
 ## Sign in
 

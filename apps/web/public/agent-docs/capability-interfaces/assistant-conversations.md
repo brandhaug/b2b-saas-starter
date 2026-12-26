@@ -2,7 +2,7 @@
 
 Saved questions, explicit retries, private access, and member-authorized REST observation.
 
-Canonical: /en/docs/capability-interfaces/assistant-conversations
+Canonical: /docs/capability-interfaces/assistant-conversations
 Source: apps/web/content/docs/capability-interfaces/assistant-conversations.mdx
 Language: en
 

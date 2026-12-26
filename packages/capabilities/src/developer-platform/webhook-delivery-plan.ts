@@ -73,7 +73,7 @@ export type ListWebhookDeliveriesInput = {
  * Operator replay is deliberately not a transition. A terminal row never
  * moves: replay reads a replayable source and creates a NEW `pending` row
  * linked by `replayedFrom` (`planReplayedDelivery`), so the source keeps
- * its terminal evidence forever.
+ * its terminal evidence until retention cleanup or endpoint deletion.
  *
  * SQL mirrors that must stay in step, named rather than edited:
  * - `webhook_deliveries_recovery_idx` serves status-scoped reads over
@@ -92,8 +92,7 @@ export type ListWebhookDeliveriesInput = {
  *
  * Delivery status vocabulary (the stored enum, `deliveryStatuses` in
  * `packages/db`, stays in step):
- * - `pending` — an operator action (replay or test send) created the row and
- *   the queue has not dispatched it yet.
+ * - `pending` — a publisher, replay or test send reserved a row for dispatch.
  * - `delivered` — 2xx response.
  * - `failed` — retryable failure (5xx, 408, 429, network error, timeout); the
  *   queue will redeliver and `nextAttemptAt` is set.
@@ -502,12 +501,11 @@ function reachedWebhookFailureThreshold(consecutiveFailures: number): boolean {
   return consecutiveFailures >= WEBHOOK_FAILURE_AUTO_DISABLE_AT
 }
 
-/** Everything a dispatch needs to persist its attempt row and answer the queue. */
+/** The planned HTTP observation. Queue disposition follows the persisted status. */
 type DeliveryAttemptPlan = {
   readonly status: 'delivered' | 'failed_permanent' | 'failed'
   readonly responseStatus: number | null
   readonly nextAttemptAt: string | null
-  readonly outcome: 'ack' | 'retry'
 }
 
 /**
@@ -526,12 +524,12 @@ export function planDeliveryAttempt(
   const status = deliveryStatus(decision)
   const recorded = recordedResponseStatus(responseStatus)
   if (decision !== 'retry') {
-    return { status, responseStatus: recorded, nextAttemptAt: null, outcome: 'ack' }
+    return { status, responseStatus: recorded, nextAttemptAt: null }
   }
   const nextAttemptAt = DateTime.formatIso(
     DateTime.addDuration(now, Duration.seconds(backoffSeconds(attempts)))
   )
-  return { status, responseStatus: recorded, nextAttemptAt, outcome: 'retry' }
+  return { status, responseStatus: recorded, nextAttemptAt }
 }
 
 export type WebhookDeliveryAttemptInput = {

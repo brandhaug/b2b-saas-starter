@@ -1,6 +1,5 @@
 import { WebhookDeliveryId, WebhookEndpointId } from '@b2b-saas-starter/db/ids'
 import { type RawD1, type Database } from '@b2b-saas-starter/db/service'
-import { type JsonObject, type JsonValue } from '@b2b-saas-starter/db/schema/json'
 import { webhookEndpoints } from '@b2b-saas-starter/db/schema/developer-platform'
 import { DateTime, Effect, Layer, Redacted } from 'effect'
 import { and, asc, eq, sql, type SQL } from 'drizzle-orm'
@@ -14,7 +13,6 @@ import {
 import { planPendingDispatch, planSecretRotation } from './webhook-delivery-plan.ts'
 import {
   ensureValidWebhookUrl,
-  type UpdateWebhookEndpointInput,
   WEBHOOK_TEST_EVENT_TYPE,
   WebhookDispatchRejected,
   WebhookEndpointNotFound,
@@ -33,6 +31,10 @@ import {
 } from './webhook-storage.live.ts'
 import { WorkspaceContext } from '../workspace-context.ts'
 
+type EndpointPatch = Partial<
+  Pick<typeof webhookEndpoints.$inferSelect, 'url' | 'events' | 'enabled'>
+>
+
 export const LiveWebhookEndpoints: Layer.Layer<
   WebhookEndpoints,
   never,
@@ -45,7 +47,6 @@ export const LiveWebhookEndpoints: Layer.Layer<
       db,
       unavailable,
       auditedMutation,
-      endpointExists,
       endpointRow,
       aggregateQuery,
       endpointProjection,
@@ -172,9 +173,7 @@ export const LiveWebhookEndpoints: Layer.Layer<
           yield* ensureValidWebhookUrl(input.url)
         }
         const ctx = yield* WorkspaceContext
-        const patch: UpdateWebhookEndpointInput = {
-          endpointId: input.endpointId
-        }
+        const patch: EndpointPatch = {}
         if (input.url !== undefined) {
           patch.url = input.url
         }
@@ -184,28 +183,29 @@ export const LiveWebhookEndpoints: Layer.Layer<
         if (input.enabled !== undefined) {
           patch.enabled = input.enabled
         }
-        const applied = yield* auditedMutation({
-          matched: endpointExists(input.endpointId, ctx.workspace.id),
-          auditEvent: {
-            ...workspaceAuditAttribution(ctx),
-            eventType: 'webhook_endpoint.updated',
-            targetType: 'webhook_endpoint',
-            targetId: input.endpointId,
-            metadata: updateMetadata(input)
-          },
-          write: () => [
-            db
-              .update(webhookEndpoints)
-              .set(patch)
-              .where(scopedEndpointWhere(input.endpointId, ctx.workspace.id))
-          ]
-        })
-        if (!applied) {
-          return yield* new WebhookEndpointNotFound({ endpointId: input.endpointId })
+        if (Object.keys(patch).length > 0) {
+          const applied = yield* auditedMutation({
+            matched: Effect.succeed(true),
+            auditEvent: {
+              ...workspaceAuditAttribution(ctx),
+              eventType: 'webhook_endpoint.updated',
+              targetType: 'webhook_endpoint',
+              targetId: input.endpointId,
+              metadata: patch
+            },
+            write: () => [
+              db
+                .update(webhookEndpoints)
+                .set(patch)
+                .where(scopedEndpointWhere(input.endpointId, ctx.workspace.id))
+            ]
+          })
+          if (!applied) {
+            return yield* new WebhookEndpointNotFound({ endpointId: input.endpointId })
+          }
         }
         const projection = yield* endpointProjection(input.endpointId, ctx.workspace.id)
         if (projection === null) {
-          // Another request deleted the endpoint after the committed update.
           return yield* new WebhookEndpointNotFound({ endpointId: input.endpointId })
         }
         return projection
@@ -314,25 +314,6 @@ export const LiveWebhookEndpoints: Layer.Layer<
     }
   })
 )
-
-// Audit only fields supplied by the caller; omit absent fields.
-function updateMetadata(input: {
-  readonly url?: string | undefined
-  readonly events?: ReadonlyArray<string> | undefined
-  readonly enabled?: boolean | undefined
-}): JsonObject {
-  const metadata: Record<string, JsonValue> = {}
-  if (input.url !== undefined) {
-    metadata.url = input.url
-  }
-  if (input.events !== undefined) {
-    metadata.events = [...input.events]
-  }
-  if (input.enabled !== undefined) {
-    metadata.enabled = input.enabled
-  }
-  return metadata
-}
 
 function toEndpointProjection(endpoint: {
   readonly id: WebhookEndpointId

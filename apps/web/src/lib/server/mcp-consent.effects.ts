@@ -4,6 +4,7 @@ import { AuthorizationDenied } from '@b2b-saas-starter/authz/errors'
 import { MCP_CONSENT_PAGE, MCP_WORKSPACE_SELECTED_HEADER } from '@b2b-saas-starter/auth'
 import { McpClientConnections } from '@b2b-saas-starter/capabilities/developer-platform/mcp-client-connections'
 import { WorkspaceSuspensionService } from '@b2b-saas-starter/capabilities/governance/workspace-suspension'
+import { WorkspaceMembership } from '@b2b-saas-starter/capabilities/governance/workspace-membership'
 import { listWorkspacesForUser } from '@b2b-saas-starter/capabilities/workspace-projections'
 import { Effect, Schema } from 'effect'
 
@@ -114,7 +115,8 @@ export async function grantOAuthConsentHandler(
   await requireRecentAuthentication(session)
   await runCapabilities(
     Effect.gen(function* () {
-      const workspaces = yield* listWorkspacesForUser(session.user.id)
+      const membership = yield* WorkspaceMembership
+      const workspaces = yield* membership.listWorkspacesForUser(session.user.id)
       if (!workspaces.some(({ workspace }) => workspace.id === input.workspaceId)) {
         // A workspace this user is no member of. Refusing here is the point:
         // returning early would skip the suspension check below and hand the

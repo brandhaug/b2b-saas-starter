@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   resolved: 0
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply request state outside the TanStack server runtime.
 vi.mock('../request-context', () => ({
   currentRequest: () =>
     new Request('https://example.test/_serverFn/resolveSsoRouting', {
@@ -26,6 +27,7 @@ vi.mock('../request-context', () => ({
       }
     })
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the Worker rate limit binding without consuming shared quota.
 vi.mock('../rate-limit', async () => {
   const actual = await vi.importActual<typeof RateLimitModule>('../rate-limit')
   return {
@@ -41,6 +43,7 @@ vi.mock('../rate-limit', async () => {
 })
 // The table read itself belongs to the capability's own tests; what matters
 // here is whether the handler reaches for it at all.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('../capabilities', async () => {
   const { Option } = await import('effect')
   return {

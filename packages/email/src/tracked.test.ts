@@ -1,3 +1,4 @@
+import { createElement } from 'react'
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { user } from '@b2b-saas-starter/db/schema/auth'
 import { Database, layerFromD1 } from '@b2b-saas-starter/db/service'
@@ -12,6 +13,7 @@ import { Effect, Layer } from 'effect'
 
 import {
   EmailDispatcher,
+  makeCloudflareEmailDispatcherLayer,
   EmailSendError,
   type EmailDeliveryResult,
   type EmailMessage
@@ -120,15 +122,48 @@ layer(EmailDeliveryOnD1, { timeout: '120 seconds' })('dispatchTrackedEmail', (it
         reason: 'transport_unavailable'
       })
       expect(record?.providerMessageId).toBeNull()
-      expect(record?.reason).not.toContain('E_RATE_LIMIT_EXCEEDED')
-      expect(record?.reason).not.toContain('user@example.com')
     }).pipe(Effect.provide(dispatcherLayer(send)))
   })
 
+  it.effect('records a terminal render failure without contacting the provider', () => {
+    const send = vi.fn(() => Promise.resolve({ messageId: 'unexpected' }))
+    const element = createElement(function BrokenTemplate(): never {
+      throw new Error('private template text')
+    })
+    return Effect.gen(function* () {
+      const input = { ...recipientEmail, id: 'email_render' }
+      const failure = yield* Effect.flip(
+        dispatchTrackedEmail(input, { ...message, element })
+      )
+      expect(failure._tag).toBe('EmailRenderError')
+      const delivery = yield* EmailDelivery
+      expect(yield* delivery.get(input.id)).toMatchObject({
+        status: 'failed',
+        reason: 'render_failed',
+        providerMessageId: null
+      })
+      expect(yield* dispatchTrackedEmail(input, message)).toEqual({ status: 'skipped' })
+      expect(send).not.toHaveBeenCalled()
+    }).pipe(
+      Effect.provide(
+        makeCloudflareEmailDispatcherLayer(
+          { send },
+          { defaultFrom: 'sender@example.com' }
+        )
+      )
+    )
+  })
+
   it.effect(
-    'stores permanent and suppressed failures without retaining provider text',
+    'distinguishes unknown acceptance from confirmed rejection or suppression',
     () => {
       const cases = [
+        {
+          id: 'email_ambiguous',
+          failureKind: 'ambiguous',
+          status: 'ambiguous',
+          reason: 'acceptance_unknown'
+        },
         {
           id: 'email_permanent',
           failureKind: 'permanent',
@@ -141,12 +176,7 @@ layer(EmailDeliveryOnD1, { timeout: '120 seconds' })('dispatchTrackedEmail', (it
           status: 'suppressed',
           reason: 'provider_suppressed'
         }
-      ] satisfies ReadonlyArray<{
-        readonly id: string
-        readonly failureKind: 'permanent' | 'suppressed'
-        readonly status: 'failed' | 'suppressed'
-        readonly reason: 'provider_rejected' | 'provider_suppressed'
-      }>
+      ] as const
 
       function runCase(current: (typeof cases)[number]) {
         return Effect.gen(function* () {

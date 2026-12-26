@@ -6,8 +6,6 @@ import { pageTitle } from '@/components/page/page-title'
 import { loadWorkspaceDashboardServerFn } from '@/lib/server/workspace-dashboard'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-// The auth gate lives on the /workspaces layout route (workspaces.tsx);
-// `context.session` arrives from there.
 function dashboardQuery(actorId: string, workspaceSlug: string) {
   return pageQueryOptions(['workspace-dashboard', actorId, workspaceSlug], () =>
     loadWorkspaceDashboardServerFn({ data: { workspaceSlug } })
@@ -38,12 +36,11 @@ export const Route = createFileRoute('/workspaces/$workspaceSlug/')({
  * tree every page preloads.
  */
 function WorkspaceDashboardRoute() {
+  const { user } = Route.useRouteContext().session
   const { data } = useSuspenseQuery(
-    dashboardQuery(
-      Route.useRouteContext().session.user.id,
-      Route.useParams().workspaceSlug
-    )
+    dashboardQuery(user.id, Route.useParams().workspaceSlug)
   )
-  const systemRole = Route.useRouteContext().session.user.role
-  return <WorkspaceDashboardPage data={data} systemRole={systemRole} />
+  return (
+    <WorkspaceDashboardPage actorUserId={user.id} data={data} systemRole={user.role} />
+  )
 }

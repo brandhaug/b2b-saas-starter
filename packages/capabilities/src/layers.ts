@@ -310,20 +310,18 @@ export function makeLiveCapabilitiesLayer(
     LiveWebhookDispatch.pipe(Layer.provide(entitlements))
   )
   const tasks = LiveWebhookInvestigationTasks.pipe(Layer.provide(webhooks))
+  const connections = LiveMcpClientConnections(options.securityEvidence)
+  const authority = LiveAssistantAuthority(options.assistantResource).pipe(
+    Layer.provide(connections)
+  )
   const conversationLifecycle = AssistantConversationLifecycleLayer(
     options.assistantLifecycle
   ).pipe(Layer.provide(directory))
   return Layer.mergeAll(
     AssistantConversationsLayer(options.assistantTransport).pipe(
-      Layer.provide(
-        LiveAssistantAuthority(options.assistantResource).pipe(
-          Layer.provide(LiveMcpClientConnections(options.securityEvidence))
-        )
-      )
+      Layer.provide(authority)
     ),
-    LiveAssistantAuthority(options.assistantResource).pipe(
-      Layer.provide(LiveMcpClientConnections(options.securityEvidence))
-    ),
+    authority,
     LiveAssistantAdmission.pipe(Layer.provide(LiveAuditEventLog)),
     tasks,
     AssistantTaskEvidenceLayer.pipe(Layer.provide(tasks)),
@@ -339,7 +337,7 @@ export function makeLiveCapabilitiesLayer(
     ),
     billing,
     entitlements,
-    LiveMcpClientConnections(options.securityEvidence),
+    connections,
     preferences,
     accountPreferences,
     emailEligibility,
@@ -358,7 +356,6 @@ export function makeLiveCapabilitiesLayer(
     LivePersonalDataExports.pipe(
       Layer.provide(LiveEmailDelivery),
       Layer.provide(preferences),
-      Layer.provide(accountPreferences),
       Layer.provide(membership),
       Layer.provide(LiveAuditEventLog)
     ),

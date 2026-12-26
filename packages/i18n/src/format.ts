@@ -102,11 +102,6 @@ export function formatCurrency(
 }
 
 function dateValue(value: DateInput): Date {
-  // oxlint-disable-next-line unicorn/no-instanceof-builtins -- DateInput accepts Date values from any application realm
-  if (value instanceof Date) {
-    // oxlint-disable-next-line effect/noGlobals -- formatting is an explicitly requested pure presentation operation
-    return new Date(value)
-  }
   if (isCalendarDate(value)) {
     // oxlint-disable-next-line effect/noGlobals -- formatting is an explicitly requested pure presentation operation
     return new Date(`${value}T00:00:00.000Z`)

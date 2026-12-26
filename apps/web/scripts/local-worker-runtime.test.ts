@@ -5,8 +5,12 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare'
-import { describe, expect, it } from 'vite-plus/test'
-import { localConversationNamespace } from './local-worker-runtime.mjs'
+import { deferred } from '../src/test/deferred'
+import { describe, expect, it, vi } from 'vite-plus/test'
+import {
+  createLocalWorkerRuntime,
+  localConversationNamespace
+} from './local-worker-runtime.mjs'
 
 describe('local native namespace', () => {
   it('forwards a Node Request and preserves SQLite state through runtime restart', async () => {
@@ -60,3 +64,36 @@ describe('local native namespace', () => {
     }
   })
 })
+
+it.each(['dispose', 'timeout'])(
+  'discards a build that finishes after %s',
+  async (stop) => {
+    vi.useFakeTimers()
+    const bundle = deferred<string>()
+    const create = vi.fn(() => {
+      throw new Error('Stale build allocated a worker')
+    })
+    const runtime = createLocalWorkerRuntime(() => bundle.promise, create)
+    try {
+      const attempt = runtime.localWorkerBindings()
+      expect(runtime.localWorkerBindings()).toBe(attempt)
+      if (stop === 'timeout') {
+        await Promise.all([
+          expect(attempt).rejects.toThrow('did not attach'),
+          vi.advanceTimersByTimeAsync(30_000)
+        ])
+      } else {
+        await runtime.disposeLocalWorker()
+      }
+      bundle.resolve('late bundle')
+      await bundle.promise
+      if (stop === 'dispose') {
+        expect(await attempt).toBeUndefined()
+      }
+      expect(create).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+      await runtime.disposeLocalWorker()
+    }
+  }
+)

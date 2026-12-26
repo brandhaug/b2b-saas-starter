@@ -1,3 +1,4 @@
+import { deferred } from '../src/test/deferred'
 import { expect, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 
@@ -7,18 +8,16 @@ test('same-turn token submissions send one request', async ({
   test.skip(!hasLocalD1State(), 'requires migrated and seeded local D1')
   const name = `Submission ownership ${crypto.randomUUID()}`
   let requests = 0
-  let release!: () => void
-  // oxlint-disable-next-line effect/noNewPromise -- Playwright controls a deferred browser response to exercise duplicate-submit exclusion.
-  const pending = new Promise<void>((resolve) => {
-    release = resolve
-  })
+  const arrived = deferred<undefined>()
+  const release = deferred<undefined>()
   await page.route('**/_serverFn/**', async (route) => {
     if (
       route.request().method() === 'POST' &&
       route.request().postData()?.includes(name)
     ) {
       requests += 1
-      await pending
+      arrived.resolve(undefined)
+      await release.promise
       await route.abort('failed')
       return
     }
@@ -31,11 +30,12 @@ test('same-turn token submissions send one request', async ({
     form?.requestSubmit()
     form?.requestSubmit()
   })
-  await expect.poll(() => requests).toBe(1)
+  await arrived.promise
+  expect(requests).toBe(1)
   await expect(
     page.getByRole('button', { name: 'Create token', exact: true })
   ).toBeDisabled()
-  release()
+  release.resolve(undefined)
   await expect(
     page.getByRole('button', { name: 'Create token', exact: true })
   ).toBeEnabled()

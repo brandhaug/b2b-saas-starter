@@ -4,7 +4,7 @@ import {
   type SecurityEvidenceSink
 } from '../governance/security-recovery-evidence.ts'
 import { Clock, Effect, Layer, Schema } from 'effect'
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm'
 import {
   assistantConversations as conversations,
   assistantReservations
@@ -98,7 +98,6 @@ export function LiveAssistantDirectory(
               actorUserId: input.creatorUserId,
               metadata: {}
             },
-            transition: { condition: sql`changes() > 0`, alongside: [] },
             write: () => [
               db
                 .insert(conversations)
@@ -276,7 +275,7 @@ export function LiveAssistantDirectory(
         ),
         fence: Effect.fn('AssistantDirectory.fence')(function* (scope) {
           const now = yield* Clock.currentTimeMillis
-          const condition = scopeCondition(scope)
+          const condition = and(scopeCondition(scope), isNull(conversations.deletedAt))
           let targetId: string | null = null
           if ('conversationId' in scope) {
             targetId = scope.conversationId
@@ -312,7 +311,7 @@ export function LiveAssistantDirectory(
                   deletedAt: iso(now),
                   policyRevision: sql`${conversations.policyRevision} + 1`
                 })
-                .where(and(condition, isNull(conversations.deletedAt)))
+                .where(condition)
             ]
           })
           yield* invalidateHosts(scope)
@@ -331,19 +330,32 @@ export function LiveAssistantDirectory(
             }
           }
         }),
-        pendingCleanup: Effect.fn('AssistantDirectory.pendingCleanup')(function* (
-          limit = 100
-        ) {
-          return yield* unavailable(
-            db
-              .select()
+        takePendingCleanup: Effect.fn('AssistantDirectory.takePendingCleanup')(
+          function* (limit = 100) {
+            const now = yield* Clock.currentTimeMillis
+            // The attempt time is scheduling metadata only. Selection and rotation
+            // are one statement so even interruption cannot pin the first page.
+            const pending = db
+              .select({ id: conversations.id })
               .from(conversations)
               .where(
                 and(isNotNull(conversations.deletedAt), isNull(conversations.cleanedAt))
               )
+              .orderBy(
+                sql`coalesce(${conversations.cleanupAttemptedAt}, unixepoch(${conversations.deletedAt}) * 1000)`,
+                conversations.cleanupAttemptedAt,
+                conversations.id
+              )
               .limit(clampPageLimit(limit))
-          )
-        }),
+            return yield* unavailable(
+              db
+                .update(conversations)
+                .set({ cleanupAttemptedAt: now })
+                .where(inArray(conversations.id, pending))
+                .returning()
+            )
+          }
+        ),
         completeCleanup: Effect.fn('AssistantDirectory.completeCleanup')(
           function* (id) {
             const now = yield* Clock.currentTimeMillis
@@ -356,7 +368,6 @@ export function LiveAssistantDirectory(
                 actorType: 'system',
                 metadata: { action: 'storage_removed' }
               },
-              transition: { condition: sql`changes() > 0`, alongside: [] },
               write: () => [
                 db
                   .update(conversations)

@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { TwoFactorPanel } from './two-factor-panel'
@@ -6,10 +8,6 @@ import { authClient } from '@/lib/auth-client'
 
 // The flows call the client module directly, so their endpoints are doubles
 // on the mocked module.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const enableTwoFactor = vi.mocked(authClient.twoFactor.enable)
 const verifyTotp = vi.mocked(authClient.twoFactor.verifyTotp)
@@ -104,7 +102,7 @@ describe('TwoFactorPanel', () => {
 
   it('asks for the password to turn two-factor off when enabled', async () => {
     renderWithQueryClient(<TwoFactorPanel twoFactorEnabled />)
-    screen.getByText(/On\. Codes are required at sign-in/)
+    screen.getByText(/On\. Trusted devices can skip the code/)
     fireEvent.change(screen.getByLabelText('Password'), {
       target: { value: 'correct-horse-battery-staple' }
     })
@@ -130,7 +128,7 @@ describe('TwoFactorPanel', () => {
     const alert = await screen.findByRole('alert')
     expect(alert.textContent).toBe('That password is incorrect. Try again.')
     // Still on.
-    expect(screen.getByText(/On\. Codes are required at sign-in/)).not.toBeNull()
+    expect(screen.getByText(/On\. Trusted devices can skip the code/)).not.toBeNull()
   })
 
   it('regenerates backup codes behind a password confirmation', async () => {

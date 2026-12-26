@@ -1,4 +1,5 @@
 import {
+  activeConversationAttempt,
   type ConversationExchange,
   type ConversationAnswer,
   type ConversationStatus
@@ -54,7 +55,7 @@ function Answer({
   readonly onRetry: (attemptId: string) => void
   readonly onStop: (attemptId: string) => void
 }) {
-  const active = answer.status === 'Accepted' || answer.status === 'Running'
+  const active = activeConversationAttempt(answer)
   const incomplete = answer.status === 'Interrupted' || answer.status === 'Stopped'
   return (
     <article
@@ -185,12 +186,7 @@ export function ConversationHistoryList({
               latest={
                 question.id === latestQuestionId && attempt.id === latestAttemptId
               }
-              pending={
-                pending ||
-                (!configured &&
-                  attempt.status !== 'Accepted' &&
-                  attempt.status !== 'Running')
-              }
+              pending={pending || (!configured && !activeConversationAttempt(attempt))}
               onRetry={onRetry}
               onStop={onStop}
             />

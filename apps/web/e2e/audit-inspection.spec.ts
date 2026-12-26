@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { Deferred, Effect } from 'effect'
 import { type Page } from '@playwright/test'
 import { expect, signInWithPassword, test } from './authentication'
@@ -29,9 +30,7 @@ test('invalid calendar filters offer safe recovery after a full-page load', asyn
     path: testInfo.outputPath('calendar-filter-refusal.png'),
     fullPage: true
   })
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Clear filters', exact: true }).click()
   await expect(page).toHaveURL(`${auditPath}?actor=usr_ops`)
   await expect(
@@ -64,9 +63,7 @@ test('event links preserve filters, keyboard focus, and back/forward history', a
 }) => {
   const page = ownerPage
   await page.goto(auditPath)
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Actor', exact: true }).click()
   const filters = page.getByRole('dialog', { name: 'Actor', exact: true })
   await filters.getByRole('radio', { name: 'Ops Lead', exact: true }).click()
@@ -157,9 +154,7 @@ test('a failed detail request shows a retryable error instead of a missing event
 }) => {
   const page = ownerPage
   await page.goto(auditPath)
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await expect(
     page.getByRole('link', { name: /^Inspect API token created/ })
   ).toBeVisible()

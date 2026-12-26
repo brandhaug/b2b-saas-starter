@@ -1,3 +1,4 @@
+import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { latestInvitationEmailHistory } from '@b2b-saas-starter/capabilities/governance/invitation-email-history'
 import {
@@ -101,38 +102,50 @@ const dispatchInvitation = Effect.fn('Invitation.dispatch')(function* (
   deliveryId: string
 ) {
   const inviteUrl = `${requestOrigin()}/invitations/accept?invitation=${invitation.id}`
-  const preferences = yield* AccountPreferencesService
-  const history = yield* EmailDelivery
-  const [recipientPreferences, userId] = yield* Effect.all(
-    [preferences.getByEmail(invitation.email), history.resolveUserId(invitation.email)],
-    { concurrency: 'unbounded' }
-  )
-  const locale = recipientPreferences?.locale ?? DEFAULT_LOCALE
   const result = yield* Effect.result(
-    dispatchTrackedEmail(
-      {
-        id: deliveryId,
-        purpose: 'invitation',
-        recipient: invitation.email,
-        userId,
-        workspaceId: workspace.id,
-        referenceId: invitation.id
-      },
-      {
-        from: '',
-        to: invitation.email,
-        subject: m.backend_email_subject_invitation(
-          { workspaceName: workspace.name },
-          { locale }
-        ),
-        element: WorkspaceInvitationEmail({
-          workspaceName: workspace.name,
-          inviteUrl,
-          locale
-        })
-      }
-    )
+    Effect.gen(function* () {
+      const preferences = yield* AccountPreferencesService
+      const history = yield* EmailDelivery
+      const [recipientPreferences, userId] = yield* Effect.all(
+        [
+          preferences.getByEmail(invitation.email),
+          history.resolveUserId(invitation.email)
+        ],
+        { concurrency: 'unbounded' }
+      )
+      const locale = recipientPreferences?.locale ?? DEFAULT_LOCALE
+      return yield* dispatchTrackedEmail(
+        {
+          id: deliveryId,
+          purpose: 'invitation',
+          recipient: invitation.email,
+          userId,
+          workspaceId: workspace.id,
+          referenceId: invitation.id
+        },
+        {
+          from: '',
+          to: invitation.email,
+          subject: m.backend_email_subject_invitation(
+            { workspaceName: workspace.name },
+            { locale }
+          ),
+          element: WorkspaceInvitationEmail({
+            workspaceName: workspace.name,
+            inviteUrl,
+            locale
+          })
+        }
+      )
+    })
   )
+  if (Result.isFailure(result)) {
+    const error = result.failure
+    yield* annotateWideEvent({
+      operation: 'Invitation.dispatch',
+      reason: error._tag === 'CapabilityUnavailable' ? error.reason : error._tag
+    })
+  }
   const status = Result.isFailure(result) ? 'failed' : result.success.status
   return { invitation, status, inviteUrl } satisfies SentInvitation
 })

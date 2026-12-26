@@ -46,20 +46,6 @@ const request = {
   scopes: ['mcp:read']
 }
 
-/** The two ports as typed mocks, defaulted to the provider's happy answers. */
-function mockGrant(response: { url: string }): GrantConsent {
-  return vi.fn(
-    async (_input: {
-      readonly data: { readonly workspaceId: string; readonly oauthQuery: string }
-    }) => response
-  )
-}
-function mockDeny(response: { url: string }): DenyConsent {
-  return vi.fn(
-    async (_input: { readonly data: { readonly oauthQuery: string } }) => response
-  )
-}
-
 async function renderConsent(overrides?: {
   readonly grant?: GrantConsent
   readonly deny?: DenyConsent
@@ -67,10 +53,15 @@ async function renderConsent(overrides?: {
   readonly request?: ReturnType<typeof consentRequest>
 }) {
   const grant =
-    overrides?.grant ?? mockGrant({ url: 'https://client.example/callback?code=1' })
+    overrides?.grant ??
+    vi
+      .fn<GrantConsent>()
+      .mockResolvedValue({ url: 'https://client.example/callback?code=1' })
   const deny =
     overrides?.deny ??
-    mockDeny({ url: 'https://client.example/callback?error=access_denied' })
+    vi
+      .fn<DenyConsent>()
+      .mockResolvedValue({ url: 'https://client.example/callback?error=access_denied' })
   const assign = vi.fn()
   const req = overrides && 'request' in overrides ? overrides.request : request
   await renderWithRouter(
@@ -103,7 +94,8 @@ describe('OAuthConsentPage', () => {
 
   it('grants with the picked workspace and follows the provider answer', async () => {
     const { grant, assign } = await renderConsent()
-    fireEvent.click(screen.getByRole('radio', { name: /Beta/ }))
+    expect(screen.getByRole('radio', { name: /alpha · 2 members$/ })).toBeDefined()
+    fireEvent.click(screen.getByRole('radio', { name: /beta · 1 member$/ }))
     fireEvent.click(screen.getByRole('button', { name: /Allow access/ }))
     await waitFor(() => {
       expect(grant).toHaveBeenCalledWith({
@@ -144,16 +136,9 @@ describe('OAuthConsentPage', () => {
     // One workspace preselects itself, so Allow is enabled immediately. The
     // port rejects; `callServerFn` folds that into the error slot's message.
     const { assign } = await renderConsent({
-      grant: vi.fn(
-        async (_input: {
-          readonly data: {
-            readonly workspaceId: string
-            readonly oauthQuery: string
-          }
-        }): Promise<{ url: string }> => {
-          throw new Error('authorization collapsed')
-        }
-      ),
+      grant: vi
+        .fn<GrantConsent>()
+        .mockRejectedValue(new Error('authorization collapsed')),
       payload: { ...payload, workspaces: payload.workspaces.slice(0, 1) }
     })
     fireEvent.click(screen.getByRole('button', { name: /Allow access/ }))
@@ -164,11 +149,18 @@ describe('OAuthConsentPage', () => {
     })
   })
 
-  it('explains a page opened without an authorization request', async () => {
-    // No signed query to read: the page says so instead of offering buttons.
-    await renderConsent({ payload: { ...payload, oauthQuery: null }, request: null })
-    expect(screen.getByRole('alert').textContent).toContain(
-      'opened without an authorization request'
-    )
-  })
+  it.each([null, request])(
+    'explains a missing signed authorization query with request %j',
+    async (parsed) => {
+      await renderConsent({
+        payload: { ...payload, oauthQuery: null },
+        request: parsed
+      })
+      expect(screen.queryByRole('button', { name: /Allow access/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: /Decline/ })).toBeNull()
+      expect(screen.getByRole('alert').textContent).toContain(
+        'opened without an authorization request'
+      )
+    }
+  )
 })

@@ -134,7 +134,7 @@ export function databaseIsReady(
     return Effect.succeed(false)
   }
   return Effect.tryPromise(() =>
-    database.prepare('SELECT 1 FROM user, account, session, workspaces LIMIT 1').first()
+    database.prepare('SELECT 1 FROM user, account, session, workspaces LIMIT 0').first()
   ).pipe(
     Effect.timeout('3 seconds'),
     Effect.as(true),

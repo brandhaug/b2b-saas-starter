@@ -1,5 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { deferred } from '@/test/deferred'
 import { renderWithRouter } from '@/test/router-harness'
 import * as m from '@b2b-saas-starter/i18n/messages'
 import { SignUpPage, type SignUpWithEmail } from './sign-up'
@@ -61,13 +62,14 @@ describe('SignUpPage', () => {
     const { router } = await renderPage()
     fillValidValues()
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
-    await waitFor(() => expect(signUp).toHaveBeenCalledTimes(1))
+    await screen.findByText('/workspaces')
+    expect(signUp).toHaveBeenCalledTimes(1)
     expect(signUp).toHaveBeenCalledWith({
       name: 'Ada Lovelace',
       email: 'ada@example.com',
       password: 'correct-horse-battery'
     })
-    await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces'))
+    expect(router.state.location.pathname).toBe('/workspaces')
   })
 
   it('honours a same-origin redirect search param', async () => {
@@ -93,18 +95,12 @@ describe('SignUpPage', () => {
 
   it('links back to sign-in', async () => {
     await renderPage()
-    // The public layout carries its own sign-in links, so the assertion is
-    // that some sign-in link lands on /sign-in, not that exactly one exists.
-    const hrefs = screen
-      .getAllByRole('link', { name: 'Sign in' })
-      .map((link) => link.getAttribute('href'))
-    expect(hrefs).toContain('/sign-in')
+    const link = within(screen.getByRole('main')).getByRole('link', { name: 'Sign in' })
+    expect(link.getAttribute('href')).toBe('/sign-in')
   })
 
   describe('with Turnstile configured', () => {
-    // The site key mounts the real widget double-free: the script load fails
-    // silently under jsdom (no network), so no token ever arrives — which is
-    // exactly the state these cases exercise.
+    afterEach(() => vi.unstubAllGlobals())
     async function renderWithTurnstile() {
       const rendered = await renderWithRouter(
         <SignUpPage turnstileSiteKey="site-key" signUp={signUp} />,
@@ -114,7 +110,28 @@ describe('SignUpPage', () => {
       return rendered
     }
 
-    it('blocks submit until the widget reports a token, then forwards it', async () => {
+    it('forwards the completed bot check to sign-up', async () => {
+      const widget = deferred<(token: string) => void>()
+      const render = vi.fn(
+        (_node: HTMLElement, options: { callback: (token: string) => void }) => {
+          widget.resolve(options.callback)
+          return 'signup-widget'
+        }
+      )
+      vi.stubGlobal('turnstile', { render, remove: vi.fn(), reset: vi.fn() })
+      await renderWithTurnstile()
+      const complete = await widget.promise
+      expect(render).toHaveBeenCalled()
+      act(() => complete('signup-token'))
+      fillValidValues()
+      fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+      await screen.findByText('/workspaces')
+      expect(signUp).toHaveBeenCalledWith(
+        expect.objectContaining({ turnstileToken: 'signup-token' })
+      )
+    })
+
+    it('blocks submit until the widget reports a token', async () => {
       await renderWithTurnstile()
       fillValidValues()
       fireEvent.click(screen.getByRole('button', { name: 'Create account' }))

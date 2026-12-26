@@ -1,4 +1,5 @@
 /* oxlint-disable effect/noNodeBuiltinImport -- Playwright inspects the downloaded archive in Node. */
+import { waitForHydration } from './hydration'
 import { readFile } from 'node:fs/promises'
 import { expect, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
@@ -13,9 +14,7 @@ test('prepares and downloads the signed-in account personal data', async ({
     'cf-connecting-ip': isolatedClientIp(testInfo.testId)
   })
   await ownerPage.goto('/account')
-  await ownerPage
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(ownerPage)
   await ownerPage
     .getByRole('button', { name: 'Prepare personal data', exact: true })
     .click()

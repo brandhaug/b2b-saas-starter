@@ -8,6 +8,7 @@ const adminFns = vi.hoisted(() => ({
   impersonate: vi.fn()
 }))
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported admin operation outside its Worker runtime.
 vi.mock('@/lib/server/admin', () => ({
   banSystemUserServerFn: adminFns.ban,
   unbanSystemUserServerFn: adminFns.unban,

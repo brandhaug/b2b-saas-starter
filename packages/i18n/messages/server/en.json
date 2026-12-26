@@ -1,6 +1,4 @@
 {
-  "server_assistant_unconfigured": "The AI assistant is not enabled on this deployment. Set WORKERS_AI_ENABLED=true with the AI binding, or OPENAI_API_KEY, to turn it on.",
-  "server_assistant_unavailable": "The assistant could not answer right now. Try again later.",
   "server_discovery_unreachable": "The discovery document could not be fetched. Check the issuer URL and try again.",
   "server_discovery_invalid": "The discovery document is invalid or does not match the issuer.",
   "server_discovery_endpoints_missing": "The discovery document is missing required endpoints",

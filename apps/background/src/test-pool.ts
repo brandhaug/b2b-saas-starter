@@ -10,16 +10,7 @@ import { env } from 'cloudflare:workers'
 
 import worker from './index.ts'
 
-/**
- * The scaffolding every `*.pool.test.ts` suite shares, so the next pool test
- * starts at `consume` instead of re-deriving the handler wiring: the worker's
- * real `queue` handler invoked the way the runtime invokes it (batch, env,
- * ctx), the D1 binding the pool provisioned from `vite.config.ts`, and the
- * committed migrations (a plain-data binding, installed by `vitest.config.ts`)
- * applied to that D1. Queue-specific fixtures — message builders, table
- * seeds — stay beside their suite.
- */
-
+// vite.config.ts provides workerd bindings and the committed D1 migrations.
 /** D1 hands text and integer columns back as strings, numbers, or null. */
 export type PoolRow = Readonly<Record<string, string | number | null>>
 

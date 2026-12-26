@@ -7,8 +7,9 @@ import {
   oauthRefreshToken
 } from '@b2b-saas-starter/db/schema/oauth'
 import { Database } from '@b2b-saas-starter/db/service'
-import { Effect } from 'effect'
-import { eq } from 'drizzle-orm'
+import { LiveMcpClientConnections } from './mcp-client-connections.live.ts'
+import { Effect, Layer } from 'effect'
+import { eq, inArray } from 'drizzle-orm'
 import { describe, expect, layer } from '@effect/vitest'
 
 import { AuditEventLog } from '../governance/audit-event-log.ts'
@@ -31,14 +32,33 @@ const DISABLED_CLIENT_ID = 'https://retired.live.test/oauth/client-metadata.json
 /** The contract's grant has been re-consented twice; its binding must say so. */
 const CONTRACT_GRANT_VERSION = 2
 
-/**
- * The grants the shared contract cases read. Their own client, user, and ids,
- * so the revoke flow above — which asserts the whole `oauth_consent` table
- * after it runs — never sees them. Idempotent, because every case ensures
- * them and they outlive none of it.
- */
+const insertClients = Effect.gen(function* () {
+  const db = yield* Database
+  yield* db
+    .insert(oauthClient)
+    .values([
+      {
+        id: 'oac_live',
+        clientId: CLIENT_ID,
+        name: 'Live MCP client',
+        uri: 'https://mcp-client.live.test',
+        redirectUris: ['http://127.0.0.1:33418/callback']
+      },
+      {
+        id: 'oac_live_disabled',
+        clientId: DISABLED_CLIENT_ID,
+        name: 'Retired MCP client',
+        uri: 'https://retired.live.test',
+        redirectUris: ['http://127.0.0.1:33418/callback'],
+        disabled: true
+      }
+    ])
+    .onConflictDoNothing()
+})
+
 const insertContractGrantRows = Effect.gen(function* () {
   const db = yield* Database
+  yield* insertClients
   yield* db
     .insert(oauthConsent)
     .values([
@@ -70,23 +90,7 @@ const insertContractGrantRows = Effect.gen(function* () {
 /** The rows the OAuth provider would have written during an authorization. */
 const insertConsentRows = Effect.gen(function* () {
   const db = yield* Database
-  yield* db.insert(oauthClient).values([
-    {
-      id: 'oac_live',
-      clientId: CLIENT_ID,
-      name: 'Live MCP client',
-      uri: 'https://mcp-client.live.test',
-      redirectUris: ['http://127.0.0.1:33418/callback']
-    },
-    {
-      id: 'oac_live_disabled',
-      clientId: DISABLED_CLIENT_ID,
-      name: 'Retired MCP client',
-      uri: 'https://retired.live.test',
-      redirectUris: ['http://127.0.0.1:33418/callback'],
-      disabled: true
-    }
-  ])
+  yield* insertClients
   yield* db.insert(oauthConsent).values([
     {
       id: 'con_live_owner',
@@ -206,12 +210,15 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             expect(revoked).toBe(true)
 
             const db = yield* Database
-            const consents = yield* db.select().from(oauthConsent)
+            const consents = yield* db
+              .select()
+              .from(oauthConsent)
+              .where(inArray(oauthConsent.id, ['con_live_owner', 'con_live_outsider']))
             expect(consents.map((row) => row.id)).toEqual(['con_live_outsider'])
             const refreshTokens = yield* db.select().from(oauthRefreshToken)
             expect(
               refreshTokens.find((row) => row.id === 'ort_live_owner')?.revoked
-            ).not.toBeNull()
+            ).toBeInstanceOf(Date)
             // The other user's token is untouched.
             expect(
               refreshTokens.find((row) => row.id === 'ort_live_outsider')?.revoked
@@ -220,7 +227,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               .select()
               .from(oauthAccessToken)
               .where(eq(oauthAccessToken.id, 'oat_live_owner'))
-            expect(accessTokens[0]?.revoked).not.toBeNull()
+            expect(accessTokens[0]?.revoked).toBeInstanceOf(Date)
 
             const events = yield* inWorkspace(
               'live-lab',
@@ -247,29 +254,99 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           })
       )
 
-      it.effect('records the grant as an audit event in the consented workspace', () =>
-        Effect.gen(function* () {
-          yield* inWorkspace(
+      it.effect(
+        'revokes the current grant when the user re-consents after the revoke lookup',
+        () =>
+          inWorkspace(
             'live-lab',
-            Effect.flatMap(McpClientConnections, (connections) =>
-              connections.recordGrant({
-                userId: UserId.make('usr_owner'),
-                workspaceId: WorkspaceId.make('wrk_live'),
+            Effect.gen(function* () {
+              yield* insertClients
+              const db = yield* Database
+              const audit = yield* AuditEventLog
+              const connectionId = 'con_race'
+              const userId = UserId.make('usr_owner')
+              const grant = {
                 clientId: CLIENT_ID,
+                userId,
+                referenceId: WorkspaceId.make('wrk_other'),
                 scopes: ['mcp:read']
+              }
+              yield* db.insert(oauthConsent).values({
+                ...grant,
+                id: connectionId,
+                createdAt: grantedAt,
+                updatedAt: grantedAt
               })
-            )
+              yield* db.insert(oauthRefreshToken).values({
+                ...grant,
+                id: 'rt_race',
+                token: 'rt_race',
+                expiresAt: farFuture
+              })
+              yield* db.insert(oauthAccessToken).values({
+                ...grant,
+                id: 'at_race',
+                token: 'at_race',
+                refreshId: 'rt_race',
+                expiresAt: farFuture
+              })
+              const tokens = Effect.gen(function* () {
+                const [refresh] = yield* db
+                  .select()
+                  .from(oauthRefreshToken)
+                  .where(eq(oauthRefreshToken.id, 'rt_race'))
+                const [access] = yield* db
+                  .select()
+                  .from(oauthAccessToken)
+                  .where(eq(oauthAccessToken.id, 'at_race'))
+                return [refresh?.revoked, access?.revoked]
+              })
+              let changed = false
+              const competing = Layer.succeed(AuditEventLog, {
+                ...audit,
+                prepareRecord: (event, condition) =>
+                  Effect.gen(function* () {
+                    if (changed) {
+                      expect(yield* tokens.pipe(Effect.orDie)).toEqual([null, null])
+                    } else {
+                      changed = true
+                      yield* db
+                        .update(oauthConsent)
+                        .set({ scopes: ['mcp:read', 'mcp:write'] })
+                        .where(eq(oauthConsent.id, connectionId))
+                        .pipe(Effect.orDie)
+                    }
+                    return yield* audit.prepareRecord(event, condition)
+                  })
+              })
+              const revoked = yield* Effect.flatMap(McpClientConnections, (service) =>
+                service.revoke({ userId, connectionId })
+              ).pipe(
+                Effect.provide(
+                  LiveMcpClientConnections().pipe(Layer.provide(competing))
+                )
+              )
+              expect(revoked).toBe(true)
+              expect(yield* tokens).toEqual([expect.any(Date), expect.any(Date)])
+              expect(
+                yield* db
+                  .select()
+                  .from(oauthConsent)
+                  .where(eq(oauthConsent.id, connectionId))
+              ).toEqual([])
+              const events = yield* db
+                .select()
+                .from(auditEvents)
+                .where(eq(auditEvents.workspaceId, grant.referenceId))
+              expect(
+                events.filter(
+                  (event) => event.eventType === 'mcp_client.consent_revoked'
+                )
+              ).toMatchObject([
+                { targetId: CLIENT_ID, metadata: { scopes: ['mcp:read', 'mcp:write'] } }
+              ])
+            })
           )
-          const events = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(AuditEventLog, (log) => log.list())
-          )
-          const granted = events.items.find(
-            (event) => event.eventType === 'mcp_client.consent_granted'
-          )
-          expect(granted?.targetId).toBe(CLIENT_ID)
-          expect(granted?.actor).toBe('Owner One')
-        })
       )
 
       // The contract cases. The revoke-with-tokens flow above stays in this
@@ -299,6 +376,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       it.effect('revokes the tokens of a consent that named no workspace', () =>
         Effect.gen(function* () {
           const db = yield* Database
+          yield* insertClients
           yield* db.insert(oauthConsent).values({
             id: 'con_live_anonymous',
             clientId: CLIENT_ID,
@@ -332,7 +410,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           const refreshTokens = yield* db.select().from(oauthRefreshToken)
           expect(
             refreshTokens.find((row) => row.id === 'ort_live_anonymous')?.revoked
-          ).not.toBeNull()
+          ).toBeInstanceOf(Date)
         })
       )
 
@@ -345,6 +423,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           // audit row must carry no workspace: `audit_events.workspace_id`
           // cascades, so replaying the dead id here would fail the whole
           // batch and leave the consent permanently un-revocable.
+          yield* insertClients
           yield* db.insert(oauthConsent).values({
             id: 'con_live_ghost',
             clientId: CLIENT_ID,
@@ -355,6 +434,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             updatedAt: grantedAt
           })
 
+          const before = new Set(
+            (yield* db.select({ id: auditEvents.id }).from(auditEvents)).map(
+              (row) => row.id
+            )
+          )
           const revoked = yield* inWorkspace(
             'live-lab',
             Effect.flatMap(McpClientConnections, (connections) =>
@@ -372,12 +456,13 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
             .where(eq(oauthConsent.id, 'con_live_ghost'))
           expect(consents).toEqual([])
           const events = yield* db.select().from(auditEvents)
-          const ghostEvent = events.find(
+          const newEvents = events.filter(
             (event) =>
+              !before.has(event.id) &&
               event.eventType === 'mcp_client.consent_revoked' &&
               event.workspaceId === null
           )
-          expect(ghostEvent?.targetId).toBe(CLIENT_ID)
+          expect(newEvents.map((event) => event.targetId)).toEqual([CLIENT_ID])
         })
       )
     })

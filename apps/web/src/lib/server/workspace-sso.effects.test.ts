@@ -1,46 +1,49 @@
-import { UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { UserId } from '@b2b-saas-starter/db/ids'
 // oxlint-disable-next-line import/no-unassigned-import -- Installs the explicit authenticated-session test fixture.
 import '@/test/qualified-session'
-import { executeSql, seededDatabase } from '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
-
+import { executeSql, seededDatabase, insertUser } from '@/test/seeded-worker-env'
 import {
-  type Member,
-  type Workspace
-} from '@b2b-saas-starter/capabilities/governance/workspace-identity'
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi
+} from 'vite-plus/test'
+
+import { samlMetadata } from '@/test/saml-metadata'
+import { seedMembers } from '@b2b-saas-starter/capabilities/seed-identity'
 import { NotificationFeed } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
-import { WorkspaceContext } from '@b2b-saas-starter/capabilities/workspace-context'
+import { WorkspaceCaller } from '@b2b-saas-starter/capabilities/workspace-context'
 import { Effect, Redacted } from 'effect'
 
-import { fixtureAuthModule } from '@/test/fixture-session'
-import { runCapabilities } from '../capabilities'
+import { actor } from '@/test/handler-session'
+import { runWorkspaceCapabilities } from '../capabilities'
 import {
   createSsoConnectionHandler,
-  notifyOwnersOfFailedTest,
   removeSsoConnectionHandler,
   testSsoConnectionHandler,
   updateSsoConnectionHandler
 } from './workspace-sso.effects'
-import type * as AuthModule from './auth'
 
-/**
- * The workspace-SSO server functions through their handlers: the session
- * gate is answered by the mock with the fixture identity under test, and the
- * rest is the real path over the seeded D1, with the SSO plugin's endpoints
- * standing in as row writes. The seed carries one disabled OIDC connection
- * (`sso_example_oidc`, issuer `login.acme-corp.example`) — unreachable from
- * a test run, which is exactly the failed-test state. `usr_demo` owns
- * `starter-lab`, `usr_ops` is its admin, `usr_dev` a plain member.
- *
- * Real clock, plain `it` + `await`: the effects read the wall clock through
- * the IdP fetch.
- */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
+const ambient: { request?: Request } = vi.hoisted(() => ({}))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Supply the request origin outside the Start server runtime.
+vi.mock('@/lib/request-context', () => ({ currentRequest: () => ambient.request }))
 
-vi.mock('./auth', async (importOriginal) =>
-  fixtureAuthModule(await importOriginal<typeof AuthModule>(), actor)
-)
+afterEach(() => {
+  vi.unstubAllGlobals()
+  delete ambient.request
+})
 
+const issuer = 'https://1.1.1.1'
+function offline() {
+  const fetchSpy = vi.fn().mockRejectedValue(new Error('offline'))
+  vi.stubGlobal('fetch', fetchSpy)
+  return fetchSpy
+}
+
+// oxlint-disable-next-line starter/no-vite-module-mocking -- The handler imports its Better Auth plugin adapter directly.
 vi.mock('./sso-binding', async () => {
   const { fakeSsoBinding } =
     await import('@b2b-saas-starter/capabilities/testing/live-harness')
@@ -100,25 +103,64 @@ describe('workspace SSO handlers — settings form permissions', () => {
 })
 
 describe('workspace SSO handlers — create-time IdP validation', () => {
+  // The plugin stand-in writes this creator as a foreign key.
+  beforeAll(() => insertUser('usr_owner'))
   beforeEach(() => {
     actor.userId = OWNER
   })
 
   it('refuses an issuer whose discovery document cannot be fetched', async () => {
-    // No network in tests: `login.northwind.test` does not resolve, which is
-    // exactly the refused state the form should see for a typo'd issuer.
+    const fetchSpy = offline()
     await expect(
       createSsoConnectionHandler({
         workspaceSlug: 'starter-lab',
         protocol: 'oidc',
         domain: 'northwind.test',
-        issuer: 'https://login.northwind.test',
+        issuer,
         clientId: 'client-x',
         clientSecret: Redacted.make('secret-x'),
         defaultWorkspaceRole: 'member'
       })
     ).rejects.toMatchObject({ code: 'discovery_unreachable' })
+    expect(fetchSpy).toHaveBeenCalledOnce()
   })
+
+  it.each([
+    {
+      domain: 'explicit.example',
+      explicit: 'urn:custom',
+      origin: 'https://sp.example',
+      expected: 'urn:custom'
+    },
+    {
+      domain: 'origin.example',
+      explicit: '',
+      origin: 'https://sp.example',
+      expected: 'https://sp.example'
+    },
+    {
+      domain: 'requestless.example',
+      explicit: undefined,
+      origin: undefined,
+      expected: 'https://idp.acme.com/saml'
+    }
+  ])(
+    'uses the SP issuer for $domain',
+    async ({ domain, explicit, origin, expected }) => {
+      if (origin) {
+        ambient.request = new Request(`${origin}/workspace`)
+      }
+      const result = await createSsoConnectionHandler({
+        workspaceSlug: 'starter-lab',
+        protocol: 'saml',
+        domain,
+        issuer: explicit,
+        metadataXml: samlMetadata,
+        defaultWorkspaceRole: 'member'
+      })
+      expect(result.issuer).toBe(expected)
+    }
+  )
 
   it('refuses an insecure metadata URL before making a request', async () => {
     const fetchSpy = vi.fn()
@@ -182,7 +224,8 @@ describe('workspace SSO handlers — create-time IdP validation', () => {
       ).rejects.toMatchObject({ code: 'saml_metadata_invalid' })
       expect(fetchSpy).toHaveBeenCalledTimes(1)
       expect(fetchSpy).toHaveBeenCalledWith('https://idp.example.com/metadata', {
-        redirect: 'manual'
+        redirect: 'manual',
+        signal: expect.any(AbortSignal)
       })
     } finally {
       vi.unstubAllGlobals()
@@ -191,18 +234,91 @@ describe('workspace SSO handlers — create-time IdP validation', () => {
 })
 
 describe('workspace SSO handlers — the test step', () => {
-  beforeEach(() => {
+  const input = { workspaceSlug: 'starter-lab', providerId: 'sso_example_oidc' }
+  beforeEach(async () => {
     actor.userId = OWNER
+    // A public IP literal keeps the plugin's DNS check offline.
+    await executeSql(
+      'UPDATE workspace_sso_connections SET issuer=? WHERE providerId=?',
+      issuer,
+      input.providerId
+    )
   })
 
-  it('reports a failed test without refusing the request', async () => {
-    const result = await testSsoConnectionHandler({
-      workspaceSlug: 'starter-lab',
-      providerId: 'sso_example_oidc'
-    })
-    // The stored issuer is unreachable from a test run — the verdict is the
-    // answer, not an error.
+  it('reports the discovery failure and notifies both owners only', async () => {
+    const fetchSpy = offline()
+    const result = await testSsoConnectionHandler(input)
+    expect(fetchSpy).toHaveBeenCalledOnce()
     expect(result).toMatchObject({ outcome: 'failed', code: 'discovery_unreachable' })
+    for (const member of seedMembers) {
+      const rows = await runWorkspaceCapabilities(
+        input.workspaceSlug,
+        Effect.flatMap(NotificationFeed, (feed) => feed.list),
+        WorkspaceCaller.user(member.id)
+      )
+      const notices = rows.filter((row) => row.event?.type === 'sso.test_failed')
+      const expected = {
+        event: {
+          type: 'sso.test_failed',
+          protocol: 'oidc',
+          domain: 'acme-corp.example',
+          reasonCode: 'discovery_unreachable'
+        },
+        message:
+          'The OIDC connection for acme-corp.example failed: discovery_unreachable'
+      }
+      expect(notices).toMatchObject(member.role === 'owner' ? [expected] : [])
+    }
+  })
+
+  it('keeps the original verdict when notification storage fails', async () => {
+    offline()
+    await executeSql(
+      "CREATE TRIGGER reject_notice BEFORE INSERT ON notifications BEGIN SELECT RAISE(ABORT,'notice unavailable'); END"
+    )
+    const logs = vi.spyOn(console, 'log').mockImplementation(() => {})
+    try {
+      expect(await testSsoConnectionHandler(input)).toMatchObject({
+        outcome: 'failed',
+        code: 'discovery_unreachable'
+      })
+      expect(JSON.stringify(logs.mock.calls)).toContain(
+        'SsoConnections.notifyOwnersOfFailedTest'
+      )
+    } finally {
+      logs.mockRestore()
+      await executeSql('DROP TRIGGER reject_notice')
+    }
+  })
+
+  it('distinguishes changed endpoints from failed or unchanged discovery', async () => {
+    const document = {
+      issuer,
+      authorization_endpoint: 'https://login.acme-corp.example/authorize',
+      token_endpoint: 'https://login.acme-corp.example/token',
+      jwks_uri: 'https://login.acme-corp.example/jwks',
+      userinfo_endpoint: 'https://login.acme-corp.example/userinfo'
+    }
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(document)))
+    expect(await testSsoConnectionHandler(input)).toEqual({ outcome: 'passed' })
+    for (const field of [
+      'authorization_endpoint',
+      'token_endpoint',
+      'jwks_uri',
+      'userinfo_endpoint'
+    ]) {
+      vi.stubGlobal(
+        'fetch',
+        vi
+          .fn()
+          .mockResolvedValue(
+            Response.json({ ...document, [field]: 'https://changed.example/path' })
+          )
+      )
+      expect(await testSsoConnectionHandler(input)).toEqual({
+        outcome: 'endpoints_changed'
+      })
+    }
   })
 
   it('answers "failed" for an unknown connection without refusing', async () => {
@@ -210,127 +326,6 @@ describe('workspace SSO handlers — the test step', () => {
       workspaceSlug: 'starter-lab',
       providerId: 'sso_missing'
     })
-    expect(result).toMatchObject({
-      outcome: 'failed',
-      code: 'connection_not_found'
-    })
-  })
-})
-
-describe('notifyOwnersOfFailedTest — the owner fan-out rule', () => {
-  // The rule itself — every owner hears about a failed connection, nobody else
-  // does, and the notification names the domain — is driven directly, on a
-  // workspace whose roster holds one member of each role.
-  const workspace: Workspace = {
-    id: WorkspaceId.make('wrk_sso_notify'),
-    slug: 'sso-lab',
-    name: 'SSO Lab',
-    planId: 'team'
-  }
-
-  const members: ReadonlyArray<Member> = [
-    {
-      id: UserId.make('usr_notify_owner'),
-      name: 'Owner',
-      email: 'owner@sso.test',
-      role: 'owner',
-      systemRole: 'user',
-      banned: false
-    },
-    {
-      id: UserId.make('usr_notify_admin'),
-      name: 'Admin',
-      email: 'admin@sso.test',
-      role: 'admin',
-      systemRole: 'user',
-      banned: false
-    },
-    {
-      id: UserId.make('usr_notify_member'),
-      name: 'Member',
-      email: 'member@sso.test',
-      role: 'member',
-      systemRole: 'user',
-      banned: false
-    }
-  ]
-
-  const connection = {
-    id: 'sso_notify_oidc',
-    protocol: 'oidc',
-    domain: 'acme.test',
-    issuer: 'https://login.acme.test',
-    enabled: true,
-    requireSso: false,
-    defaultWorkspaceRole: 'member',
-    clientIdLastFour: '-x',
-    createdAt: '2026-01-01T00:00:00.000Z'
-  } satisfies Parameters<typeof notifyOwnersOfFailedTest>[0]
-
-  const REASON = 'issuer unreachable'
-
-  it('notifies every owner, only the owners, with the domain and reason', async () => {
-    await executeSql(
-      'INSERT INTO workspaces (id, slug, name) VALUES (?, ?, ?)',
-      workspace.id,
-      workspace.slug,
-      workspace.name
-    )
-    for (const member of members) {
-      await executeSql(
-        'INSERT INTO user (id, name, email) VALUES (?, ?, ?)',
-        member.id,
-        member.name,
-        member.email
-      )
-      await executeSql(
-        'INSERT INTO workspace_members (id, workspaceId, userId, role) VALUES (?, ?, ?, ?)',
-        `mem_${member.id}`,
-        workspace.id,
-        member.id,
-        member.role
-      )
-    }
-    await runCapabilities(
-      notifyOwnersOfFailedTest(connection, REASON).pipe(
-        Effect.provideService(WorkspaceContext, {
-          workspace,
-          actor: null,
-          actorType: 'system'
-        })
-      )
-    )
-    const visibleTo = await runCapabilities(
-      Effect.gen(function* () {
-        const feed = yield* NotificationFeed
-        const counts: Record<string, number> = {}
-        const samples: Record<string, string | undefined> = {}
-        for (const member of members) {
-          const rows = yield* feed.list.pipe(
-            Effect.provideService(WorkspaceContext, {
-              workspace,
-              actorType: 'user',
-              actor: {
-                userId: member.id,
-                role: member.role,
-                systemRole: 'user',
-                banned: member.banned
-              }
-            })
-          )
-          counts[member.id] = rows.length
-          samples[member.id] = rows[0]?.message
-        }
-        return { counts, samples }
-      })
-    )
-    expect(visibleTo.counts).toEqual({
-      usr_notify_owner: 1,
-      usr_notify_admin: 0,
-      usr_notify_member: 0
-    })
-    expect(visibleTo.samples.usr_notify_owner).toBe(
-      'The OIDC connection for acme.test failed: issuer unreachable'
-    )
+    expect(result).toMatchObject({ outcome: 'failed', code: 'connection_not_found' })
   })
 })

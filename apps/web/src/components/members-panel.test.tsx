@@ -2,6 +2,7 @@ import { UserId } from '@b2b-saas-starter/db/ids'
 import { type Member } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vite-plus/test'
+import { InvitationPanel } from './invitation-panel'
 import { MembersPanel } from './members-panel'
 import { renderWithRouter } from '@/test/router-harness'
 
@@ -63,13 +64,12 @@ describe('MembersPanel', () => {
     // …but "Make owner" would only ever fail: only owners grant the owner
     // role, so the button is not offered at all.
     expect(screen.queryByRole('menuitem', { name: 'Make owner' })).toBeNull()
-    // An owner's own row is beyond an admin entirely — every role change
-    // there is refused — so it carries no buttons either.
-    fireEvent.click(screen.getByRole('button', { name: 'More actions for Demo Owner' }))
-    expect(screen.queryByRole('menuitem', { name: 'Make member' })).toBeNull()
-    expect(screen.getAllByRole('menuitem', { name: 'Remove' }).length).toBeGreaterThan(
-      0
-    )
+    screen.getByRole('menuitem', { name: 'Remove' })
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull())
+    expect(
+      screen.queryByRole('button', { name: 'More actions for Demo Owner' })
+    ).toBeNull()
   })
 
   it('replaces the role controls with a reason for a viewer who cannot', async () => {
@@ -81,21 +81,83 @@ describe('MembersPanel', () => {
     expect(screen.queryByRole('menuitem', { name: 'Remove' })).toBeNull()
   })
 
-  it('offers removal for other rows but never the actor’s own', async () => {
+  it.each(['Dev Member', 'Ops Admin', 'Demo Owner'])(
+    'offers only the allowed membership actions for %s',
+    async (name) => {
+      await renderPanel('owner')
+      fireEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }))
+      if (name === 'Demo Owner') {
+        screen.getByRole('menuitem', { name: 'Leave workspace' })
+        expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+      } else {
+        screen.getByRole('menuitem', { name: 'Remove' })
+        expect(screen.queryByRole('menuitem', { name: 'Leave workspace' })).toBeNull()
+      }
+    }
+  )
+
+  it('resets the role search after selecting a result', async () => {
     await renderPanel('owner')
-    expect(
-      screen.getByRole('button', { name: 'More actions for Dev Member' })
-    ).not.toBeNull()
-    expect(
-      screen.getByRole('button', { name: 'More actions for Ops Admin' })
-    ).not.toBeNull()
-    // The own row carries the leave verb instead — removing yourself is
-    // leaving, and leaving has no `member:delete` requirement.
-    expect(
-      screen.getByRole('button', { name: 'More actions for Demo Owner' })
-    ).not.toBeNull()
-    expect(screen.queryByLabelText('Leave workspace')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Role' }))
+    fireEvent.change(await screen.findByLabelText('Search values…'), {
+      target: { value: 'adm' }
+    })
+    expect(screen.queryByRole('radio', { name: 'owner' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'admin' }))
+    fireEvent.click(await screen.findByRole('button', { name: /Role: .*admin/ }))
+    await screen.findByRole('radio', { name: 'owner' })
+    expect(screen.getByLabelText('Search values…')).toHaveProperty('value', '')
   })
+
+  it.each(['members', 'invitations'])(
+    'clears only the empty %s list and preserves the other tab',
+    async (tab) => {
+      const saved = JSON.stringify({ match: 'any', filters: [], sorts: [] })
+      const views = encodeURIComponent(
+        JSON.stringify({ members: saved, invitations: saved })
+      )
+      const isMembers = tab === 'members'
+      const { router } = await renderWithRouter(
+        isMembers ? (
+          <MembersPanel
+            workspaceSlug="starter-lab"
+            members={members}
+            viewer={{ role: 'owner' }}
+            actorUserId={UserId.make('usr_demo')}
+          />
+        ) : (
+          <InvitationPanel
+            workspaceSlug="starter-lab"
+            invitations={[
+              {
+                id: 'invite',
+                email: 'pending@example.com',
+                role: 'member',
+                status: 'pending',
+                expiresAt: '2026-09-11T00:00:00Z'
+              }
+            ]}
+            viewer={{ role: 'owner' }}
+            emailDeliveries={[]}
+          />
+        ),
+        {
+          initialEntry: `/?query=missing&invitationQuery=none&tableViews=${views}${isMembers ? '' : '&page=3'}`
+        }
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Clear all' }))
+      await screen.findByText(isMembers ? 'demo@starter.local' : 'pending@example.com')
+      const search = router.state.location.search
+      expect(search.tableViews).toBe(
+        JSON.stringify({ [isMembers ? 'invitations' : 'members']: saved })
+      )
+      expect(search.query).toBe(isMembers ? undefined : 'missing')
+      expect(search.invitationQuery).toBe(isMembers ? 'none' : undefined)
+      if (!isMembers) {
+        expect(String(search.page)).toBe('3')
+      }
+    }
+  )
 
   it('offers the leave verb on the actor’s own row to a plain member too', async () => {
     await renderPanel('member', UserId.make('usr_dev'))

@@ -1,4 +1,6 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react'
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
 import { authClient } from '@/lib/auth-client'
@@ -10,10 +12,6 @@ import * as m from '@b2b-saas-starter/i18n/messages'
 // composes the redirect, so the test drives the kept behaviour seam
 // directly. The code path's two endpoints call the client module directly
 // and are doubles on the mocked module.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const requestReset = vi.fn<RequestPasswordReset>()
 const requestCode = vi.mocked(authClient.emailOtp.requestPasswordReset)
@@ -72,8 +70,8 @@ describe('ForgotPasswordPage', () => {
       target: { value: 'nobody@nowhere.test' }
     })
     fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
-    const message = await screen.findByText(m.reset_link_sent_notice())
-    expect(message.textContent).not.toContain('nobody@nowhere.test')
+    await screen.findByText(m.reset_link_sent_notice())
+    expect(screen.getByRole('main').textContent).not.toContain('nobody@nowhere.test')
   })
 
   it('surfaces request errors as table copy and keeps the form', async () => {
@@ -93,12 +91,8 @@ describe('ForgotPasswordPage', () => {
 
   it('links back to sign-in', async () => {
     await renderPage()
-    // The public layout carries its own sign-in links, so the assertion is
-    // that some sign-in link lands on /sign-in, not that exactly one exists.
-    const hrefs = screen
-      .getAllByRole('link', { name: 'Sign in' })
-      .map((link) => link.getAttribute('href'))
-    expect(hrefs).toContain('/sign-in')
+    const link = within(screen.getByRole('main')).getByRole('link', { name: 'Sign in' })
+    expect(link.getAttribute('href')).toBe('/sign-in')
   })
 
   it('sends a reset code from the typed email and moves to the code step', async () => {
@@ -113,8 +107,8 @@ describe('ForgotPasswordPage', () => {
     await screen.findByText('Enter your code')
     // The non-disclosure rule holds on the code path too: the confirmation
     // never echoes the address.
-    const step = screen.getByText(m.reset_code_sent_notice())
-    expect(step.textContent).not.toContain('demo@starter.local')
+    screen.getByText(m.reset_code_sent_notice())
+    expect(screen.getByRole('main').textContent).not.toContain('demo@starter.local')
   })
 
   it('does not send a code for an invalid email and shows the field error', async () => {
@@ -194,27 +188,43 @@ describe('ForgotPasswordPage', () => {
     expect(screen.getByRole('button', { name: 'Send reset link' })).toBeDefined()
   })
 
+  it('shows the latest error when switching from code to link delivery', async () => {
+    requestCode.mockRejectedValueOnce(new Error('code rejected'))
+    requestReset.mockRejectedValueOnce(new Error('link rejected'))
+    await renderPage()
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'demo@starter.local' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: m.email_code_instead() }))
+    await screen.findByText(m.public_auth_send_code_failed())
+    fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
+    await screen.findByText(m.public_auth_request_failed())
+    expect(screen.queryByText(m.public_auth_send_code_failed())).toBeNull()
+  })
+
   describe('with Turnstile configured', () => {
     // The widget's script cannot load under jsdom, so no token ever arrives:
     // both gated sends must refuse before reaching their endpoint.
-    it('refuses the link and the code send while the challenge is unanswered', async () => {
-      await renderWithRouter(
-        <ForgotPasswordPage requestReset={requestReset} turnstileSiteKey="site-key" />,
-        { path: '/forgot-password', destinations: ['/sign-in'] }
-      )
-      fireEvent.change(await screen.findByLabelText('Email'), {
-        target: { value: 'demo@starter.local' }
-      })
-      fireEvent.click(screen.getByRole('button', { name: 'Send reset link' }))
-      const alert = await screen.findByRole('alert')
-      expect(alert.textContent).toContain('bot check')
-      fireEvent.click(screen.getByRole('button', { name: m.email_code_instead() }))
-      await waitFor(() =>
-        expect(screen.getByRole('alert').textContent).toContain('bot check')
-      )
-      expect(requestReset).not.toHaveBeenCalled()
-      expect(requestCode).not.toHaveBeenCalled()
-      expect(screen.getByLabelText('Email')).toBeDefined()
-    })
+    it.each(['Send reset link', m.email_code_instead()])(
+      'refuses %s until the challenge is answered',
+      async (name) => {
+        await renderWithRouter(
+          <ForgotPasswordPage
+            requestReset={requestReset}
+            turnstileSiteKey="site-key"
+          />,
+          { path: '/forgot-password', destinations: ['/sign-in'] }
+        )
+        fireEvent.change(await screen.findByLabelText('Email'), {
+          target: { value: 'demo@starter.local' }
+        })
+        fireEvent.click(screen.getByRole('button', { name }))
+        const alert = await screen.findByRole('alert')
+        expect(alert.textContent).toContain('bot check')
+        expect(requestReset).not.toHaveBeenCalled()
+        expect(requestCode).not.toHaveBeenCalled()
+        expect(screen.getByLabelText('Email')).toBeDefined()
+      }
+    )
   })
 })

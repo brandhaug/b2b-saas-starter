@@ -1,3 +1,5 @@
+import type * as SsoAudit from './auth-audit/sso-sign-in'
+import { deferred } from '@/test/deferred'
 import { withTriggerScope, WideEventLoggerLive } from '@b2b-saas-starter/logger'
 import { admin } from 'better-auth/plugins/admin'
 import type * as AuthModule from '@b2b-saas-starter/auth'
@@ -19,6 +21,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test'
  */
 const state = vi.hoisted(() => ({
   plugin: vi.fn(),
+  provider: vi.fn(),
+  cookieUnavailable: false,
   findSession: vi.fn<(token: string) => Promise<{ user: { id: string } } | null>>(),
   twoFactor: vi.fn(),
   audit: vi.fn(),
@@ -50,11 +54,13 @@ const testAuth = vi.hoisted(async () => {
   return { TestAuth }
 })
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the imported session gate independently of the browser cookie jar.
 vi.mock('@b2b-saas-starter/auth', async (importOriginal) => {
   const { TestAuth } = await testAuth
   const { brandSession } = await importOriginal<typeof AuthModule>()
   return { Auth: { Tag: TestAuth }, brandSession }
 })
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Drive the HTTP plugin boundary without a live authentication runtime.
 vi.mock('@/lib/auth-runtime', async () => {
   const { TestAuth } = await testAuth
   const { fixtureSession } = await import('@/test/fixture-session')
@@ -70,16 +76,16 @@ vi.mock('@/lib/auth-runtime', async () => {
             effect.pipe(
               Effect.provideService(TestAuth, {
                 instance: {
-                  // oxlint-disable-next-line starter/no-run-promise-in-tests -- implements the plugin promise context boundary
-                  $context: Effect.runPromise(
-                    Effect.succeed({
-                      internalAdapter: { findSession: state.findSession }
-                    })
-                  )
+                  // Better Auth exposes its adapter context as a Promise.
+                  $context: Promise.resolve({
+                    internalAdapter: { findSession: state.findSession }
+                  })
                 },
                 api: {
                   getSession: () =>
-                    Effect.succeed(fixtureSession({ userId: 'usr_actor' }))
+                    state.cookieUnavailable
+                      ? Effect.die('secret session detail')
+                      : Effect.succeed(fixtureSession({ userId: 'usr_actor' }))
                 }
               }),
               Effect.scoped
@@ -89,6 +95,7 @@ vi.mock('@/lib/auth-runtime', async () => {
     })
   }
 })
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the request scope from Worker telemetry exporters.
 vi.mock('@/lib/observability', () => ({
   withWebRequestScope: (
     metadata: { readonly event: string },
@@ -99,6 +106,7 @@ vi.mock('@/lib/observability', () => ({
     ),
   memoizePerRequest: <A>(_key: string, make: () => Promise<A>) => make()
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the Worker rate limit binding without consuming shared quota.
 vi.mock('@/lib/rate-limit', async () => {
   const actual = await vi.importActual<typeof RateLimitModule>('@/lib/rate-limit')
   return {
@@ -109,24 +117,31 @@ vi.mock('@/lib/rate-limit', async () => {
       })
   }
 })
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Isolate the Worker runtime that provides D1 and queue bindings.
 vi.mock('@/lib/capabilities', () => ({
-  runCapabilities: vi.fn().mockResolvedValue({ qualified: true, recent: true })
+  runCapabilities: state.provider
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Observe the imported audit writer at the authentication boundary.
 vi.mock('@/lib/server/auth-audit/record', () => ({
   recordAuthAudit: state.audit
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Observe the imported audit writer at the authentication boundary.
 vi.mock('@/lib/server/auth-audit/sso-sign-in', () => ({
   recordSsoSignInAudit: state.ssoAudit
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported two-factor-sign-in-gate operation outside its Worker runtime.
 vi.mock('@/lib/server/two-factor-sign-in-gate', () => ({
   enforceTwoFactorSignIn: state.twoFactor
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported credential-change-notification operation outside its Worker runtime.
 vi.mock('@/lib/server/credential-change-notification', () => ({
   notifyCredentialChangedEffect: state.notification
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Capture evidence without posting to the configured remote sink.
 vi.mock('@/lib/server/security-evidence-sink', () => ({
   recordEvidence: state.evidence
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Intercept mail delivery at the imported adapter without sending email.
 vi.mock('@/lib/server/auth-emails', () => ({
   recipientLocale: vi.fn(),
   sendBackupCodesRotatedEmail: vi.fn(),
@@ -134,6 +149,7 @@ vi.mock('@/lib/server/auth-emails', () => ({
   sendPasswordChangedEmail: vi.fn(),
   sendTwoFactorChangedEmail: vi.fn()
 }))
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the external challenge verdict without contacting Cloudflare.
 vi.mock('@/lib/server/turnstile.effects', async () => {
   const effect = await import('effect')
   const { TurnstileVerifier } =
@@ -160,6 +176,7 @@ vi.mock('@/lib/server/turnstile.effects', async () => {
       })
   }
 })
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Drive the HTTP plugin boundary without a live authentication runtime.
 vi.mock('effectful-better-auth', async () => {
   const actual = await vi.importActual<typeof BetterAuthModule>('effectful-better-auth')
   return { ...actual, handleWebRequest: state.plugin }
@@ -181,6 +198,8 @@ const lines: Array<typeof CapturedLine.Type> = []
 beforeEach(() => {
   vi.clearAllMocks()
   lines.length = 0
+  state.provider.mockReset().mockResolvedValue({ qualified: true, recent: true })
+  state.cookieUnavailable = false
   vi.spyOn(console, 'log').mockImplementation((line: unknown) => {
     lines.push(decodeLine(line))
   })
@@ -198,7 +217,53 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks())
 
+const { recordSsoSignInAudit } = await vi.importActual<typeof SsoAudit>(
+  './auth-audit/sso-sign-in'
+)
+
 describe('auth HTTP handler', () => {
+  it.each(['/sso/callback/%zz', '/sso/saml2/sp/acs/%FF'])(
+    'preserves the plugin response and reports a malformed provider at %s',
+    async (path) => {
+      state.ssoAudit.mockImplementationOnce(recordSsoSignInAudit)
+      const failure = new Response('plugin', { status: 400 })
+      state.plugin.mockReturnValueOnce(Effect.succeed(failure))
+      expect(await handleAuth(request(`/api/auth${path}`))).toBe(failure)
+      expect(state.provider).not.toHaveBeenCalled()
+      expect(
+        lines.find((line) => line.message === 'auth.request')?.annotations
+      ).toMatchObject({ skipReason: 'sso_audit_invalid_provider' })
+    }
+  )
+
+  it.each([false, true])(
+    'reports failed provider resolution and distinguishes cookie failure (%s)',
+    async (cookieUnavailable) => {
+      state.ssoAudit.mockImplementationOnce(recordSsoSignInAudit)
+      state.cookieUnavailable = cookieUnavailable
+      state.provider.mockRejectedValueOnce(new Error('secret provider detail'))
+      const redirect = new Response(null, {
+        status: 302,
+        headers: {
+          location: 'https://example.test/',
+          'set-cookie': 'better-auth.session_token=private'
+        }
+      })
+      state.plugin.mockReturnValueOnce(Effect.succeed(redirect))
+      expect(await handleAuth(request('/api/auth/sso/callback/acme'))).toBe(redirect)
+      const facts = lines.find((line) => line.message === 'auth.request')?.annotations
+      expect(facts).toMatchObject({ auditFailureReason: 'sso_provider_lookup_failed' })
+      expect(JSON.stringify(facts)).not.toMatch(/private|secret/)
+      if (cookieUnavailable) {
+        expect(facts).toMatchObject({ skipReason: 'sso_audit_session_read_failed' })
+        expect(state.provider).toHaveBeenCalledOnce()
+      } else {
+        expect(facts).not.toHaveProperty('skipReason')
+        expect(state.provider).toHaveBeenCalledTimes(2)
+      }
+    }
+  )
+
   // Failure mode: a completed admin mutation loses its recovery evidence when
   // audit processing stalls and the request ends before the append is attempted.
   it.each([
@@ -208,16 +273,8 @@ describe('auth HTTP handler', () => {
     'records $endpoint.path recovery evidence before waiting for audit',
     async ({ endpoint, kind }) => {
       const order: Array<string> = []
-      // oxlint-disable-next-line func-style -- the Promise constructor replaces this mutable resolver synchronously
-      let markAuditStarted: () => void = () => undefined
-      const auditStarted = new Promise<void>((resolve) => {
-        markAuditStarted = resolve
-      })
-      // oxlint-disable-next-line func-style -- the Promise constructor replaces this mutable resolver synchronously
-      let releaseAudit: (result: string) => void = () => undefined
-      const auditCompletion = new Promise<string>((resolve) => {
-        releaseAudit = resolve
-      })
+      const { promise: auditStarted, resolve: markAuditStarted } = deferred<undefined>()
+      const { promise: auditCompletion, resolve: releaseAudit } = deferred<string>()
       state.plugin.mockReturnValue(
         Effect.sync(() => {
           order.push('mutation')
@@ -238,7 +295,7 @@ describe('auth HTTP handler', () => {
       state.audit.mockReturnValue(
         Effect.promise(() => {
           order.push('audit')
-          markAuditStarted()
+          markAuditStarted(undefined)
           return auditCompletion
         })
       )
@@ -376,6 +433,9 @@ describe('auth HTTP handler', () => {
     await expect(response.json()).resolves.toEqual({
       code: 'capability_route_required'
     })
+    expect(
+      lines.find((line) => line.message === 'auth.request')?.annotations
+    ).toMatchObject({ outcome: 'capability_route_required' })
     expect(state.plugin).not.toHaveBeenCalled()
     expect(state.twoFactor).not.toHaveBeenCalled()
     expect(state.audit).not.toHaveBeenCalled()

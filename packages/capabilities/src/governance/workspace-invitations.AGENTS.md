@@ -12,8 +12,8 @@ Invite an address, cancel a pending invitation, accept one. Accepting creates th
 ## Pitfalls
 
 - `requirePending` / `requireRecipient` / `requireUnexpired` run before the binding call, so refusals never depend on the wired binding. Recipient comparison lower-cases both sides, as the plugin does.
-- `create` reads the new row back by `(workspaceId, email, status: 'pending')` instead of trusting the binding's return shape; one-pending-per-address keeps it unambiguous. The adapter refuses the duplicate itself with `already_invited` rather than leaving it to the plugin's message text.
-- Every write and every lookup passes the address through `normalizeInvitationEmail`, and the lookup compares `lower(email)`. D1's default TEXT collation is BINARY, so a bare `eq` would let `Ada@x.test` and `ada@x.test` both hold a pending invitation while `requireRecipient` treats them as one recipient.
+- `create` reads the new row back by `(workspaceId, email, status: 'pending')` instead of trusting the binding's return shape; the partial unique index on workspace and normalized email keeps it unambiguous, including expired pending invitations. A failed binding call checks for a concurrent winner. The adapter refuses the duplicate itself with `already_invited` rather than leaving it to the plugin's message text.
+- Every write and every lookup passes the address through `normalizeInvitationEmail`, and the lookup compares `lower(trim(email))`. D1's default TEXT collation is BINARY, so a bare `eq` would let `Ada@x.test` and `ada@x.test` both hold a pending invitation while `requireRecipient` treats them as one recipient.
 - `CONTRACT_EXPIRED_AT` is 1969-12-31 because `it.effect`'s `TestClock` starts at epoch 0, putting realistic past dates in its future. That fixture needs its own address: one address cannot hold two pending invitations.
 
 ## Boundaries

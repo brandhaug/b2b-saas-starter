@@ -2,22 +2,6 @@ import { Redacted } from 'effect'
 
 import { classifyTrustedOrigin, trustedOriginEntries } from './trusted-origin.ts'
 
-// Single source of truth for server env vars. Add a new var HERE
-// (and, when alchemy should forward it to deployed workers, to exactly one of
-// the optional-module key lists below) — everything else derives from the
-// type: `alchemy.run.ts` builds its forwarding env from the key lists,
-// `apps/web/src/worker-env.d.ts` derives its string vars from `ServerEnv`, and
-// the provider env bags (`ProviderEnv` in `packages/ai`) `Pick` from it.
-//
-// A plain type, deliberately: nothing ever decodes an env bag against it
-// (there is no reader to decode it), so a schema would be restating the type
-// with runtime machinery this package never runs.
-//
-// This package is a TYPE source and a pair of pure decisions
-// (`auditRequiredEnv`, `requireEmailVerification`). It deliberately owns no
-// reader: workers read `cloudflareEnv.X` directly, which is what keeps an
-// unset provider var inactive instead of a boot failure.
-//
 // Optional keys are `?: string | undefined` on purpose: the repo runs with
 // `exactOptionalPropertyTypes`, and a worker env bag hands over `undefined`
 // for an unset var.
@@ -197,10 +181,7 @@ export const optionalModuleEnvPlainKeys = [
  * this for present-but-null bindings), and both mean the same thing here:
  * the provider is unconfigured. Only a `length > 0` string counts.
  *
- * Exported as the third pure decision of this package (beside
- * {@link auditRequiredEnv} and {@link requireEmailVerification}): "unset means
- * inactive" is the provider-light rule every optional-provider reader applies,
- * and it is one rule, not one per reader. A whitespace-only value counts as
+ * A whitespace-only value counts as
  * set — an operator who configured `" "` configured something, and guessing
  * otherwise would silently disable a provider they asked for.
  */
@@ -246,12 +227,12 @@ const PLACEHOLDER_AUTH_SECRETS: ReadonlySet<string> = new Set([
 
 /** The documented placeholder URL and its obvious variants. */
 function isPlaceholderAuthUrl(value: string): boolean {
-  if (value === 'https://b2b-saas-starter.example.com') {
-    return true
-  }
-  // An unparsable value has no hostname, and `''` matches neither check.
-  const hostname = URL.parse(value)?.hostname ?? ''
-  return hostname === 'localhost' || hostname.endsWith('.example.com')
+  const hostname = URL.parse(value)?.hostname.replace(/\.$/, '') ?? ''
+  return (
+    hostname === 'localhost' ||
+    hostname === 'example.com' ||
+    hostname.endsWith('.example.com')
+  )
 }
 
 /**
@@ -261,7 +242,7 @@ function isPlaceholderAuthUrl(value: string): boolean {
  * value that does not parse as a URL at all is not `https:` either.
  */
 function isHttpsAuthUrl(value: string): boolean {
-  return URL.parse(value)?.protocol === 'https:'
+  return classifyTrustedOrigin(value) === 'https' && !value.includes('*')
 }
 
 export type RequiredEnvProblem = {
@@ -358,11 +339,8 @@ export function auditRequiredEnv(source: RawEnvSource): RequiredEnvAudit {
   }
 
   const problems: Array<RequiredEnvProblem> = []
-  // Normalize an explicit null binding to absent (`?? undefined`) — workerd
-  // delivers present-but-null bindings as `null`, and the audit must treat
-  // that exactly like a missing var.
-  const secret = source.BETTER_AUTH_SECRET ?? undefined
-  if (secret === undefined || secret.length === 0) {
+  const secret = source.BETTER_AUTH_SECRET
+  if (!hasValue(secret)) {
     problems.push({ key: 'BETTER_AUTH_SECRET', reason: 'missing' })
   } else if (PLACEHOLDER_AUTH_SECRETS.has(secret)) {
     problems.push({ key: 'BETTER_AUTH_SECRET', reason: 'placeholder' })
@@ -370,8 +348,8 @@ export function auditRequiredEnv(source: RawEnvSource): RequiredEnvAudit {
     problems.push({ key: 'BETTER_AUTH_SECRET', reason: 'too-short' })
   }
 
-  const url = source.BETTER_AUTH_URL ?? undefined
-  if (url === undefined || url.length === 0) {
+  const url = source.BETTER_AUTH_URL
+  if (!hasValue(url)) {
     problems.push({ key: 'BETTER_AUTH_URL', reason: 'missing' })
   } else if (isPlaceholderAuthUrl(url)) {
     problems.push({ key: 'BETTER_AUTH_URL', reason: 'placeholder' })
@@ -387,8 +365,8 @@ export function auditRequiredEnv(source: RawEnvSource): RequiredEnvAudit {
   // A malformed trusted origin silently weakens Better Auth's origin checks —
   // `https:/app.example.com` matches nothing, so the intended origin loses its
   // CSRF carve-out. Flag any entry that does not parse as an http(s) URL.
-  const trustedOrigins = source.BETTER_AUTH_TRUSTED_ORIGINS ?? undefined
-  if (trustedOrigins !== undefined && trustedOrigins.length > 0) {
+  const trustedOrigins = source.BETTER_AUTH_TRUSTED_ORIGINS
+  if (hasValue(trustedOrigins)) {
     for (const origin of trustedOriginEntries(trustedOrigins)) {
       const kind = classifyTrustedOrigin(origin)
       if (kind === 'malformed') {

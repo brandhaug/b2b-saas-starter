@@ -30,11 +30,8 @@ export type ExchangeRow = {
   readonly actor: 'session' | 'response' | 'none'
   /** What the event is about: the session it opens/ends, or the account it changes. */
   readonly target: 'session' | 'user'
-  /**
-   * Where the acted-on user's id is read from, tried in this order — the first
-   * that yields an id wins. Absent = the event names no target id.
-   */
-  readonly targetFrom?: ReadonlyArray<'request' | 'response' | 'session-token'>
+  /** Each targeted event trusts a single source for its subject. */
+  readonly targetFrom?: 'request' | 'response' | 'session-token' | 'impersonation'
   /**
    * Record nothing at all when no pre-handler context was gathered. Set on the
    * admin mutations: a `system_admin.` event that cannot name the admin who
@@ -49,13 +46,6 @@ export type ExchangeRow = {
   readonly successFromRedirect?: boolean
   /** Set on the sign-in rows, so the event says how the credential was presented. */
   readonly signInMethod?: string
-  /**
-   * A success on this row also emails the account holder — a second factor
-   * or a sign-in credential must never change silently. The value names the
-   * change itself, so the one credential-change notifier
-   * (`credential-change-notification.ts`) can word the email without a
-   * per-credential decode helper.
-   */
   readonly recovery?: {
     readonly kind:
       | 'account_deleted'
@@ -65,6 +55,7 @@ export type ExchangeRow = {
       | 'sessions_revoked'
     readonly subject: 'actor' | 'target' | 'all'
   }
+  /** Email the account holder after this credential change succeeds. */
   readonly notifyOnSuccess?: CredentialChange
 }
 
@@ -230,24 +221,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
   {
     method: 'POST',
     path: '/revoke-session',
-    recovery: { kind: 'sessions_revoked', subject: 'actor' },
-    success: 'auth.session_revoked',
-    failure: 'auth.session_revocation_failed',
-    actor: 'session',
-    target: 'session'
-  },
-  {
-    method: 'POST',
-    path: '/revoke-sessions',
-    recovery: { kind: 'sessions_revoked', subject: 'actor' },
-    success: 'auth.session_revoked',
-    failure: 'auth.session_revocation_failed',
-    actor: 'session',
-    target: 'session'
-  },
-  {
-    method: 'POST',
-    path: '/revoke-other-sessions',
+    aliases: ['/revoke-sessions', '/revoke-other-sessions'],
     recovery: { kind: 'sessions_revoked', subject: 'actor' },
     success: 'auth.session_revoked',
     failure: 'auth.session_revocation_failed',
@@ -377,7 +351,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
   },
   // Better Auth admin mutations, from the `system_admin.` taxonomy namespace.
   // The response never names the acting admin, so the actor is always the
-  // pre-handler session read and the target is parsed off the request body.
+  // pre-handler session read.
   {
     method: 'POST',
     path: '/admin/create-user',
@@ -386,7 +360,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     actor: 'session',
     target: 'user',
     // Create-user's request has no id to parse — the response answers with one.
-    targetFrom: ['request', 'response'],
+    targetFrom: 'response',
     requiresActorContext: true
   },
   {
@@ -397,7 +371,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_removal_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
   {
@@ -408,7 +382,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_role_change_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
   {
@@ -419,7 +393,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_ban_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
   {
@@ -429,7 +403,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_unban_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
   {
@@ -440,7 +414,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_password_set_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
   {
@@ -450,11 +424,9 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.impersonation_start_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   },
-  // Stop-impersonating resolves the impersonated user from the session server
-  // side; its request names nobody, so the event targets an unknown user.
   {
     method: 'POST',
     path: '/admin/stop-impersonating',
@@ -462,7 +434,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.impersonation_stop_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'impersonation',
     requiresActorContext: true
   },
   {
@@ -473,7 +445,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_session_revocation_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['session-token'],
+    targetFrom: 'session-token',
     requiresActorContext: true
   },
   {
@@ -484,7 +456,7 @@ const EXCHANGE_ROWS: ReadonlyArray<ExchangeRow | EvidenceOnlyRow> = [
     failure: 'system_admin.user_session_revocation_failed',
     actor: 'session',
     target: 'user',
-    targetFrom: ['request'],
+    targetFrom: 'request',
     requiresActorContext: true
   }
 ]

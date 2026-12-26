@@ -1,5 +1,11 @@
 import {
+  emailEventsConsumerSettings,
+  emailEventsQueueName
+} from '@b2b-saas-starter/infra'
+import { captureWorkerLogs } from './test/worker-logs.ts'
+import {
   LIVE_SUITE_TIMEOUT,
+  TestD1,
   TestDatabase
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { UserId } from '@b2b-saas-starter/db/ids'
@@ -7,13 +13,14 @@ import { user } from '@b2b-saas-starter/db/schema/auth'
 import { Database } from '@b2b-saas-starter/db/service'
 import { EmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery'
 import { LiveEmailDelivery } from '@b2b-saas-starter/capabilities/email-delivery/email-delivery.live'
-import { Effect, Layer } from 'effect'
-import { expect, layer } from '@effect/vitest'
+import { Predicate, DateTime, Effect, Layer } from 'effect'
+import { expect, layer, vi } from '@effect/vitest'
 
 import {
   CloudflareEmailSendingEvent,
   processEmailEventMessage
 } from './email-events-consumer.ts'
+import worker from './index.ts'
 import { readDelivery } from './queue-consumer.ts'
 
 const from = 'noreply@example.com'
@@ -77,7 +84,7 @@ const RecipientAccount = Layer.effectDiscard(
 )
 
 const EmailDeliveryOnD1 = Layer.merge(LiveEmailDelivery, RecipientAccount).pipe(
-  Layer.provide(TestDatabase)
+  Layer.provideMerge(TestDatabase)
 )
 
 /** Records `email_<name>` as accepted by the provider under `msg_<name>`. */
@@ -188,17 +195,51 @@ layer(EmailDeliveryOnD1, { timeout: LIVE_SUITE_TIMEOUT })(
     )
 
     it.effect(
-      'retries an event with no matching send record for queue DLQ handling',
+      'retries unmatched events and signals exhaustion on the last delivery',
       () =>
         Effect.gen(function* () {
-          const first = yield* processEmailEventMessage(delivery(event(), 1), {
-            CLOUDFLARE_EMAIL_FROM: from
-          })
-          const last = yield* processEmailEventMessage(delivery(event(), 6), {
-            CLOUDFLARE_EMAIL_FROM: from
-          })
-          expect(first).toBe('retry')
-          expect(last).toBe('retry')
+          const finalAttempt = emailEventsConsumerSettings.maxRetries + 1
+          const messages = [1, finalAttempt].map((attempts) => ({
+            id: `unmatched-${attempts}`,
+            body: event(),
+            attempts,
+            timestamp: DateTime.toDate(DateTime.makeUnsafe(0)),
+            ack: vi.fn(),
+            retry: vi.fn()
+          }))
+          const DB = yield* TestD1
+          const { events } = yield* captureWorkerLogs(
+            Effect.promise(() =>
+              worker.queue(
+                {
+                  queue: emailEventsQueueName,
+                  messages,
+                  metadata: { metrics: { backlogCount: 0, backlogBytes: 0 } },
+                  retryAll: vi.fn(),
+                  ackAll: vi.fn()
+                },
+                { DB, CLOUDFLARE_EMAIL_FROM: from }
+              )
+            )
+          )
+          for (const message of messages) {
+            expect(message.retry).toHaveBeenCalledOnce()
+            expect(message.ack).not.toHaveBeenCalled()
+          }
+          expect(
+            events.filter(
+              (e) =>
+                Predicate.hasProperty(e, 'signal') && e.signal === 'queue_exhausted'
+            )
+          ).toMatchObject([
+            {
+              evidence: {
+                queue: emailEventsQueueName,
+                attempts: finalAttempt,
+                messageId: `unmatched-${finalAttempt}`
+              }
+            }
+          ])
         })
     )
 

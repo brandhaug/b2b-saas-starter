@@ -73,9 +73,7 @@ export function WorkspaceSwitcher({
           {directory.map(({ workspace }) => (
             <DropdownMenuItem
               key={workspace.id}
-              // The current workspace is marked, not disabled: picking it is
-              // harmless (it navigates to its overview) and the check explains
-              // the mark to screen readers via the item's name.
+              aria-current={workspace.slug === workspaceSlug ? true : undefined}
               onClick={() => {
                 onNavigate?.()
                 void navigate({
@@ -86,7 +84,7 @@ export function WorkspaceSwitcher({
             >
               <span className="grid size-4 place-items-center">
                 {workspace.slug === workspaceSlug ? (
-                  <CheckIcon className="size-4" />
+                  <CheckIcon aria-hidden className="size-4" />
                 ) : null}
               </span>
               <span className="min-w-0 truncate" title={workspace.name}>

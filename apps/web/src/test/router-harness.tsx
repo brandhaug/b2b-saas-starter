@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { renderWithQueryClient } from './query-harness'
 import {
   createMemoryHistory,
   createRootRoute,
@@ -9,7 +9,6 @@ import {
   type AnyRouter,
   type RouterHistory
 } from '@tanstack/react-router'
-import { render, type RenderResult } from '@testing-library/react'
 
 /**
  * Renders a component under a real TanStack router.
@@ -59,7 +58,9 @@ export async function renderWithRouter(
     readonly rootLoaderData?: Record<string, unknown>
     readonly routerContext?: Record<string, unknown>
   }
-): Promise<RenderResult & { readonly router: HarnessRouter }> {
+): Promise<
+  ReturnType<typeof renderWithQueryClient> & { readonly router: HarnessRouter }
+> {
   const path = options?.path ?? '/'
   const rootLoaderData = options?.rootLoaderData
   const rootRoute = createRootRoute(
@@ -94,15 +95,5 @@ export async function renderWithRouter(
   // The router resolves its first match asynchronously, so priming it here keeps
   // the render synchronous for callers and their queries.
   await router.load()
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false }, mutations: { retry: false } }
-  })
-  return {
-    ...render(
-      <QueryClientProvider client={queryClient}>
-        <RouterProvider router={router} />
-      </QueryClientProvider>
-    ),
-    router
-  }
+  return { ...renderWithQueryClient(<RouterProvider router={router} />), router }
 }

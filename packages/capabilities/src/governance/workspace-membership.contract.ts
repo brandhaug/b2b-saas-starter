@@ -121,10 +121,16 @@ export function workspaceMembershipContractCases(
       name: 'rejects removing a user who is not a member',
       assert: Effect.gen(function* () {
         const membership = yield* WorkspaceMembership
+        const roster = membership.listMembers.pipe(
+          Effect.map((rows) => rows.toSorted((a, b) => a.id.localeCompare(b.id)))
+        )
+        const before = yield* roster
+        expect(before.some((member) => member.id === ids.member)).toBe(true)
         const outcome = yield* Effect.exit(
           membership.removeMember({ userId: ids.stranger })
         )
         expect(failureTag(outcome)).toBe('MembershipChangeRejected')
+        expect(yield* roster).toEqual(before)
       })
     },
     {
@@ -155,18 +161,6 @@ export function workspaceMembershipContractCases(
         expect(failureTag(outcome)).toBe('MembershipChangeRejected')
         const members = yield* membership.listMembers
         expect(members.some((each) => each.id === ids.member)).toBe(true)
-      })
-    },
-    {
-      name: 'leaves an existing member untouched by a rejected change',
-      assert: Effect.gen(function* () {
-        const membership = yield* WorkspaceMembership
-        const before = yield* membership.listMembers
-        yield* Effect.ignore(membership.removeMember({ userId: ids.stranger }))
-        const after = yield* membership.listMembers
-
-        expect(after).toHaveLength(before.length)
-        expect(after.some((each) => each.id === ids.member)).toBe(true)
       })
     },
     {

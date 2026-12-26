@@ -25,10 +25,10 @@ Per queue the outcome table is the contract; the non-obvious parts:
   bounded arm, so a defect cannot ack a dead letter on its first delivery.
   Both billing entries and the Stripe endpoint build their env with
   `billingCapabilitiesEnv` (`billing-runtime.ts`), which adds the Stripe bag
-  because `starterEnv` projects bindings only, and share one
-  `applyProviderEvent` for a queued provider event. The operator-retry audit
-  row is written after the reconcile settles, so a redelivery cannot append a
-  second one.
+  because `starterEnv` projects bindings only. Both queue consumers share
+  `applyProviderEvent` for queued provider events. They record an operator retry
+  after reconciliation using the original `operatorRequestId` to deduplicate
+  redelivery and dead-letter recovery.
 - Notification email messages carry ids only, so re-read notification and preferences before claiming. Email delivery owns retry timing; use its completion decision even when an active lease skips sending. Digest sends are never fatal, and failed reads retry the run.
 
 ## Webhook dispatch and evidence

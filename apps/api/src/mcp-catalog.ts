@@ -22,14 +22,6 @@ export const MCP_SERVER_NAME = 'b2b-saas-starter-mcp'
 export const OVERVIEW_RESOURCE_URI = 'workspace://overview'
 
 /**
- * Every tool reads like its REST mirror: paged list tools take the same
- * optional `cursor`/`limit` the REST route accepts (ADR 0057), the one
- * parameterized read (deliveries for one endpoint) takes exactly that path
- * parameter, and the overview read takes no input. The Effect schema is what
- * a tool call decodes its arguments against, and the JSON Schema the
- * discovery document advertises is generated from it — so an operation's
- * input is declared once, in one schema system.
- *
  * The paging input every list tool takes: the same optional `cursor`/`limit`
  * the REST route accepts (ADR 0057), whose contract-side owner is
  * `ListPageQuery` in `@b2b-saas-starter/api`. Known behavioral divergence,
@@ -63,7 +55,11 @@ const decodeToolJson = Schema.decodeUnknownSync(ToolJsonCodec)
  * advertises the literal object shape.
  */
 function advertisedInputSchema(schema: Schema.Constraint): ToolJson {
-  return decodeToolJson(Schema.toJsonSchemaDocument(schema).schema)
+  const document = Schema.toJsonSchemaDocument(schema).schema
+  if (document.type === undefined) {
+    return NO_TOOL_INPUT_SCHEMA
+  }
+  return decodeToolJson(document)
 }
 
 const NO_TOOL_INPUT_SCHEMA: ToolJson = decodeToolJson({
@@ -98,23 +94,10 @@ function toolInput(operation: WorkspaceReadOperation): ToolJson {
   return TOOL_INPUTS.collection
 }
 
-/**
- * One tool descriptor, projected from one row of the shared operation table
- * (operations.ts) rather than hand-mirrored: same name, same permission, same
- * capability read as the REST endpoint it names. Only rows that declare a
- * read projection reach here. Mutations use typed JSON adapters beside the
- * catalog and share the same capability dispatch (ADR 0072).
- */
 function toolDescription(operation: WorkspaceReadOperation): string {
   return `${operation.toolDescription} Mirrors GET /${mirroredRestPath(operation.endpoint.path)}.`
 }
 
-/**
- * The one projection of a row onto the wire: name, description, and input
- * schema in a single place, so the discovery document (`GET /mcp/discovery`)
- * and the `McpTool` a call registers answer `tools/list` with the same
- * fields and cannot drift apart.
- */
 export function toolProjection(operation: WorkspaceReadOperation) {
   return {
     name: operation.toolName,
@@ -123,21 +106,14 @@ export function toolProjection(operation: WorkspaceReadOperation) {
   }
 }
 
-function mutationInputSchema(input: Schema.Constraint): ToolJson {
-  if (Schema.toJsonSchemaDocument(input).schema.type === undefined) {
-    return NO_TOOL_INPUT_SCHEMA
-  }
-  return advertisedInputSchema(input)
-}
-
-type McpMutationOperation = ReturnType<typeof mcpMutationOperations>[number]
+type McpMutationOperation = (typeof mcpMutationOperations)[number]
 
 /** The same single wire projection for a mutation row. */
 export function mutationToolProjection(operation: McpMutationOperation) {
   return {
     name: operation.toolName,
     description: `${operation.toolDescription} Mirrors ${operation.endpoint.method} /${mirroredRestPath(operation.endpoint.path)}.`,
-    inputSchema: mutationInputSchema(operation.input)
+    inputSchema: advertisedInputSchema(operation.input)
   }
 }
 

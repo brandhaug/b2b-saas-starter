@@ -1,3 +1,4 @@
+import { deferred } from '@/test/deferred'
 import { act, renderHook, waitFor } from '@testing-library/react'
 import { type ReactNode } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -21,6 +22,12 @@ class ObserverSocket extends EventTarget {
   }
 }
 const empty = { items: [], nextCursor: null, policyRevision: 1 }
+function historyWithQuestion(id: string, createdAt: string): ConversationHistory {
+  return {
+    ...empty,
+    items: [{ question: { id, text: id, createdAt, taskId: null }, attempts: [] }]
+  }
+}
 function queryWrapper() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return ({ children }: { readonly children: ReactNode }) => {
@@ -56,6 +63,12 @@ describe('conversation observation lifetime', () => {
   it('removes the previous actor cache and ignores its late frames', async () => {
     vi.stubGlobal('WebSocket', ObserverSocket)
     const operations = ports()
+    const first = historyWithQuestion('first', '2026-09-15T10:00:00Z')
+    const second = historyWithQuestion('second', '2026-09-15T11:00:00Z')
+    const late = historyWithQuestion('private', '2026-09-15T12:00:00Z')
+    vi.mocked(operations.history)
+      .mockResolvedValueOnce({ ok: true, value: first })
+      .mockResolvedValueOnce({ ok: true, value: second })
     const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
     const view = renderHook(
       ({ actor }) =>
@@ -67,17 +80,17 @@ describe('conversation observation lifetime', () => {
         )
       }
     )
-    await waitFor(() => expect(view.result.current.history).toEqual(empty))
+    await waitFor(() => expect(view.result.current.history).toEqual(first))
     await waitFor(() => expect(ObserverSocket.instances).toHaveLength(1))
     const previous = ObserverSocket.instances[0]!
     view.rerender({ actor: 'actor-2' })
-    await waitFor(() => expect(view.result.current.history).toEqual(empty))
+    await waitFor(() => expect(view.result.current.history).toEqual(second))
     await act(() =>
       previous.dispatchEvent(
         new MessageEvent('message', {
           data: JSON.stringify({
             type: 'conversation_snapshot',
-            history: { ...empty, nextCursor: 'private' }
+            history: late
           })
         })
       )
@@ -85,7 +98,10 @@ describe('conversation observation lifetime', () => {
     expect(
       client.getQueryData(['assistant-conversation', 'actor-1', 'starter-lab', 'c1'])
     ).toBeUndefined()
-    expect(view.result.current.history).toEqual(empty)
+    expect(
+      client.getQueryData(['assistant-conversation', 'actor-2', 'starter-lab', 'c1'])
+    ).toEqual(second)
+    expect(view.result.current.history).toEqual(second)
     view.unmount()
     expect(
       client.getQueryData(['assistant-conversation', 'actor-2', 'starter-lab', 'c1'])
@@ -207,12 +223,8 @@ describe('conversation observation lifetime', () => {
         }
       ]
     }
-    let resolvePage!: (result: ConversationResult<ConversationHistory>) => void
-    const pendingPage = new Promise<ConversationResult<ConversationHistory>>(
-      (resolve) => {
-        resolvePage = resolve
-      }
-    )
+    const { resolve: resolvePage, promise: pendingPage } =
+      deferred<ConversationResult<ConversationHistory>>()
     vi.mocked(operations.history)
       .mockResolvedValueOnce({ ok: true, value: initial })
       .mockReturnValueOnce(pendingPage)
@@ -272,12 +284,8 @@ describe('conversation observation lifetime', () => {
   it('closes the socket when an HTTP read revokes access', async () => {
     vi.stubGlobal('WebSocket', ObserverSocket)
     const operations = ports()
-    let resolve!: (value: ConversationResult<ConversationHistory>) => void
-    vi.mocked(operations.history).mockReturnValue(
-      new Promise((_resolve) => {
-        resolve = _resolve
-      })
-    )
+    const { resolve, promise } = deferred<ConversationResult<ConversationHistory>>()
+    vi.mocked(operations.history).mockReturnValue(promise)
     const refusal: ConversationResult<ConversationHistory> = {
       ok: false,
       reason: 'access',
@@ -302,10 +310,8 @@ describe('conversation observation lifetime', () => {
   it('ends loading on socket denial and ignores the pending HTTP response', async () => {
     vi.stubGlobal('WebSocket', ObserverSocket)
     const operations = ports()
-    let resolve!: (value: ConversationResult<ConversationHistory>) => void
-    const pending = new Promise<ConversationResult<ConversationHistory>>((_resolve) => {
-      resolve = _resolve
-    })
+    const { resolve, promise: pending } =
+      deferred<ConversationResult<ConversationHistory>>()
     vi.mocked(operations.history).mockReturnValueOnce(pending)
     const view = renderHook(
       () => useAssistantConversation('starter-lab', 'c1', operations),
@@ -330,10 +336,8 @@ describe('conversation observation lifetime', () => {
   it('isolates a new selection from late reads and socket frames', async () => {
     vi.stubGlobal('WebSocket', ObserverSocket)
     const operations = ports()
-    let resolve!: (value: ConversationResult<ConversationHistory>) => void
-    const pending = new Promise<ConversationResult<ConversationHistory>>((_resolve) => {
-      resolve = _resolve
-    })
+    const { resolve, promise: pending } =
+      deferred<ConversationResult<ConversationHistory>>()
     vi.mocked(operations.history).mockReturnValueOnce(pending)
     const view = renderHook(
       ({ id }) => useAssistantConversation('starter-lab', id, operations),
@@ -360,10 +364,8 @@ describe('conversation observation lifetime', () => {
   it('deduplicates repeated requests for the same older page', async () => {
     vi.stubGlobal('WebSocket', ObserverSocket)
     const operations = ports()
-    let resolve!: (value: ConversationResult<ConversationHistory>) => void
-    const pending = new Promise<ConversationResult<ConversationHistory>>((_resolve) => {
-      resolve = _resolve
-    })
+    const { resolve, promise: pending } =
+      deferred<ConversationResult<ConversationHistory>>()
     vi.mocked(operations.history)
       .mockResolvedValueOnce({ ok: true, value: { ...empty, nextCursor: 'older' } })
       .mockReturnValue(pending)

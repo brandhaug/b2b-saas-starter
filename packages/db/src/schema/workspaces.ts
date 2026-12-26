@@ -139,6 +139,9 @@ export const workspaceInvitations = sqliteTable(
   },
   (table) => [
     workspaceIdIndex('workspace_invitations', table.workspaceId),
+    uniqueIndex('workspace_invitations_pending_email_uidx')
+      .on(table.workspaceId, sql`lower(trim(email))`)
+      .where(sql`status = 'pending'`),
     index('workspace_invitations_email_idx').on(table.email),
     index('workspace_invitations_inviter_id_idx').on(table.inviterId),
     index('workspace_invitations_retention_idx').on(

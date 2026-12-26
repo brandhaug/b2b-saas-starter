@@ -1,3 +1,4 @@
+import { annotateWideEvent } from '@b2b-saas-starter/logger'
 import {
   selectCapabilitiesLayer,
   selectWorkspaceContextLayer,
@@ -45,10 +46,9 @@ export function processWorkspaceExportMessage(
     }
 
     const message = delivery.message
-    yield* Effect.annotateLogsScoped({
+    yield* annotateWideEvent({
       exportId: message.exportId,
-      workspaceId: message.workspaceId,
-      workspaceSlug: message.workspaceSlug
+      workspaceId: message.workspaceId
     })
     const generation = yield* WorkspaceExportGeneration
     const result = yield* generation.generate({
@@ -68,17 +68,32 @@ export function processWorkspaceExportMessage(
   return program
 }
 
+// Capability failures can include arbitrary store or provider diagnostics.
+const exportReasons = new Set([
+  'not_configured',
+  'archive_build_failed',
+  'audit_trail_exceeds_export_walk_bound',
+  'already_settled',
+  'workspace_suspended',
+  'workspace_not_found',
+  'workspace_mismatch'
+])
+
 function annotateGenerationResult(result: WorkspaceExportGenerationResult) {
   if (result._tag === 'ready') {
-    return Effect.annotateLogsScoped({ outcome: 'ready', sizeBytes: result.sizeBytes })
+    return annotateWideEvent({ outcome: 'ready', sizeBytes: result.sizeBytes })
+  }
+  let reason = 'capability_unavailable'
+  if (exportReasons.has(result.reason)) {
+    reason = result.reason
   }
   if (result._tag === 'retry') {
-    return Effect.annotateLogsScoped({
+    return annotateWideEvent({
       outcome: 'retry',
-      capabilityReason: result.reason
+      reason
     })
   }
-  return Effect.annotateLogsScoped({ outcome: 'skipped', skipReason: result.reason })
+  return annotateWideEvent({ outcome: 'skipped', skipReason: reason })
 }
 
 /**

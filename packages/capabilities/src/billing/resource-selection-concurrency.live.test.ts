@@ -121,6 +121,11 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 Layer.fresh(LiveResourceEntitlements).pipe(Layer.provide(racingAudit))
               )
             )
+            expect(replacement.id).not.toBe(a.id)
+            expect(
+              (yield* Effect.flip(tokens.verifyBearerToken(Redacted.value(a.token))))
+                ._tag
+            ).toBe('AuthorizationDenied')
             expect(new Set(saved.apiTokenIds)).toEqual(new Set([replacement.id, c.id]))
             yield* db
               .update(workspaces)

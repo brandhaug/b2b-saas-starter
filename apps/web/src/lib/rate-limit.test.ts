@@ -12,29 +12,26 @@ function request(headers: Record<string, string>): Request {
 }
 
 describe('rate limiter fallback (no Cloudflare bindings)', () => {
-  it.effect('enforces the auth_write limit across per-request layer rebuilds', () =>
-    Effect.gen(function* () {
-      // The auth route builds the layer on every request (api.auth.$.ts), so
-      // this test rebuilds it per take — the fallback counters must survive.
-      function take(key: string) {
-        return Effect.gen(function* () {
-          const limiter = yield* RateLimiter
-          return yield* limiter.take({ bucket: 'auth_write', key })
-        }).pipe(Effect.provide(makeRateLimiterLayer({})))
-      }
-
-      const key = `test-${Date.now()}-${Math.random()}`
-      const outcomes: Array<boolean> = []
-      for (let i = 0; i < 21; i += 1) {
-        outcomes.push(yield* take(key))
-      }
-      // auth_write allows 20 per window; the 21st take is denied.
-      expect(outcomes.slice(0, 20).every(Boolean)).toBe(true)
-      expect(outcomes[20]).toBe(false)
-      // A different key is unaffected.
-      expect(yield* take(`${key}-other`)).toBe(true)
-    })
-  )
+  for (const [bucket, limit] of [
+    ['auth_write', 20],
+    ['auth_sign_in', 5]
+  ] as const) {
+    it.effect(`enforces the ${bucket} limit across per-request layer rebuilds`, () =>
+      Effect.gen(function* () {
+        function take(key: string) {
+          return Effect.flatMap(RateLimiter, (limiter) =>
+            limiter.take({ bucket, key })
+          ).pipe(Effect.provide(makeRateLimiterLayer({})))
+        }
+        const key = `test-${Date.now()}-${Math.random()}`
+        for (let index = 0; index < limit; index += 1) {
+          expect(yield* take(key)).toBe(true)
+        }
+        expect(yield* take(key)).toBe(false)
+        expect(yield* take(`${key}-other`)).toBe(true)
+      })
+    )
+  }
 })
 
 describe('authRateLimitBucket', () => {
@@ -62,25 +59,6 @@ describe('authRateLimitBucket', () => {
   ])('%s %s → %s', (method, pathname, expected) => {
     expect(authRateLimitBucket(method, pathname)).toBe(expected)
   })
-
-  it.effect('enforces the tighter auth_sign_in fallback limit', () =>
-    Effect.gen(function* () {
-      function take(key: string) {
-        return Effect.gen(function* () {
-          const limiter = yield* RateLimiter
-          return yield* limiter.take({ bucket: 'auth_sign_in', key })
-        }).pipe(Effect.provide(makeRateLimiterLayer({})))
-      }
-      const key = `sign-in-${Date.now()}-${Math.random()}`
-      const outcomes: Array<boolean> = []
-      for (let i = 0; i < 6; i += 1) {
-        outcomes.push(yield* take(key))
-      }
-      // auth_sign_in allows 5 per window; the 6th take is denied.
-      expect(outcomes.slice(0, 5).every(Boolean)).toBe(true)
-      expect(outcomes[5]).toBe(false)
-    })
-  )
 })
 
 describe('clientKey', () => {

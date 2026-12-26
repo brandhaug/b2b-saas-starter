@@ -66,7 +66,7 @@ export function AccountConversationsPanel({
       description={m.assistant_conversations_account_description()}
     >
       <ActionFeedback error={error} />
-      {rows.length === 0 ? (
+      {query.data.ok && rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">
           {m.assistant_conversations_empty()}
         </p>

@@ -108,13 +108,11 @@ export function observeConversationAttempt<E, R>(
           previous = replayPosition(lastEventId, conversationId, snapshot)
         }
         let body = ': heartbeat\n\n'
-        if (
-          previous === undefined ||
-          (!cursor.first && cursor.policyRevision !== snapshot.policyRevision)
-        ) {
-          body =
-            event(id, 'snapshot', snapshot) +
-            event(id, 'state', { status: attempt.status })
+        if (!cursor.first && cursor.policyRevision !== snapshot.policyRevision) {
+          previous = undefined
+        }
+        if (previous === undefined) {
+          body = event(id, 'snapshot', snapshot)
         } else if (!attempt.text.startsWith(previous.text)) {
           body = event(id, 'snapshot', snapshot)
         } else if (attempt.text !== previous.text) {
@@ -124,7 +122,7 @@ export function observeConversationAttempt<E, R>(
             policyRevision: snapshot.policyRevision
           })
         }
-        if (previous !== undefined && previous.status !== attempt.status) {
+        if (previous?.status !== attempt.status) {
           body += event(id, 'state', { status: attempt.status })
         }
         if (done) {

@@ -6,8 +6,8 @@ import {
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { expect, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { buildWebHandler } from './http.ts'
-import { jsonBody, mcpClient } from './test-utils.ts'
+import { TOOL_ERROR_META_KEY } from 'effect/ai/McpSchema'
+import { seededWebHandler, jsonBody, mcpClient, callMcpTool } from './test-utils.ts'
 
 // Failure modes: oversized fields accepted at create or update, MCP bypassing
 // REST validation, and rejected requests changing either endpoint or audit rows.
@@ -36,8 +36,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               .run()
           )
           const allow = { limit: () => Promise.resolve({ success: true }) }
-          const { handler } = buildWebHandler({
-            DB,
+          const handler = yield* seededWebHandler({
             RATE_LIMITER_REST_WRITE: allow,
             RATE_LIMITER_MCP: allow
           })
@@ -80,10 +79,19 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               ).all()
             )
           }
-          const before = yield* snapshot()
-          const auditBefore = yield* audit()
+
           const client = mcpClient(handler, `Bearer ${token}`)
           yield* Effect.promise(() => client.initialize())
+          const control = yield* callMcpTool(client, 'create_webhook', {
+            ...valid,
+            url: 'https://hooks.example/control'
+          })
+          expect(control.isError).not.toBe(true)
+          const before = yield* snapshot()
+          expect(before.results).toContainEqual(
+            expect.objectContaining({ url: 'https://hooks.example/control' })
+          )
+          const auditBefore = yield* audit()
           for (const payload of [...oversized, { description: 'x'.repeat(2001) }]) {
             expect(
               (yield* request('POST', path, { ...valid, ...payload })).status
@@ -95,11 +103,10 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
               })
             )
             const body = yield* jsonBody(response, Schema.JsonObject)
-            if (body.error === undefined) {
-              expect(body.result).toMatchObject({ isError: true })
-            } else {
-              expect(body.error).toMatchObject({ code: expect.any(Number) })
-            }
+            expect(body.result).toMatchObject({
+              isError: true,
+              _meta: { [TOOL_ERROR_META_KEY]: { kind: 'invalidInput' } }
+            })
           }
           for (const payload of oversized) {
             expect(

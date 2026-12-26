@@ -84,14 +84,10 @@ function languagePreferences(
       const rawQuality = qualityParameter
         .slice(qualityParameter.indexOf('=') + 1)
         .trim()
-      const parsedQuality = Number(rawQuality)
-      // A malformed q-value must not silently become the highest preference.
-      // This matters when a proxy forwards a partially malformed header: the
-      // remaining valid entries should still be considered.
-      if (rawQuality.length === 0 || !Number.isFinite(parsedQuality)) {
+      if (!/^(?:0(?:\.\d{0,3})?|1(?:\.0{0,3})?)$/u.test(rawQuality)) {
         return []
       }
-      quality = Math.min(1, Math.max(0, parsedQuality))
+      quality = Number(rawQuality)
     }
     return [{ tag, quality, order: startOrder + index }]
   })

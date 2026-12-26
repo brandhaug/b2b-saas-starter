@@ -28,6 +28,10 @@ describe('localeFromLanguage', () => {
   })
 
   it('ignores entries with malformed quality values', () => {
+    for (const quality of ['2', '1.001', '0.9999', '+1', '1e0', '0x1', '.9']) {
+      expect(localeFromLanguage(`nb;q=${quality}, en;q=0.5`)).toBe('en')
+    }
+    expect(localeFromLanguage('nb;q=1.000,en;q=0.9')).toBe('nb')
     expect(localeFromLanguage('en;q=invalid, nb;q=0.8')).toBe('nb')
     expect(localeFromLanguage('nb;q=not-a-number, en;q=0.5')).toBe('en')
   })

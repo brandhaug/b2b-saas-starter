@@ -1,6 +1,6 @@
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { narrowFailure } from '@b2b-saas-starter/failure/narrowing'
-import { Effect, Redacted, Result, Schema } from 'effect'
+import { Effect, Redacted, Schema } from 'effect'
 import { FetchHttpClient, HttpBody, HttpClient, HttpClientRequest } from 'effect/http'
 import { Stripe } from 'stripe'
 
@@ -21,23 +21,15 @@ const StripeSessionResponse = Schema.Struct({
   subscription: Schema.NullOr(Schema.String),
   metadata: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   status: Schema.String,
-  expires_at: Schema.Int.check(
-    Schema.isBetween({ minimum: 0, maximum: 253_402_300_799 })
-  )
+  expires_at: StripeTimestamp
 })
 
 type StripeSessionResponse = Schema.Schema.Type<typeof StripeSessionResponse>
-
-const decodeStripeSessionResponse = Schema.decodeUnknownResult(StripeSessionResponse)
 
 const StripePortalSessionResponse = Schema.Struct({
   id: Schema.String,
   url: Schema.String
 })
-
-const decodeStripePortalSessionResponse = Schema.decodeUnknownResult(
-  StripePortalSessionResponse
-)
 
 const StripeCustomerResponse = Schema.Struct({
   id: Schema.String,
@@ -95,21 +87,11 @@ const StripeSubscriptionListResponse = Schema.Struct({
   has_more: Schema.Boolean
 })
 
-const decodeStripeCustomerResponse = Schema.decodeUnknownResult(StripeCustomerResponse)
-const decodeStripeSubscriptionResponse = Schema.decodeUnknownResult(
-  StripeSubscriptionResponse
-)
-const decodeStripeSubscriptionListResponse = Schema.decodeUnknownResult(
-  StripeSubscriptionListResponse
-)
 const StripeCustomerSearchResponse = Schema.Struct({
   data: Schema.Array(StripeCustomerResponse),
   has_more: Schema.Boolean
 })
-const decodeStripeCustomerSearchResponse = Schema.decodeUnknownResult(
-  StripeCustomerSearchResponse
-)
-const decodeStripeJson = Schema.decodeUnknownResult(
+const decodeStripeJson = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Unknown)
 )
 
@@ -185,27 +167,37 @@ const stripeRequest = Effect.fn('Stripe.request')(
   })
 )
 
-function stripeJson(response: StripeHttpResponse) {
-  const decoded = decodeStripeJson(response.body)
-  if (Result.isFailure(decoded)) {
-    return Effect.fail(stripeUnavailable(`stripe invalid response:${response.status}`))
-  }
-  return Effect.succeed(decoded.success)
-}
-
-function stripeSessionUrl<T extends { readonly url?: string | undefined }>(
-  decoded: Result.Result<T, unknown>,
-  response: StripeHttpResponse
+function stripeResponse<T>(
+  response: StripeHttpResponse,
+  schema: Schema.Decoder<T>,
+  operation: string
 ) {
-  if (!response.ok) {
-    return Effect.fail(stripeUnavailable(`stripe http:${response.status}`))
-  }
-  if (Result.isFailure(decoded) || decoded.success.url === undefined) {
-    return Effect.fail(
-      stripeUnavailable(`stripe invalid session response:${response.status}`)
+  return Effect.gen(function* () {
+    if (!response.ok) {
+      if (operation === 'checkout' || operation === 'portal') {
+        return yield* stripeUnavailable(`stripe http:${response.status}`)
+      }
+      return yield* stripeUnavailable(`stripe ${operation} http:${response.status}`)
+    }
+    const json = yield* decodeStripeJson(response.body).pipe(
+      narrowFailure(() =>
+        stripeUnavailable(`stripe invalid response:${response.status}`)
+      )
     )
-  }
-  return Effect.succeed({ url: decoded.success.url })
+    return yield* Schema.decodeUnknownEffect(schema)(json).pipe(
+      narrowFailure(() => {
+        if (operation === 'checkout') {
+          return stripeUnavailable(
+            `stripe invalid checkout response:${response.status}`
+          )
+        }
+        if (operation === 'portal') {
+          return stripeUnavailable(`stripe invalid session response:${response.status}`)
+        }
+        return stripeUnavailable(`stripe ${operation} invalid response`)
+      })
+    )
+  })
 }
 
 export type StripeCheckoutSession = {
@@ -239,19 +231,10 @@ function normalizeStripeCheckoutSession(
   return { ...normalized, metadata: session.metadata }
 }
 
-function stripeCheckoutSession(
-  decoded: Result.Result<StripeSessionResponse, unknown>,
-  response: StripeHttpResponse
-) {
-  if (!response.ok) {
-    return Effect.fail(stripeUnavailable(`stripe http:${response.status}`))
-  }
-  if (Result.isFailure(decoded)) {
-    return Effect.fail(
-      stripeUnavailable(`stripe invalid checkout response:${response.status}`)
-    )
-  }
-  return Effect.succeed(normalizeStripeCheckoutSession(decoded.success))
+function stripeCheckoutSession(response: StripeHttpResponse) {
+  return stripeResponse(response, StripeSessionResponse, 'checkout').pipe(
+    Effect.map(normalizeStripeCheckoutSession)
+  )
 }
 
 function requireCheckoutUrl(
@@ -293,11 +276,7 @@ export const createStripeCheckoutSession = Effect.fn('Stripe.createCheckoutSessi
       stripeCheckoutBody(input),
       input.idempotencyKey
     )
-    const json = yield* stripeJson(response)
-    const session = yield* stripeCheckoutSession(
-      decodeStripeSessionResponse(json),
-      response
-    )
+    const session = yield* stripeCheckoutSession(response)
     return yield* requireCheckoutUrl(session, response)
   }
 )
@@ -321,8 +300,8 @@ export const createStripeBillingPortalSession = Effect.fn(
     params.toString(),
     input.idempotencyKey
   )
-  const json = yield* stripeJson(response)
-  return yield* stripeSessionUrl(decodeStripePortalSessionResponse(json), response)
+  const { url } = yield* stripeResponse(response, StripePortalSessionResponse, 'portal')
+  return { url }
 })
 
 /** Seat sync needs only the response status, not the returned SubscriptionItem. */
@@ -350,27 +329,6 @@ export const updateStripeSubscriptionItemQuantity = Effect.fn(
   }
 })
 
-function decodeStripe<T>(
-  decoded: Result.Result<T, unknown>,
-  reason: string
-): Effect.Effect<T, CapabilityUnavailable> {
-  if (Result.isSuccess(decoded)) {
-    return Effect.succeed(decoded.success)
-  }
-  return Effect.fail(stripeUnavailable(reason))
-}
-
-function stripeResponse<T>(
-  response: StripeHttpResponse,
-  decoded: Result.Result<T, unknown>,
-  operation: string
-) {
-  if (!response.ok) {
-    return Effect.fail(stripeUnavailable(`stripe ${operation} http:${response.status}`))
-  }
-  return decodeStripe(decoded, `stripe ${operation} invalid response`)
-}
-
 /** Creates one customer. The caller must persist the returned id with the same key. */
 export const createStripeCustomer = Effect.fn('Stripe.createCustomer')(
   function* (input: {
@@ -395,12 +353,7 @@ export const createStripeCustomer = Effect.fn('Stripe.createCustomer')(
       params.toString(),
       input.idempotencyKey
     )
-    const json = yield* stripeJson(response)
-    return yield* stripeResponse(
-      response,
-      decodeStripeCustomerResponse(json),
-      'customer.create'
-    )
+    return yield* stripeResponse(response, StripeCustomerResponse, 'customer.create')
   }
 )
 
@@ -415,12 +368,7 @@ export const retrieveStripeCustomer = Effect.fn('Stripe.retrieveCustomer')(
       'GET',
       `https://api.stripe.com/v1/customers/${encodeURIComponent(input.customerId)}`
     )
-    const json = yield* stripeJson(response)
-    return yield* stripeResponse(
-      response,
-      decodeStripeCustomerResponse(json),
-      'customer.retrieve'
-    )
+    return yield* stripeResponse(response, StripeCustomerResponse, 'customer.retrieve')
   }
 )
 
@@ -440,10 +388,9 @@ export const searchStripeCustomersByWorkspace = Effect.fn(
     'GET',
     `https://api.stripe.com/v1/customers/search?query=${query}&limit=100`
   )
-  const json = yield* stripeJson(response)
   return yield* stripeResponse(
     response,
-    decodeStripeCustomerSearchResponse(json),
+    StripeCustomerSearchResponse,
     'customer.search'
   )
 })
@@ -459,10 +406,9 @@ export const listStripeCustomersSince = Effect.fn('Stripe.listCustomersSince')(
       'GET',
       `https://api.stripe.com/v1/customers?limit=100&created[gte]=${input.createdAfter}`
     )
-    const json = yield* stripeJson(response)
     return yield* stripeResponse(
       response,
-      decodeStripeCustomerSearchResponse(json),
+      StripeCustomerSearchResponse,
       'customer.list'
     )
   }
@@ -479,10 +425,9 @@ export const retrieveStripeSubscription = Effect.fn('Stripe.retrieveSubscription
       'GET',
       `https://api.stripe.com/v1/subscriptions/${encodeURIComponent(input.subscriptionId)}?expand[]=items.data.price`
     )
-    const json = yield* stripeJson(response)
     return yield* stripeResponse(
       response,
-      decodeStripeSubscriptionResponse(json),
+      StripeSubscriptionResponse,
       'subscription.retrieve'
     )
   }
@@ -501,10 +446,9 @@ export const listStripeCustomerSubscriptions = Effect.fn(
     'GET',
     `https://api.stripe.com/v1/subscriptions?customer=${customer}&status=all&limit=100&expand[]=data.items.data.price`
   )
-  const json = yield* stripeJson(response)
   return yield* stripeResponse(
     response,
-    decodeStripeSubscriptionListResponse(json),
+    StripeSubscriptionListResponse,
     'subscription.list'
   )
 })
@@ -513,10 +457,6 @@ const StripeCheckoutSessionListResponse = Schema.Struct({
   data: Schema.Array(StripeSessionResponse),
   has_more: Schema.Boolean
 })
-const decodeStripeCheckoutSessionListResponse = Schema.decodeUnknownResult(
-  StripeCheckoutSessionListResponse
-)
-
 /** Lists a customer's Checkout Sessions for bounded unknown-success recovery. */
 export const listStripeCustomerCheckoutSessions = Effect.fn(
   'Stripe.listCustomerCheckoutSessions'
@@ -530,9 +470,11 @@ export const listStripeCustomerCheckoutSessions = Effect.fn(
     'GET',
     `https://api.stripe.com/v1/checkout/sessions?customer=${customer}&limit=100`
   )
-  const json = yield* stripeJson(response)
-  const decoded = decodeStripeCheckoutSessionListResponse(json)
-  return yield* stripeResponse(response, decoded, 'checkout_session.list').pipe(
+  return yield* stripeResponse(
+    response,
+    StripeCheckoutSessionListResponse,
+    'checkout_session.list'
+  ).pipe(
     Effect.map((value) => {
       const data = value.data.map(normalizeStripeCheckoutSession)
       return { data, hasMore: value.has_more }
@@ -603,14 +545,10 @@ export const validateStripeCustomerForWorkspace = Effect.fn(
       return yield* stripeUnavailable('subscription_ownership_conflict')
     }
     if (isCurrentSubscriptionStatus(known.status)) {
-      return {
-        customer,
-        subscriptions: [...listed.data, known],
-        activeSubscriptions: [known]
-      }
+      return true
     }
   }
-  return { customer, subscriptions: listed.data, activeSubscriptions }
+  return activeSubscriptions.length > 0
 })
 
 /** Retrieves a Checkout Session, including expiry and Stripe recovery fields. */
@@ -625,8 +563,7 @@ export const retrieveStripeCheckoutSession = Effect.fn(
     'GET',
     `https://api.stripe.com/v1/checkout/sessions/${encodeURIComponent(input.sessionId)}`
   )
-  const json = yield* stripeJson(response)
-  return yield* stripeCheckoutSession(decodeStripeSessionResponse(json), response)
+  return yield* stripeCheckoutSession(response)
 })
 
 // ---------------------------------------------------------------------------
@@ -830,6 +767,7 @@ export async function verifyStripeSignature(
 /** Shared decoded GET boundary for pricing and payment evidence. */
 export const readStripeObject = Effect.fn('Stripe.readObject')(function* <A>(
   secretKey: Redacted.Redacted<string>,
+  operation: 'invoice.retrieve' | 'invoice.list' | 'event.list' | 'price.retrieve',
   path: string,
   schema: Schema.Codec<A>
 ) {
@@ -838,12 +776,7 @@ export const readStripeObject = Effect.fn('Stripe.readObject')(function* <A>(
     'GET',
     `https://api.stripe.com/v1/${path}`
   )
-  const json = yield* stripeJson(response)
-  return yield* stripeResponse(
-    response,
-    Schema.decodeUnknownResult(schema)(json),
-    path.split('?')[0] ?? path
-  )
+  return yield* stripeResponse(response, schema, operation)
 })
 
 function stripeCheckoutBody(input: {

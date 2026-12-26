@@ -1,6 +1,6 @@
 /* oxlint-disable effect/noNewPromise -- this build boundary uses Node's async filesystem and compiler APIs */
 import { readdir, readFile, mkdir, writeFile } from 'node:fs/promises'
-import { join, relative, resolve } from 'node:path'
+import { basename, join, relative, resolve } from 'node:path'
 import { compile } from '@inlang/paraglide-js'
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
@@ -40,7 +40,7 @@ async function filesUnder(directory) {
 
 async function loadLocale(locale) {
   const allFiles = await filesUnder(sourceRoot)
-  const files = allFiles.filter((file) => file.endsWith(`/${locale}.json`))
+  const files = allFiles.filter((file) => basename(file) === `${locale}.json`)
   const merged = {}
   const rawFiles = await Promise.all(files.map((file) => readFile(file, 'utf8')))
   for (const [index, raw] of rawFiles.entries()) {
@@ -65,14 +65,10 @@ async function loadLocale(locale) {
 
 async function localeEntry(locale) {
   const catalog = await loadLocale(locale)
-  return [locale, catalog]
+  return [locale, flattenCatalog(catalog, locale)]
 }
 
-const sourceCatalogs = Object.fromEntries(await Promise.all(locales.map(localeEntry)))
-
-const catalogs = Object.fromEntries(
-  locales.map((locale) => [locale, flattenCatalog(sourceCatalogs[locale], locale)])
-)
+const catalogs = Object.fromEntries(await Promise.all(locales.map(localeEntry)))
 validateCatalogs(catalogs)
 
 // Recursive workspace checks and Vite environments share this output. Avoid
@@ -140,27 +136,15 @@ await compile({
         ['nb', '/no']
       ]
     },
-    ...['pricing', 'privacy', 'terms', 'help', 'changelog', 'faq'].map((path) => ({
-      pattern: `/${path}`,
-      localized: [
-        ['en', `/${path}`],
-        ['nb', `/no/${path}`]
-      ]
-    })),
-    {
-      pattern: '/docs',
-      localized: [
-        ['en', '/docs'],
-        ['nb', '/no/docs']
-      ]
-    },
-    {
-      pattern: '/blog',
-      localized: [
-        ['en', '/blog'],
-        ['nb', '/no/blog']
-      ]
-    },
+    ...['pricing', 'privacy', 'terms', 'help', 'changelog', 'faq', 'docs', 'blog'].map(
+      (path) => ({
+        pattern: `/${path}`,
+        localized: [
+          ['en', `/${path}`],
+          ['nb', `/no/${path}`]
+        ]
+      })
+    ),
     ...['docs', 'blog'].map((path) => ({
       pattern: `/${path}/:path(.*)?`,
       localized: [

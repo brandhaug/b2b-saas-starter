@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test'
+import { waitForHydration } from './hydration'
 import { expect, signInWithPassword, test } from './authentication'
 import { hasLocalD1State } from '../src/lib/local-d1-state'
 
@@ -64,11 +64,3 @@ test('reopens a private conversation across tabs without a configured provider',
     page.getByText('Choose a saved conversation or start a new one.', { exact: true })
   ).toBeVisible()
 })
-
-async function waitForHydration(page: Page): Promise<void> {
-  // SSR shows saved-history loading before client hydration starts the socket.
-  // Use the existing shell readiness signal before asserting connected behavior.
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
-}

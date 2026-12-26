@@ -23,6 +23,7 @@ export const assistantConversations = sqliteTable(
     runAccessRevision: integer('run_access_revision').notNull().default(0),
     createdAt: isoCreatedAt(),
     deletedAt: text('deleted_at'),
+    cleanupAttemptedAt: integer('cleanup_attempted_at'),
     cleanedAt: text('cleaned_at')
   },
   (table) => [

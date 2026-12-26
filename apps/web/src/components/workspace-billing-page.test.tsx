@@ -1,3 +1,7 @@
+import { ApiTokenId, WebhookEndpointId, WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { Schema } from 'effect'
+import { billingResourceUsage } from '@/lib/billing-resource-usage'
+import { deferred } from '@/test/deferred'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import {
@@ -12,9 +16,14 @@ import {
   resourceEntitlement,
   seatUsage,
   ResourceSelection,
-  STARTER_PLAN
+  STARTER_PLAN,
+  planById
 } from '@b2b-saas-starter/capabilities/billing/plan-catalog'
 import { type BillingLifecycle } from '@b2b-saas-starter/capabilities/billing/billing'
+import { renderWithRouter } from '@/test/router-harness'
+import { purchaseIntent, purchaseReturnSearch } from '@/lib/purchase-intent'
+import { PurchaseConfirmation } from './purchase-confirmation'
+import { PurchasePage } from './purchase-page'
 import { WorkspaceBillingPage } from './workspace-billing-page'
 import {
   type ReconcileCheckout,
@@ -25,6 +34,7 @@ import { type SelectBillingResources } from './workspace-billing'
 
 const { save } = vi.hoisted(() => ({ save: vi.fn<SelectBillingResources>() }))
 const decodeSelection = Schema.decodeUnknownSync(ResourceSelection)
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control the directly imported billing operation outside its Worker runtime.
 vi.mock('@/lib/server/billing', async (importOriginal) => ({
   ...(await importOriginal<typeof BillingServer>()),
   selectBillingResourcesServerFn: save
@@ -38,17 +48,21 @@ function withSelection(
     ...data,
     resourceSelection: selected,
     resourceEntitlements: {
-      apiTokens: resourceEntitlement(
-        STARTER_PLAN,
-        'api_token',
-        data.apiTokens.map(({ id }) => id),
-        selected
+      apiTokens: billingResourceUsage(
+        resourceEntitlement(
+          STARTER_PLAN,
+          'api_token',
+          data.apiTokens.map(({ id }) => id),
+          selected
+        )
       ),
-      webhookEndpoints: resourceEntitlement(
-        STARTER_PLAN,
-        'webhook_endpoint',
-        data.webhookEndpoints.map(({ id }) => id),
-        selected
+      webhookEndpoints: billingResourceUsage(
+        resourceEntitlement(
+          STARTER_PLAN,
+          'webhook_endpoint',
+          data.webhookEndpoints.map(({ id }) => id),
+          selected
+        )
       )
     }
   }
@@ -73,7 +87,7 @@ function fixture(): WorkspaceBillingPayload {
     synchronization: { status: 'current', lastSyncedAt: null },
     lifecycle: {
       interval: null,
-      access: { planId: 'team', paid: true, reason: 'active', endsAt: null },
+      access: { planId: 'starter', paid: false, reason: 'canceled', endsAt: null },
       status: 'canceled',
       planId: 'starter',
       currentPeriodEnd: null,
@@ -83,12 +97,11 @@ function fixture(): WorkspaceBillingPayload {
     },
     resourceSelection: selection,
     resourceEntitlements: {
-      apiTokens: resourceEntitlement(STARTER_PLAN, 'api_token', tokens, selection),
-      webhookEndpoints: resourceEntitlement(
-        STARTER_PLAN,
-        'webhook_endpoint',
-        hooks,
-        selection
+      apiTokens: billingResourceUsage(
+        resourceEntitlement(STARTER_PLAN, 'api_token', tokens, selection)
+      ),
+      webhookEndpoints: billingResourceUsage(
+        resourceEntitlement(STARTER_PLAN, 'webhook_endpoint', hooks, selection)
       )
     },
     apiTokens: tokens.map((id) => ({ id, name: `Token ${id}` })),
@@ -158,17 +171,6 @@ async function renderBilling(
   }
 }
 
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
-
 function checkbox(name: string) {
   return screen.getByRole('checkbox', { name })
 }
@@ -204,6 +206,73 @@ function setVisibility(state: DocumentVisibilityState): void {
   document.dispatchEvent(new Event('visibilitychange'))
 }
 
+it.each(['month', 'year'] as const)(
+  'keeps the %s offer through workspace selection, confirmation and checkout',
+  async (interval) => {
+    const plan = planById('team')
+    const offer = {
+      ...plan,
+      providerPrice: plan.price,
+      annualProviderPrice: plan.annualPrice
+    }
+    const intent = purchaseIntent('team', interval)!
+    expect(intent).toEqual({ planId: 'team', interval })
+    const suffix = interval === 'year' ? '&interval=year' : ''
+    const page = await renderWithRouter(
+      <PurchasePage
+        purchase={{
+          plan: offer,
+          stripeConfigured: true,
+          emailVerificationRequired: false,
+          workspaces: [{ slug: 'starter-lab', name: 'Starter Lab' }]
+        }}
+        intent={intent}
+        email="owner@example.test"
+        turnstileSiteKey={null}
+      />,
+      { path: '/purchase', destinations: ['/workspaces/$workspaceSlug/billing'] }
+    )
+    const target = screen
+      .getByRole('button', { name: 'Starter Lab' })
+      .getAttribute('href')
+    expect(target).toBe(`/workspaces/starter-lab/billing?purchase=team${suffix}`)
+    expect(purchaseReturnSearch(intent)).toBe(`purchase=team${suffix}`)
+    page.unmount()
+    const checkout = vi.fn().mockRejectedValue(new Error('offline'))
+    await renderWithRouter(
+      <PurchaseConfirmation
+        workspaceSlug="starter-lab"
+        data={{
+          ...fixture(),
+          plans: [offer],
+          stripeConfigured: true,
+          pricingUnavailable: false
+        }}
+        intent={intent}
+        checkout={checkout}
+      />,
+      { path: '/workspaces/starter-lab/billing', destinations: ['/purchase'] }
+    )
+    screen.getByText(interval === 'year' ? '$144.00/seat/year' : '$12.00/seat/mo')
+    expect(
+      screen.getByRole('link', { name: 'Change workspace' }).getAttribute('href')
+    ).toBe(`/purchase?plan=team${suffix}`)
+    expect(checkout).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to checkout' }))
+    await screen.findByRole('alert')
+    expect(checkout).toHaveBeenCalledWith({
+      data: { planId: 'team', interval, workspaceSlug: 'starter-lab' }
+    })
+  }
+)
+
+it('rejects unrecognized purchase intervals', () => {
+  expect(purchaseIntent('team', 'week')).toBeNull()
+  expect(purchaseIntent('team', undefined)).toEqual({
+    planId: 'team',
+    interval: 'month'
+  })
+})
 describe('billing synchronization polling', () => {
   it('refreshes the payload while synchronization is pending and stops after it settles', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true })
@@ -299,13 +368,13 @@ describe('WorkspaceBillingPage route', () => {
       outcome: 'current',
       drift: []
     }))
-    await renderBilling(
-      { ...fixture(), stripeConfigured: true, viewer: { role: 'member' } },
-      { checkoutReturn: true, reconcileCheckoutReturn: reconcile }
-    )
-    await new Promise<void>((resolve) => {
-      setTimeout(resolve, 0)
+    await act(async () => {
+      await renderBilling(
+        { ...fixture(), stripeConfigured: true, viewer: { role: 'member' } },
+        { checkoutReturn: true, reconcileCheckoutReturn: reconcile }
+      )
     })
+    screen.getByText(/Contact an owner or admin/)
     expect(reconcile).not.toHaveBeenCalled()
   })
 
@@ -545,5 +614,3 @@ it.each(statuses)(
     }
   }
 )
-import { ApiTokenId, WebhookEndpointId, WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { Schema } from 'effect'

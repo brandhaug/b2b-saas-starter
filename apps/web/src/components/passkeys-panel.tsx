@@ -2,16 +2,7 @@ import { type UserId } from '@b2b-saas-starter/db/ids'
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { authClient } from '@/lib/auth-client'
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogTitle,
-  AlertDialogTrigger
-} from '@/components/ui/alert-dialog'
+import { AccountRowConfirmation } from '@/components/account-row-confirmation'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -127,36 +118,14 @@ export function PasskeysPanel({
                   void refetch()
                 }}
               />
-              <AlertDialog>
-                <AlertDialogTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      disabled={remove.pending}
-                      aria-label={m.remove_passkey_named({ name: row.label })}
-                    />
-                  }
-                >
-                  {m.action_remove()}
-                </AlertDialogTrigger>
-                <AlertDialogContent>
-                  <AlertDialogTitle>
-                    {m.remove_passkey_named({ name: row.label })}?
-                  </AlertDialogTitle>
-                  <AlertDialogDescription>
-                    {m.public_auth_remove_passkey_description()}
-                  </AlertDialogDescription>
-                  <AlertDialogFooter>
-                    <AlertDialogCancel>{m.common_cancel()}</AlertDialogCancel>
-                    <AlertDialogAction
-                      disabled={remove.pending}
-                      onClick={() => remove.run({ id: row.id })}
-                    >
-                      {m.remove_passkey_action()}
-                    </AlertDialogAction>
-                  </AlertDialogFooter>
-                </AlertDialogContent>
-              </AlertDialog>
+              <AccountRowConfirmation
+                name={m.remove_passkey_named({ name: row.label })}
+                trigger={m.action_remove()}
+                description={m.public_auth_remove_passkey_description()}
+                confirm={m.remove_passkey_action()}
+                pending={remove.pending}
+                onConfirm={() => remove.run({ id: row.id })}
+              />
             </li>
           ))}
         </ul>

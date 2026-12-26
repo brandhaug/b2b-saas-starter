@@ -1,10 +1,7 @@
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
-import {
-  readPluginBindingFailure,
-  type PluginBindingFailure
-} from '@b2b-saas-starter/capabilities/governance/plugin-binding-failure'
+import { rejectionOf } from '@/test/binding-rejection'
 import { describe, expect, it } from 'vite-plus/test'
-import { Option, Schema, Redacted } from 'effect'
+import { Redacted } from 'effect'
 
 import { webSsoBinding } from './sso-binding'
 
@@ -15,32 +12,6 @@ import { webSsoBinding } from './sso-binding'
  * session-gated endpoints. The rejection has to reach the capability as
  * "the store is unreachable", never as "the workspace refused".
  */
-
-const TaggedRejection = Schema.Struct({ _tag: Schema.String })
-const decodeTag = Schema.decodeUnknownOption(TaggedRejection)
-
-type BindingRejection = {
-  readonly tag: string
-  readonly failure: PluginBindingFailure
-}
-
-async function rejectionOf(call: () => Promise<void>): Promise<BindingRejection> {
-  try {
-    await call()
-    return {
-      tag: 'resolved',
-      failure: { refusedByWorkspace: false, reason: 'none' }
-    }
-  } catch (error) {
-    return {
-      tag: Option.match(decodeTag(error), {
-        onNone: () => 'untagged',
-        onSome: (rejection) => rejection._tag
-      }),
-      failure: readPluginBindingFailure(error)
-    }
-  }
-}
 
 const INPUT = {
   workspaceId: WorkspaceId.make('wrk_starter'),
@@ -59,6 +30,22 @@ const INPUT = {
 } satisfies Parameters<typeof webSsoBinding.create>[0]
 
 describe('webSsoBinding with no in-flight request', () => {
+  it('checks for request headers before reading registration or rotation secrets', async () => {
+    const clientSecret = Redacted.make('unused')
+    Redacted.wipeUnsafe(clientSecret)
+    const registration = await rejectionOf(() =>
+      webSsoBinding.create({ ...INPUT, clientSecret })
+    )
+    const rotation = await rejectionOf(() =>
+      webSsoBinding.update({
+        providerId: INPUT.providerId,
+        oidcCredentials: { clientId: INPUT.clientId, clientSecret }
+      })
+    )
+    expect(registration.tag).toBe('MissingRequestHeaders')
+    expect(rotation.tag).toBe('MissingRequestHeaders')
+  })
+
   it.each([
     {
       name: 'create classifies as unavailable',

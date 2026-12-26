@@ -65,18 +65,7 @@ export type MembershipForDeletion = {
   readonly billingBlocked?: boolean | undefined
 }
 
-/**
- * The ownership rule, pure. In order of precedence for one membership:
- *
- * 1. The user is the workspace's only member → `delete_workspace`. Whatever
- *    their role, nobody else is left to own it.
- * 2. The user is an owner and the only owner → `blocked_sole_owner`. Leaving
- *    would strand the other members without an owner; the organization plugin
- *    refuses that leave too, so the rule here is what the store enforces.
- * 3. Otherwise → `leave`. Other owners remain (or the user was never one).
- *
- * `canDelete` is the conjunction: one blocked workspace blocks the account.
- */
+/** A sole owner cannot leave a shared workspace because the remaining members would have no owner. */
 export function planAccountDeletion(
   memberships: ReadonlyArray<MembershipForDeletion>
 ): AccountDeletionPlan {

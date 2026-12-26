@@ -1,3 +1,4 @@
+import { type UserId } from '@b2b-saas-starter/db/ids'
 import { useWorkspaceView } from '@/lib/workspace-view'
 import { type Notification as CapabilityNotification } from '@b2b-saas-starter/capabilities/notifications/notification-feed'
 import { useQuery } from '@tanstack/react-query'
@@ -68,31 +69,25 @@ export type MarkNotificationsRead = (input: {
 const notificationPageSize = 50
 
 export function LiveNotifications({
+  actorUserId,
   workspaceSlug,
   fallback,
   listNotifications = listNotificationsServerFn,
   markRead = markNotificationsReadServerFn
 }: {
+  readonly actorUserId: UserId
   readonly workspaceSlug: string
   readonly fallback: ReadonlyArray<NotificationPreview>
   readonly listNotifications?: ListNotifications
   readonly markRead?: MarkNotificationsRead
 }) {
-  // The loader already rendered this list, so the SSR payload is fresh as of
-  // the moment this panel first mounted. Dating it (rather than leaving the
-  // default epoch-zero timestamp, which reads as instantly stale) keeps the
-  // panel from refetching what it just rendered. Lazy state reads the clock
-  // once, so the timestamp survives re-renders.
-  // oxlint-disable-next-line react/hook-use-state -- a mount timestamp, never set again; lazy state is the cheapest way to read the clock once
-  const [fallbackFetchedAt] = useState(Date.now)
   const { view, update } = useWorkspaceView()
   const filter = view.filter === 'unread' ? 'unread' : 'all'
 
   const { data, error, isFetching, refetch } = useQuery({
-    queryKey: notificationsQueryKey(workspaceSlug),
+    queryKey: notificationsQueryKey(actorUserId, workspaceSlug),
     queryFn: () => listNotifications({ data: { workspaceSlug } }),
     initialData: fallback,
-    initialDataUpdatedAt: fallbackFetchedAt,
     // Explicit rather than inherited from the router's client: the panel also
     // mounts under plain clients (previews, tests), and the SSR payload must
     // count as fresh there too.
@@ -117,19 +112,16 @@ export function LiveNotifications({
       // feeds the attention list. The refetch updates the panel immediately;
       // `router.invalidate()` refreshes the loader's count so the badge never
       // disagrees with the panel.
-      onSuccess: (_, ids) => {
+      onSuccess: (count) => {
         void refetch()
-        toast.success(m.notifications_marked_count({ count: ids.length }))
+        toast.success(m.notifications_marked_count({ count }))
       }
     }
   )
 
-  // A mark-read failure lands on the row (or, for “Mark all read”, just under
-  // the header) that produced it, and the next mark clears it — the shared
-  // keyed-failure hook on the id batch, instead of one alert pinned to the
-  // panel foot.
-  const { failure: failedMark, runWith: markRowsRead } =
-    useKeyedFailure<ReadonlyArray<string>>()
+  const { failure: failedMark, runWith: markRowsRead } = useKeyedFailure<
+    'all' | { readonly row: string }
+  >()
 
   const matching =
     filter === 'unread' ? data.filter((notification) => !notification.read) : data
@@ -169,7 +161,7 @@ export function LiveNotifications({
               type="button"
               variant="outline"
               disabled={mark.pending}
-              onClick={() => void markRowsRead(unread, () => mark.runAsync(unread))}
+              onClick={() => void markRowsRead('all', () => mark.runAsync(unread))}
             >
               {mark.pending ? <Spinner data-icon="inline-start" /> : null}
               {m.notifications_mark_all_read()}
@@ -211,6 +203,7 @@ export function LiveNotifications({
           </SelectGroup>
         </SelectContent>
       </Select>
+      {failedMark?.key === 'all' ? <ActionFeedback error={failedMark.message} /> : null}
       {visible.length === 0 ? (
         <Empty>
           <EmptyHeader>
@@ -223,32 +216,17 @@ export function LiveNotifications({
         </Empty>
       ) : (
         <>
-          {failedMark !== null && failedMark.key.length > 1 ? (
-            <ActionFeedback error={failedMark.message} />
-          ) : null}
           <ItemGroup variant="divided">
             {visible.map((notification) => (
-              /* One row shape at every width: the actions sit beside the
-                  copy while it fits, packed to the row's right edge
-                  (`ml-auto`) so a `Read` badge and a `New` + `Mark read`
-                  pair end at the same x, and take the full row width below
-                  `sm` (`max-sm:basis-full`), so a read row and an unread row
-                  stack the same way on a phone instead of two different
-                  squeezes. The copy clamps nowhere: a notification is the
-                  content, not chrome. URLs inside it show host and path, with
-                  the full message in the title: webhook failures embed the
-                  endpoint URL, which the schema allows to run to 2,048
-                  characters. */
               <Item key={notification.id} size="sm" className="items-start">
                 <ItemContent>
                   <ItemTitle>{notification.title}</ItemTitle>
                   <NotificationMessage message={notification.message} />
-                  {/* Mono tabular digits, the tables' timestamp convention. */}
                   <span className="font-mono text-xs text-muted-foreground tabular-nums">
                     {formatTimestamp(notification.createdAt)}
                   </span>
-                  {failedMark?.key.length === 1 &&
-                  failedMark.key[0] === notification.id ? (
+                  {failedMark?.key !== 'all' &&
+                  failedMark?.key.row === notification.id ? (
                     <ActionFeedback error={failedMark.message} />
                   ) : null}
                 </ItemContent>
@@ -263,7 +241,7 @@ export function LiveNotifications({
                         variant="ghost"
                         disabled={mark.pending}
                         onClick={() =>
-                          void markRowsRead([notification.id], () =>
+                          void markRowsRead({ row: notification.id }, () =>
                             mark.runAsync([notification.id])
                           )
                         }
@@ -297,7 +275,8 @@ export function LiveNotifications({
   )
 }
 
-/** The message with URLs shortened; the title restores it when that changed it. */
+// Webhook failures can embed a 2,048-character endpoint URL. Show the host
+// and path inline and keep the full message in the title.
 function NotificationMessage({ message }: { readonly message: string }) {
   const shortened = withDisplayUrls(message)
   return (

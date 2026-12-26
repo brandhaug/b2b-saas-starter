@@ -2,22 +2,10 @@
 import '@/test/qualified-session'
 // oxlint-disable-next-line import/no-unassigned-import -- Binds the seeded D1 the handlers read.
 import '@/test/seeded-worker-env'
-import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
+import { beforeEach, describe, expect, it } from 'vite-plus/test'
+import { actor } from '@/test/handler-session'
 import { loadNotificationPreferencesHandler } from './notification-preferences.effects'
 import { isNotificationKind } from './notification-preferences'
-import { fixtureSession } from '@/test/fixture-session'
-import type * as AuthModule from './auth'
-
-/**
- * The loader through its handler: the session gate is answered by the mock
- * with the fixture identity under test, and the seeded D1 answers.
- */
-const actor = vi.hoisted(() => ({ userId: 'usr_demo' }))
-
-vi.mock('./auth', async (importOriginal) => ({
-  ...(await importOriginal<typeof AuthModule>()),
-  requireRequestSession: async () => fixtureSession(actor)
-}))
 
 describe('loadNotificationPreferencesHandler', () => {
   beforeEach(() => {

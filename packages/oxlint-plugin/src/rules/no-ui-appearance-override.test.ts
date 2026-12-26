@@ -41,10 +41,18 @@ describe('starter/no-ui-appearance-override', () => {
   )
   rule.invalid(
     'checks conditional class composition',
-    `${button} export const view = <Button className={cn('w-full', active && 'md:font-bold', { 'border-0': pending })} />`,
+    `${button} export const view = <Button className={cn('w-full', active && 'md:font-bold')} />`,
     undefined,
     { filename: 'view.tsx' }
   )
+  for (const key of ['border', "'border-0'", "['border-0']"]) {
+    rule.invalid(
+      `checks object class key ${key} once`,
+      `${button} export const view = <Button className={cn({ ${key}: pending })} />`,
+      (messages) => assert.lengthOf(messages.split('\n'), 1),
+      { filename: 'view.tsx' }
+    )
+  }
   rule.invalid(
     'checks template text and arbitrary selectors',
     `${button} export const view = <Button className={\`w-full [&_svg]:text-primary \${extra}\`} />`,

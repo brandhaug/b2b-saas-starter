@@ -10,13 +10,11 @@ const PUBLISHER: Organization = { '@type': 'Organization', name: 'B2B SaaS Start
  * schema.org kind the page claims to be (`TechArticle` for docs); the rest is
  * the frontmatter each one carries.
  */
-export type ContentArticleNode = {
+type ContentArticleNode = {
   readonly '@type': 'TechArticle'
   readonly headline: string
   readonly description: string
   readonly keywords: string
-  readonly datePublished?: string
-  readonly author?: Organization
 }
 
 /**

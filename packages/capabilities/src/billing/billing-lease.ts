@@ -1,5 +1,5 @@
 import { type WorkspaceId } from '@b2b-saas-starter/db/ids'
-import { narrowFailure } from '@b2b-saas-starter/failure/narrowing'
+import { billingStoreUnavailable as stored } from './billing.ts'
 import { billingSynchronization } from '@b2b-saas-starter/db/schema/billing'
 import {
   batch,
@@ -19,15 +19,10 @@ export type BillingLease = {
   readonly workspaceId: WorkspaceId
   readonly owner: string
   readonly fence: number
-  readonly expiresAt: string
 }
 
 function billingFailure(reason: string) {
   return new CapabilityUnavailable({ capability: 'billing', reason })
-}
-
-function stored<A, E, R>(effect: Effect.Effect<A, E, R>) {
-  return effect.pipe(narrowFailure(() => billingFailure('billing_store_unavailable')))
 }
 
 /** Captures the database once; every invocation claims a distinct, durable owner. */
@@ -86,7 +81,7 @@ export const makeBillingLease = Effect.fn('Billing.makeLease')(function* () {
     if (row === undefined) {
       return yield* billingFailure('workspace_billing_busy')
     }
-    return { workspaceId, owner, fence: row.fence, expiresAt } satisfies BillingLease
+    return { workspaceId, owner, fence: row.fence } satisfies BillingLease
   })
 
   const release = Effect.fn('Billing.releaseLease')(function* (lease: BillingLease) {

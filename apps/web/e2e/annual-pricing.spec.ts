@@ -1,3 +1,4 @@
+import { waitForHydration } from './hydration'
 import { expect, test } from '@playwright/test'
 
 // Local provider-free evidence: annual totals must stay visibly illustrative.
@@ -5,15 +6,16 @@ test('public pricing labels annual example totals without a discount claim', asy
   page
 }, testInfo) => {
   await page.goto('/pricing')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
-  await expect(page.getByRole('heading', { name: 'Team', exact: true })).toBeVisible()
+  await waitForHydration(page)
+  const heading = page.getByRole('heading', { name: 'Team', exact: true })
+  await expect(heading).toBeVisible()
+  const team = heading.locator('../..')
   await page.getByRole('button', { name: 'Annual', exact: true }).click()
-  await expect(page.getByText('$144.00/seat/year', { exact: true })).toBeVisible()
-  await expect(
-    page.getByText('Catalog example price', { exact: false }).first()
-  ).toBeVisible()
+  await expect(team.getByText('$144.00/seat/year', { exact: true })).toBeVisible()
+  await expect(team.getByText('Catalog example price', { exact: true })).toBeVisible()
+  await expect(page.getByRole('main')).not.toContainText(
+    /\b(?:save|saves|saving|savings|discount|discounted|cheaper)\b|% (?:off|less)|months? free/i
+  )
   await page.screenshot({
     path: testInfo.outputPath('annual-pricing-desktop.png'),
     fullPage: true
@@ -24,5 +26,5 @@ test('public pricing labels annual example totals without a discount claim', asy
     fullPage: true
   })
   await page.getByRole('button', { name: 'Monthly', exact: true }).click()
-  await expect(page.getByText('$12.00/seat/mo', { exact: true })).toBeVisible()
+  await expect(team.getByText('$12.00/seat/mo', { exact: true })).toBeVisible()
 })

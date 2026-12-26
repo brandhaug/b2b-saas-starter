@@ -1,7 +1,6 @@
 import { WEBHOOK_EVENT_TYPES } from '@b2b-saas-starter/capabilities/developer-platform/webhook-events'
 import { type WebhookEventType } from '@b2b-saas-starter/capabilities/developer-platform/webhook-endpoints'
-import { useState } from 'react'
-import { useForm } from '@tanstack/react-form'
+import { useSecretCreationForm } from './use-secret-creation-form'
 
 import { CheckboxSetField } from '@/components/checkbox-set-field'
 import { FormTextField } from '@/components/form-text-field'
@@ -10,10 +9,9 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { FormSubmitButton } from '@/components/form-submit-button'
 import {
   createWebhookEndpointServerFn,
+  type CreateWebhookInput,
   type RevealedWebhookEndpoint
 } from '@/lib/server/webhooks'
-import { useServerCall } from '@/hooks/use-server-call'
-import { useServerAction } from '@/hooks/use-server-action'
 import { Button } from '@/components/ui/button'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
@@ -34,18 +32,8 @@ function validateUrl(value: string): string | undefined {
   return
 }
 
-/**
- * The one server call this form makes, as a port. Injected rather than imported
- * at the call site so a test drives the form with a real function of this shape
- * instead of replacing the module it lives in. The default is the production
- * server function, so every caller but a test passes nothing.
- */
 export type CreateWebhookEndpoint = (input: {
-  readonly data: {
-    readonly workspaceSlug: string
-    readonly url: string
-    readonly events: ReadonlyArray<string>
-  }
+  readonly data: CreateWebhookInput
 }) => Promise<RevealedWebhookEndpoint>
 
 export function WebhookForm({
@@ -57,75 +45,17 @@ export function WebhookForm({
   readonly onCreated?: (created: RevealedWebhookEndpoint) => void | Promise<void>
   readonly createEndpoint?: CreateWebhookEndpoint
 }) {
-  const callServerFn = useServerCall()
-  const [created, setCreated] = useState<{
-    readonly value: RevealedWebhookEndpoint
-    readonly refresh: 'needed' | 'complete'
-  } | null>(null)
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  const refreshAction = useServerAction(
-    async (value: RevealedWebhookEndpoint) => onCreated?.(value),
-    {
-      failureMessage: m.shell_error(),
-      invalidate: false,
-      identityKey: workspaceSlug
-    }
-  )
-  const form = useForm({
+  const { form, created, submitError, submit, refreshPending } = useSecretCreationForm({
+    workspaceSlug,
+    onCreated,
     defaultValues: DEFAULT_VALUES,
-    onSubmit: async ({ value }) => {
-      setSubmitError(null)
-      // The server function rejects when the capability or the SSRF guard
-      // fails. `callServerFn` moves that rejection into the error channel
-      // as a display message, so the failure path is a value not a try/catch.
-      const outcome = await callServerFn(
-        () =>
-          createEndpoint({
-            data: {
-              workspaceSlug,
-              url: value.url,
-              events: value.events
-            }
-          }),
-        m.webhook_create_failed()
-      )
-
-      if (!outcome.ok) {
-        setSubmitError(outcome.message)
-        return
-      }
-      // No toast: the inline ok alert below carries the created endpoint
-      // and its signing secret — the corner copy would say less.
-      setCreated({ value: outcome.value, refresh: 'needed' })
-      await refresh(outcome.value)
-    }
+    failureMessage: m.webhook_create_failed(),
+    create: (value) =>
+      createEndpoint({ data: { workspaceSlug, url: value.url, events: value.events } })
   })
 
-  async function refresh(value: RevealedWebhookEndpoint) {
-    const outcome = await refreshAction.runAsync(value)
-    setCreated({ value, refresh: outcome.ok ? 'complete' : 'needed' })
-    setSubmitError(outcome.ok ? null : outcome.message)
-    if (outcome.ok) {
-      form.reset()
-    }
-  }
-
   return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault()
-        event.stopPropagation()
-        if (form.state.isSubmitting || refreshAction.pending) {
-          return
-        }
-        if (created?.refresh === 'needed') {
-          void refresh(created.value)
-        } else {
-          void form.handleSubmit()
-        }
-      }}
-      className="grid gap-4"
-    >
+    <form onSubmit={submit} className="grid gap-4">
       <form.Field
         name="url"
         validators={{ onChange: ({ value }) => validateUrl(value) }}
@@ -162,12 +92,8 @@ export function WebhookForm({
         )}
       </form.Field>
 
-      {created?.refresh === 'needed' ? (
-        <Button
-          type="button"
-          disabled={refreshAction.pending}
-          onClick={() => void refresh(created.value)}
-        >
+      {created?.needsRefresh ? (
+        <Button type="submit" formNoValidate disabled={refreshPending}>
           {m.retry_action()}
         </Button>
       ) : (

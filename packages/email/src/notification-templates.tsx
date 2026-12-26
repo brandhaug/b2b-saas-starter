@@ -5,14 +5,9 @@ import { DEFAULT_LOCALE, type Locale } from '@b2b-saas-starter/i18n/locale'
 import { ActionLink, EmailLayout } from './templates.tsx'
 
 /**
- * What every notification email is rendered from. The Notification's own
- * `title` and `message` are the body; the kind picks the template, which adds
- * the preview line, heading, and the sentence that says why this email exists.
- * `kindLabel` is the kind's shared localized copy, so the subject, the email
- * heading, and the preview line all use the same words the preferences UI uses.
- * `preferencesUrl` is the unsubscribe link: it lands
- * on the signed-in `/account/notifications` page with the kind preselected,
- * so one click turns that kind off without touching the rest.
+ * The subject and preview use the notification title. The heading uses
+ * the localized kind label. Preferences require sign-in and open with
+ * this kind selected so the recipient can unsubscribe from it alone.
  */
 export type NotificationEmailProps = {
   readonly kindLabel: string
@@ -154,7 +149,7 @@ export function NotificationEmail({
   )
 }
 
-/** One line of the digest: what happened, where, and the app link for it. */
+/** One line of the digest: what happened and where. */
 export type DigestItem = {
   /** The Notification's id; unique within one digest, so it keys the row. */
   readonly id: string

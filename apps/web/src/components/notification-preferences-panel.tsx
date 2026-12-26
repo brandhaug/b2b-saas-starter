@@ -54,10 +54,6 @@ export function NotificationPreferencesPanel({
     { failureMessage: m.notification_preference_save_failed() }
   )
 
-  function select(row: NotificationPreferenceRow, channel: NotificationChannel) {
-    action.run({ kind: row.kind, channel })
-  }
-
   return (
     <div className="grid gap-4">
       <ActionFeedback error={action.error} />
@@ -91,11 +87,11 @@ export function NotificationPreferencesPanel({
                 <p className="text-sm text-muted-foreground">{row.description}</p>
               </div>
               <RadioGroup<NotificationChannel>
-                aria-label={`${row.label} email channel`}
+                aria-label={m.notification_email_channel({ kind: row.label })}
                 name={`channel-${row.kind}`}
                 value={value}
                 disabled={action.pending}
-                onValueChange={(next) => select(row, next)}
+                onValueChange={(channel) => action.run({ kind: row.kind, channel })}
                 className="flex flex-wrap gap-3"
               >
                 {channels().map((channel) => (

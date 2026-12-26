@@ -8,6 +8,7 @@ import {
   type TableViewField
 } from './table-view'
 
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Control request locale and time zone without a browser session.
 vi.mock('./i18n', () => ({ presentationSettings: () => ({ timeZone: zone.value }) }))
 const zone = vi.hoisted(() => ({ value: 'UTC' }))
 

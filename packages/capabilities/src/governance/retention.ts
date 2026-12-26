@@ -1,4 +1,4 @@
-import { Context, type Effect, Schema } from 'effect'
+import { Context, type Effect, Schema, Record } from 'effect'
 import { type CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
 
 export const RetentionPolicy = Schema.Struct({
@@ -53,26 +53,7 @@ export const RetentionRecordClass = Schema.Literals([
 ])
 export type RetentionRecordClass = typeof RetentionRecordClass.Type
 
-export const RetentionCounts = Schema.Struct({
-  audit: Schema.Finite,
-  notifications: Schema.Finite,
-  invitations: Schema.Finite,
-  sessions: Schema.Finite,
-  verification: Schema.Finite,
-  api_tokens: Schema.Finite,
-  exports: Schema.Finite,
-  billing_events: Schema.Finite,
-  email_deliveries: Schema.Finite,
-  oauth_tokens: Schema.Finite,
-  webhooks: Schema.Finite,
-  export_secrets: Schema.Finite,
-  webhook_secrets: Schema.Finite,
-  email_unresolved: Schema.Finite,
-  oauth_assertions: Schema.Finite,
-  billing_checkouts: Schema.Finite,
-  billing_notices: Schema.Finite,
-  personal_data_exports: Schema.Finite
-})
+export const RetentionCounts = Schema.Record(RetentionRecordClass, Schema.Finite)
 export type RetentionCounts = typeof RetentionCounts.Type
 
 export const RetentionRuleResult = Schema.Struct({
@@ -122,25 +103,9 @@ export class Retention extends Context.Service<Retention, RetentionService>()(
   '@b2b-saas-starter/capabilities/Retention'
 ) {}
 
+const zeros = Schema.decodeUnknownSync(RetentionCounts)(
+  Record.fromIterableWith(RetentionRecordClass.literals, (key) => [key, 0])
+)
 export function emptyCounts(): RetentionCounts {
-  return {
-    audit: 0,
-    notifications: 0,
-    invitations: 0,
-    sessions: 0,
-    verification: 0,
-    api_tokens: 0,
-    exports: 0,
-    billing_events: 0,
-    email_deliveries: 0,
-    oauth_tokens: 0,
-    webhooks: 0,
-    export_secrets: 0,
-    webhook_secrets: 0,
-    email_unresolved: 0,
-    oauth_assertions: 0,
-    billing_checkouts: 0,
-    billing_notices: 0,
-    personal_data_exports: 0
-  }
+  return { ...zeros }
 }

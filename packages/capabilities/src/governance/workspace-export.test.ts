@@ -49,8 +49,6 @@ describe('signed download links', () => {
       expect(yield* verify({ exportId: 'exp_2' })).toBe(false)
       expect(yield* verify({ downloadSecret: 'other' })).toBe(false)
       expect(yield* verify({ signature: 'abc' })).toBe(false)
-      // Already past: the link's own expiry is before `now`.
-      expect(yield* verify({ expires: 1000 })).toBe(false)
       expect(yield* verify({ expires: Number.NaN })).toBe(false)
     })
   )
@@ -82,6 +80,25 @@ describe('signed download links', () => {
           /^\/exports\/exp_1\/download\?expires=\d+&signature=[0-9a-f]{64}$/
         )
 
+        const params = new URL(link.value.path, 'https://api.test').searchParams
+        expect(
+          yield* verifyWorkspaceExportDownload({
+            downloadSecret: 'secret',
+            exportId: record.id,
+            expires: Number(params.get('expires')),
+            signature: params.get('signature') ?? '',
+            now: DateTime.makeUnsafe(link.value.expiresAt)
+          })
+        ).toBe(false)
+        expect(
+          Option.isNone(
+            yield* issueWorkspaceExportDownloadLink({
+              downloadSecret: 'secret',
+              record: { ...record, expiresAt: '2026-08-25T10:00:00.999Z' },
+              now
+            })
+          )
+        ).toBe(true)
         const almostGone = yield* issueWorkspaceExportDownloadLink({
           downloadSecret: 'secret',
           record: { ...record, expiresAt: '2026-08-25T10:05:00.000Z' },

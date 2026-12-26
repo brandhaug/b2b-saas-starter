@@ -2,6 +2,7 @@ import { type CreatedWorkspace } from '@b2b-saas-starter/capabilities/governance
 import { type Workspace } from '@b2b-saas-starter/capabilities/governance/workspace-identity'
 import { createServerFn } from '@tanstack/react-start'
 import { Schema } from 'effect'
+import { WorkspaceName } from '../workspace-name'
 
 /**
  * Creation starts from the signed-in user's directory, before a workspace
@@ -12,8 +13,8 @@ import { Schema } from 'effect'
 // enforces uniqueness on top of it.
 const WORKSPACE_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/
 
-const CreateWorkspaceInput = Schema.Struct({
-  name: Schema.NonEmptyString.check(Schema.isMaxLength(80)),
+export const CreateWorkspaceInput = Schema.Struct({
+  name: WorkspaceName,
   slug: Schema.NonEmptyString.check(Schema.isPattern(WORKSPACE_SLUG_PATTERN)).check(
     Schema.isMinLength(3)
   )
@@ -21,7 +22,7 @@ const CreateWorkspaceInput = Schema.Struct({
 
 const RenameWorkspaceInput = Schema.Struct({
   workspaceSlug: Schema.NonEmptyString,
-  name: Schema.NonEmptyString.check(Schema.isMaxLength(80))
+  name: WorkspaceName
 })
 
 const DeleteWorkspaceInput = Schema.Struct({
@@ -38,9 +39,6 @@ export const createWorkspaceServerFn = createServerFn({ method: 'POST' })
     const { createWorkspaceHandler } = await import('./workspace-lifecycle.effects')
     return createWorkspaceHandler(data)
   })
-
-// Rename and delete ARE workspace-scoped: the settings route resolves the
-// workspace and the permission gates prove the actor may touch it.
 
 export const renameWorkspaceServerFn = createServerFn({ method: 'POST' })
   .validator(Schema.decodeUnknownSync(RenameWorkspaceInput))

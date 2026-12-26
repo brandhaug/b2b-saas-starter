@@ -3,7 +3,7 @@ import { walkKeysetPages } from '@b2b-saas-starter/capabilities/internal/keyset-
 import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { expect, layer } from '@effect/vitest'
 import { Effect, Schema } from 'effect'
-import { ApiHandler, jsonBody, seededApi } from './test-utils.ts'
+import { send, jsonBody, seededApi } from './test-utils.ts'
 
 /**
  * The REST paging contract, end to end over the worker's web handler
@@ -22,10 +22,6 @@ const PageBody = Schema.Struct({
 
 function get(path: string): Request {
   return new Request(`https://api.test${path}`, { headers: bearer })
-}
-
-function send(request: Request) {
-  return Effect.flatMap(ApiHandler, (handler) => Effect.promise(() => handler(request)))
 }
 
 /** Walks one endpoint cursor-to-cursor, collecting item ids. */
@@ -142,14 +138,22 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('REST list paging', (it) => 
 
   it.effect('an out-of-range limit clamps instead of failing', () =>
     Effect.gen(function* () {
-      for (const limit of ['0', '-5', '999999']) {
+      for (const limit of ['0', '-5']) {
         const response = yield* send(
           get(`/workspaces/starter-lab/notifications?limit=${limit}`)
         )
         expect(response.status).toBe(200)
         const page = yield* jsonBody(response, PageBody)
-        expect(page.items.length).toBeGreaterThan(0)
+        expect(page.items).toEqual([{ id: 'not_email' }])
+        expect(page.nextCursor).not.toBeNull()
       }
+      const response = yield* send(
+        get('/workspaces/starter-lab/notifications?limit=999999')
+      )
+      expect(response.status).toBe(200)
+      const page = yield* jsonBody(response, PageBody)
+      expect(page.items).toHaveLength(8)
+      expect(page.nextCursor).toBeNull()
     })
   )
 

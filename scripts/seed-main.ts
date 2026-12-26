@@ -35,10 +35,6 @@ type SeedTarget =
   | { readonly kind: 'local' }
   | { readonly kind: 'remote'; readonly database: string }
 
-// Script flags, parsed once: `--remote` with `--database=<d1 name>` targets a
-// deployed D1, `--print` writes the SQL to stdout instead of executing it.
-// parseArgs is strict, so unknown flags and a `--database` without a value
-// fail here — before the fixture is built or the SQL file is written.
 const { values: args } = parseArgs({
   options: {
     print: { type: 'boolean', default: false },
@@ -91,7 +87,6 @@ function writeAndExecute(sql: string) {
       )
     )
     const code = yield* Effect.callback<number>((resume) => {
-      // The wrangler bin of the root workspace's own node_modules.
       const wranglerBin = fileURLToPath(
         new URL('../node_modules/.bin/wrangler', import.meta.url)
       )
@@ -117,6 +112,4 @@ const program = Effect.promise(() => hashPassword(DEMO_USER_PASSWORD)).pipe(
   Effect.flatMap(writeAndExecute)
 )
 
-// Script entrypoint: the top-level await is what makes a failed seed reject
-// and exit the process non-zero. There is no enclosing Effect to yield in.
 await Effect.runPromise(program)

@@ -28,12 +28,6 @@ export type Notification = Omit<NotificationSchemaType, 'event'> & {
   readonly event?: SystemNotificationEvent | undefined
 }
 
-/** The wire input of `markRead`: the unread ids the actor is marking read. */
-export const MarkNotificationsReadInput = Schema.Struct({
-  ids: Schema.Array(Schema.String)
-})
-export type MarkNotificationsReadInput = typeof MarkNotificationsReadInput.Type
-
 /**
  * What a producer hands `create`. Identity-keyed by `workspaceId` rather than
  * read off `WorkspaceContext`, because the background worker is a producer
@@ -94,7 +88,7 @@ export type NotifyWorkspaceOwnersInput = {
 }
 
 /**
- * A workspace-owner notification, prepared but not yet committed.
+ * One or more notifications, prepared but not yet committed.
  *
  * `writes` are D1 statements the producer puts in its own batch, so the rows
  * land with the transition or not at all.
@@ -102,7 +96,7 @@ export type NotifyWorkspaceOwnersInput = {
  * `publish` is the email fan-out and nothing else. It runs only after the
  * write has committed, and never writes a row itself.
  */
-export type PreparedWorkspaceOwnerNotifications = {
+export type PreparedNotifications = {
   readonly writes: ReadonlyArray<BatchStatement>
   readonly publish: Effect.Effect<void>
 }
@@ -235,10 +229,15 @@ export type NotificationFeedInterface = {
     input: NotifyWorkspaceOwnersInput
   ) => Effect.Effect<void, CapabilityUnavailable>
 
+  readonly prepareRecipient: (
+    input: NotifyUserInput & { readonly workspaceId: WorkspaceId },
+    condition: SQL
+  ) => Effect.Effect<PreparedNotifications, CapabilityUnavailable>
+
   readonly prepareWorkspaceOwners: (
     input: NotifyWorkspaceOwnersInput,
     condition?: SQL
-  ) => Effect.Effect<PreparedWorkspaceOwnerNotifications, CapabilityUnavailable>
+  ) => Effect.Effect<PreparedNotifications, CapabilityUnavailable>
 
   /** The instant-email consumer's read. */
   readonly loadForEmail: (

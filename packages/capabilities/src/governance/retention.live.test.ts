@@ -291,6 +291,7 @@ describe('retention on D1', { timeout: 30_000 }, () => {
           yield* insert(d1, 'workspace_invitations', {
             ...invitation,
             id: 'expired-pending',
+            email: 'expired@example.test',
             status: 'pending'
           })
           yield* insert(d1, 'workspace_invitations', {

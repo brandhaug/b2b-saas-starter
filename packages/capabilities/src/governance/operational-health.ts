@@ -48,7 +48,7 @@ export const LiveOperationalHealth = Layer.effect(
         const recentEmailFailures = yield* count(
           `SELECT count(*) AS count FROM email_deliveries
            WHERE accepted_at IS NULL AND updated_at >= ?
-           AND reason IN ('transport_unavailable', 'provider_rejected', 'timeout')`,
+           AND reason IN ('transport_unavailable', 'provider_rejected', 'timeout', 'acceptance_unknown')`,
           DateTime.formatIso(DateTime.makeUnsafe(now - 300_000))
         )
         const pendingEmail = yield* count(

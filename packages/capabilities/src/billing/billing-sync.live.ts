@@ -16,12 +16,12 @@ import {
   billingSynchronization,
   workspaceSubscriptions
 } from '@b2b-saas-starter/db/schema/billing'
-import { workspaceMembers, workspaces } from '@b2b-saas-starter/db/schema/workspaces'
+import { workspaces } from '@b2b-saas-starter/db/schema/workspaces'
 import { Database } from '@b2b-saas-starter/db/service'
 import { DateTime, Effect, type Redacted, Schema } from 'effect'
 import { type HttpClient } from 'effect/http'
 import { annotateWideEvent } from '@b2b-saas-starter/logger'
-import { and, asc, count, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
+import { and, asc, eq, inArray, isNull, lte, ne, or, sql } from 'drizzle-orm'
 import {
   completedProviderEventStatus,
   failureStatus,
@@ -40,6 +40,7 @@ import { billingConfigured, type BillingOptions } from './billing-config.ts'
 import { resolveBillingState, type PaymentEvidence } from './billing-state.ts'
 import {
   billingRetryDelayMinutes,
+  recordBillingFailure,
   providerEventRowIn,
   type makeBillingSyncStore
 } from './billing-sync-store.ts'
@@ -53,7 +54,8 @@ import {
   searchStripeCustomersByWorkspace,
   updateStripeSubscriptionItemQuantity
 } from './stripe.ts'
-import { billableSeatQuantity } from './plan-catalog.ts'
+import { bestEffort } from '../internal/best-effort.ts'
+import { billableSeatQuantity, planById } from './plan-catalog.ts'
 
 /**
  * How many workspaces one bounded pass may reconcile after its unresolved
@@ -86,28 +88,23 @@ type ProvideHttpClient = <A, E, R>(
   effect: Effect.Effect<A, E, R>
 ) => Effect.Effect<A, E, Exclude<R, HttpClient.HttpClient>>
 
+type Synchronization = {
+  readonly result: ReconcileResult
+  /** A committed event can coexist with a checkout that still needs repair. */
+  readonly eventOutcome: ProcessProviderEventResult['outcome']
+}
+
 /** All background billing paths share authoritative reads and one atomic commit. */
 export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization')(
   function* (
     options: BillingOptions,
     store: Effect.Success<ReturnType<typeof makeBillingSyncStore>>,
-    provideHttp: ProvideHttpClient
+    provideHttp: ProvideHttpClient,
+    members: (workspaceId: WorkspaceId) => Effect.Effect<number, CapabilityUnavailable>
   ) {
     const db = yield* Database
     const audit = yield* AuditEventLog
     const unavailable = billingStoreUnavailable
-
-    const members = Effect.fn('Billing.countBillableMembers')(function* (
-      workspaceId: WorkspaceId
-    ) {
-      const rows = yield* unavailable(
-        db
-          .select({ value: count() })
-          .from(workspaceMembers)
-          .where(eq(workspaceMembers.workspaceId, workspaceId))
-      )
-      return rows[0]?.value ?? 0
-    })
 
     const providerKey = Effect.fn('Billing.requireProvider')((): Effect.Effect<
       Redacted.Redacted<string>,
@@ -137,11 +134,7 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
       input: ProcessProviderEventInput | undefined,
       reason: string | undefined,
       recovery: ReconcileWorkspaceInput['recovery']
-    ): Effect.fn.Return<
-      { readonly result: ReconcileResult; readonly duplicate: boolean },
-      CapabilityUnavailable,
-      HttpClient.HttpClient
-    > {
+    ): Effect.fn.Return<Synchronization, CapabilityUnavailable, HttpClient.HttpClient> {
       yield* annotateWideEvent({ workspaceId, stripeEventId: input?.providerEventId })
       const secretKey = yield* providerKey()
       return yield* store.leases.withLease(workspaceId, (lease) =>
@@ -152,8 +145,8 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
           ) {
             return {
               result: { workspaceId, outcome: 'current', drift: [] },
-              duplicate: true
-            } satisfies { result: ReconcileResult; duplicate: boolean }
+              eventOutcome: 'duplicate'
+            } satisfies Synchronization
           }
           yield* store.begin(lease, input)
           const synchronize = Effect.gen(function* () {
@@ -162,22 +155,23 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
               return yield* conflict('unknown_workspace')
             }
             const hint = input?.subscription
+            const linkedCustomerId = before.subscription?.stripeCustomerId
             if (
-              before.customerId !== null &&
+              linkedCustomerId !== undefined &&
               hint?.customerId !== undefined &&
-              before.customerId !== hint.customerId
+              linkedCustomerId !== hint.customerId
             ) {
               return yield* conflict('customer_ownership_mismatch')
             }
             if (
               recovery?.customerId !== undefined &&
-              before.customerId !== null &&
-              recovery.customerId !== before.customerId
+              linkedCustomerId !== undefined &&
+              recovery.customerId !== linkedCustomerId
             ) {
               return yield* conflict('customer_ownership_mismatch')
             }
             let customerId =
-              before.customerId ?? hint?.customerId ?? recovery?.customerId
+              linkedCustomerId ?? hint?.customerId ?? recovery?.customerId
             if (customerId === undefined && hint?.subscriptionId !== undefined) {
               const subscription = yield* retrieveStripeSubscription({
                 secretKey,
@@ -217,6 +211,18 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
                 return error
               })
             )
+            const pendingCheckout = store
+              .fail(lease, 'checkout_pending', false, input)
+              .pipe(
+                Effect.as({
+                  result: {
+                    workspaceId,
+                    outcome: 'delayed',
+                    drift: ['checkout_pending']
+                  },
+                  eventOutcome: 'delayed'
+                } satisfies Synchronization)
+              )
             customerId = checkout.customerId
             if (customerId === undefined) {
               if (input !== undefined) {
@@ -244,22 +250,14 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
                 ])
                 return {
                   result: { workspaceId, outcome: 'current', drift: [] },
-                  duplicate: false
-                } satisfies { result: ReconcileResult; duplicate: boolean }
+                  eventOutcome: 'applied'
+                } satisfies Synchronization
               }
               // An interrupted initial checkout has no confirmed customer yet.
               // Search is eventually consistent; an empty result permits no new write,
               // but it is still an unresolved handoff. Record the delayed failure so
               // the first unresolved time and retry deadline survive the 23-hour claim.
-              yield* store.fail(lease, 'checkout_pending', false, input)
-              return {
-                result: {
-                  workspaceId,
-                  outcome: 'delayed',
-                  drift: ['checkout_pending']
-                },
-                duplicate: false
-              } satisfies { result: ReconcileResult; duplicate: boolean }
+              return yield* pendingCheckout
             }
             const customer = yield* retrieveStripeCustomer({ secretKey, customerId })
             if (
@@ -321,44 +319,36 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
               // A still-open checkout has no verified entitlement yet. Keep the
               // stored plan untouched and retain the first unresolved timestamp
               // until the claim is completed or authoritatively expires.
-              yield* store.fail(lease, 'checkout_pending', false, input)
-              return {
-                result: {
-                  workspaceId,
-                  outcome: 'delayed',
-                  drift: ['checkout_pending']
-                },
-                duplicate: false
-              } satisfies { result: ReconcileResult; duplicate: boolean }
+              return yield* pendingCheckout
             }
-            let desiredQuantity = 0
+            const { subscription } = decision
+            const perSeat =
+              planById(subscription.subscribedPlanId).pricing === 'per_seat'
+            let desiredQuantity = subscription.seatQuantity
+            let latestDesired = subscription.seatQuantity
             let repairedProvider = false
-            if (decision.subscription.subscriptionItemId !== null) {
+            if (perSeat && subscription.subscriptionItemId !== null) {
               desiredQuantity = billableSeatQuantity(yield* members(workspaceId))
-              if (decision.subscription.seatQuantity !== desiredQuantity) {
+              if (subscription.seatQuantity !== desiredQuantity) {
                 yield* updateStripeSubscriptionItemQuantity({
                   secretKey,
-                  subscriptionItemId: decision.subscription.subscriptionItemId,
+                  subscriptionItemId: subscription.subscriptionItemId,
                   quantity: desiredQuantity,
                   idempotencyKey: `billing-seats:${workspaceId}:${lease.fence}:${desiredQuantity}`
                 })
                 repairedProvider = true
               }
+              // Membership can change while Stripe acknowledges the write.
+              latestDesired = billableSeatQuantity(yield* members(workspaceId))
             }
             const acknowledged = {
               ...decision,
-              verified:
-                decision.verified &&
-                (!checkout.pending || decision.subscription.subscriptionId !== null),
-              subscription: { ...decision.subscription, seatQuantity: desiredQuantity }
-            }
-            let latestDesired = 0
-            if (decision.subscription.subscriptionItemId !== null) {
-              latestDesired = billableSeatQuantity(yield* members(workspaceId))
+              subscription: { ...subscription, seatQuantity: desiredQuantity }
             }
             const drift = yield* store.commit(
               lease,
               before,
+              previous,
               acknowledged,
               latestDesired,
               input,
@@ -373,8 +363,8 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
               yield* store.fail(lease, 'checkout_pending', false)
               return {
                 result: { workspaceId, outcome: 'delayed', drift },
-                duplicate: false
-              } satisfies { result: ReconcileResult; duplicate: boolean }
+                eventOutcome: 'applied'
+              } satisfies Synchronization
             }
             if (repairedProvider && !drift.includes('seat_quantity')) {
               drift.push('seat_quantity')
@@ -389,42 +379,48 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
               stripeEventId: input?.providerEventId,
               billingOutcome: outcome,
               billingDriftCount: drift.length,
-              billingLifecycleStatus: decision.lifecycleStatus
+              billingLifecycleStatus: subscription.status
             })
-            return { result: { workspaceId, outcome, drift }, duplicate: false }
+            return {
+              result: { workspaceId, outcome, drift },
+              eventOutcome: 'applied'
+            } satisfies Synchronization
           })
           return yield* synchronize.pipe(
             Effect.catchTag('BillingSyncConflict', (error) =>
               store.fail(lease, error.reason, true, input).pipe(
                 Effect.as({
                   result: { workspaceId, outcome: 'conflict', drift: [error.reason] },
-                  duplicate: false
-                } satisfies { result: ReconcileResult; duplicate: boolean })
+                  eventOutcome: 'conflict'
+                } satisfies Synchronization)
               )
             ),
             Effect.tapError((error) =>
-              store.fail(lease, error.reason, false, input).pipe(
-                // If this invocation lost its lease, the successor owns failure state.
-                Effect.catchTag('CapabilityUnavailable', () => Effect.void)
-              )
+              recordBillingFailure(store.fail(lease, error.reason, false, input))
             )
           )
         })
       )
     }, provideHttp)
 
+    const existingWorkspace = Effect.fn('Billing.existingWorkspace')(function* (
+      workspaceId: WorkspaceId
+    ) {
+      const rows = yield* unavailable(
+        db
+          .select({ id: workspaces.id })
+          .from(workspaces)
+          .where(eq(workspaces.id, workspaceId))
+          .limit(1)
+      )
+      return rows[0]?.id
+    })
+
     const resolveWorkspace = Effect.fn('Billing.resolveProviderWorkspace')(function* (
       input: ProcessProviderEventInput
     ) {
       if (input.workspaceId !== undefined) {
-        const rows = yield* unavailable(
-          db
-            .select({ id: workspaces.id })
-            .from(workspaces)
-            .where(eq(workspaces.id, input.workspaceId))
-            .limit(1)
-        )
-        return rows[0]?.id
+        return yield* existingWorkspace(input.workspaceId)
       }
       const conditions = []
       if (input.subscription?.customerId !== undefined) {
@@ -474,14 +470,7 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
       if (workspaceId === undefined) {
         return
       }
-      const rows = yield* unavailable(
-        db
-          .select({ id: workspaces.id })
-          .from(workspaces)
-          .where(eq(workspaces.id, workspaceId))
-          .limit(1)
-      )
-      return rows[0]?.id
+      return yield* existingWorkspace(workspaceId)
     })
 
     const processProviderEvent = Effect.fn('Billing.processProviderEvent')(function* (
@@ -501,37 +490,42 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
       yield* store.recordEvent(input, null)
       const workspaceId = yield* resolveWorkspace(input).pipe(
         Effect.tapError((error) =>
-          Effect.gen(function* () {
-            const now = yield* DateTime.now
-            const evidence = yield* store.event(input.providerEventId)
-            // This statement is the routing attempt and its failure together;
-            // a row another invocation completed meanwhile refuses both.
-            yield* unavailable(
-              db
-                .update(billingProviderEvents)
-                .set({
-                  status: failureStatus(false),
-                  failureReason: error.reason,
-                  attemptCount: sql`${billingProviderEvents.attemptCount} + 1`,
-                  updatedAt: DateTime.formatIso(now)
-                })
-                .where(
-                  providerEventRowIn(input.providerEventId, providerEventFailureSources)
-                )
-            )
-            let unresolvedMs = 0
-            if (evidence !== undefined) {
-              unresolvedMs =
-                DateTime.toEpochMillis(now) - Date.parse(evidence.receivedAt)
-            }
-            yield* annotateWideEvent({
-              stripeEventId: input.providerEventId,
-              billingOutcome: 'routing_failed',
-              billingFailureReason: error.reason,
-              billingUnresolvedMs: unresolvedMs,
-              ...(unresolvedMs >= 900_000 && { billingTerminalFailure: true })
+          recordBillingFailure(
+            Effect.gen(function* () {
+              const now = yield* DateTime.now
+              const evidence = yield* store.event(input.providerEventId)
+              // This statement is the routing attempt and its failure together;
+              // a row another invocation completed meanwhile refuses both.
+              yield* unavailable(
+                db
+                  .update(billingProviderEvents)
+                  .set({
+                    status: failureStatus(false),
+                    failureReason: error.reason,
+                    attemptCount: sql`${billingProviderEvents.attemptCount} + 1`,
+                    updatedAt: DateTime.formatIso(now)
+                  })
+                  .where(
+                    providerEventRowIn(
+                      input.providerEventId,
+                      providerEventFailureSources
+                    )
+                  )
+              )
+              let unresolvedMs = 0
+              if (evidence !== undefined) {
+                unresolvedMs =
+                  DateTime.toEpochMillis(now) - Date.parse(evidence.receivedAt)
+              }
+              yield* annotateWideEvent({
+                stripeEventId: input.providerEventId,
+                billingOutcome: 'routing_failed',
+                billingFailureReason: error.reason,
+                billingUnresolvedMs: unresolvedMs,
+                ...(unresolvedMs >= 900_000 && { billingTerminalFailure: true })
+              })
             })
-          })
+          )
         )
       )
       if (workspaceId === undefined) {
@@ -570,17 +564,14 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
         undefined
       )
       yield* store.deliverNotices(workspaceId)
-      if (result.duplicate) {
-        return { outcome: 'duplicate', providerEventId: input.providerEventId }
-      }
-      if (result.result.outcome === 'conflict') {
+      if (result.eventOutcome === 'conflict') {
         return {
           outcome: 'conflict',
           providerEventId: input.providerEventId,
           reason: result.result.drift[0] ?? 'billing_conflict'
         }
       }
-      return { outcome: 'applied', providerEventId: input.providerEventId }
+      return { outcome: result.eventOutcome, providerEventId: input.providerEventId }
     }, provideHttp)
 
     const reconcileWorkspace = Effect.fn('Billing.reconcileWorkspace')(function* (
@@ -686,15 +677,22 @@ export const makeBillingSynchronization = Effect.fn('Billing.makeSynchronization
         yield* Effect.forEach(
           retryableUnresolved,
           (evidence) =>
-            processProviderEvent({
-              providerEventId: evidence.providerEventId,
-              eventType: evidence.eventType,
-              providerCreatedAt: evidence.providerCreatedAt ?? undefined,
-              subscription: {
-                customerId: evidence.stripeCustomerId ?? undefined,
-                subscriptionId: evidence.stripeSubscriptionId ?? undefined
-              }
-            }).pipe(Effect.catchTag('CapabilityUnavailable', () => Effect.void)),
+            bestEffort(
+              processProviderEvent({
+                providerEventId: evidence.providerEventId,
+                eventType: evidence.eventType,
+                providerCreatedAt: evidence.providerCreatedAt ?? undefined,
+                subscription: {
+                  customerId: evidence.stripeCustomerId ?? undefined,
+                  subscriptionId: evidence.stripeSubscriptionId ?? undefined
+                }
+              }),
+              (error) => ({
+                stripeEventId: evidence.providerEventId,
+                billingOutcome: 'event_replay_failed',
+                billingFailureReason: error.reason
+              })
+            ),
           { concurrency: 3, discard: true }
         )
       }

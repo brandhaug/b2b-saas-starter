@@ -1,4 +1,5 @@
 /* eslint-disable no-await-in-loop -- each navigation checks the same browser tab in sequence */
+import { waitForHydration } from './hydration'
 import { expect, test } from '@playwright/test'
 
 test('visitors browse every workspace section without authentication', async ({
@@ -13,22 +14,22 @@ test('visitors browse every workspace section without authentication', async ({
   await expect(
     page.getByRole('heading', { name: 'Starter Lab', exact: true })
   ).toBeVisible()
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   const navigation = page.locator('aside').getByRole('navigation')
-  for (const name of [
-    'Members',
-    'Billing',
-    'API tokens',
-    'Webhook endpoints',
-    'Audit trail',
-    'Settings',
-    'Assistant'
-  ]) {
+  for (const [name, segment, heading] of [
+    ['Members', 'members', 'Members'],
+    ['Billing', 'billing', 'Billing'],
+    ['API tokens', 'api-tokens', 'API tokens'],
+    ['Webhook endpoints', 'webhooks', 'Webhook endpoints'],
+    ['Audit trail', 'audit', 'Audit trail'],
+    ['Settings', 'settings', 'Workspace settings'],
+    ['Assistant', 'assistant', 'AI assistant']
+  ] as const) {
     await navigation.getByRole('link', { name, exact: true }).click()
-    await expect(page).toHaveURL(/\/demo\//)
-    await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+    await expect(page).toHaveURL((url) => url.pathname === `/demo/${segment}`)
+    await expect(
+      page.getByRole('heading', { level: 1, name: heading, exact: true })
+    ).toBeVisible()
     await expect(
       page.getByText('Preview with sample data. Actions do not make changes.')
     ).toBeVisible()
@@ -49,9 +50,7 @@ test('preview forms and destructive dialogs explain refusal without sending or c
     }
   })
   await page.goto('/demo/members')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Invite a member', exact: true }).click()
   await page.getByLabel('Email addresses', { exact: true }).fill('visitor@example.com')
   await page.getByRole('button', { name: 'Send invitation', exact: true }).click()
@@ -61,9 +60,7 @@ test('preview forms and destructive dialogs explain refusal without sending or c
   await expect(page).toHaveURL(/\/demo\/members\?/)
 
   await page.goto('/demo/settings')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Delete workspace', exact: true }).click()
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toBeVisible()
@@ -94,9 +91,7 @@ test('token creation, replacement, and webhook creation refuse locally', async (
     return route.continue()
   })
   await page.goto('/demo/api-tokens')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Create a token', exact: true }).click()
   await page.getByLabel('Token name', { exact: true }).fill('Visitor token')
   await page.getByRole('button', { name: 'Create token', exact: true }).click()
@@ -124,9 +119,7 @@ test('token creation, replacement, and webhook creation refuse locally', async (
     replacement.getByText(/This preview is read-only. No changes were made./)
   ).toBeVisible()
   await page.goto('/demo/webhooks')
-  await page
-    .locator('header [data-slot="select-trigger"]:enabled')
-    .waitFor({ state: 'attached' })
+  await waitForHydration(page)
   await page.getByRole('button', { name: 'Register an endpoint', exact: true }).click()
   await page
     .getByLabel('Endpoint URL', { exact: true })

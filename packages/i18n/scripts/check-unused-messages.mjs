@@ -10,7 +10,7 @@
  * surface that will render it, and only a human knows which.
  */
 import { readdir, readFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { flattenCatalog, mergeInto } from './catalog-validation.mjs'
 
 const packageRoot = resolve(import.meta.dirname, '..')
@@ -40,8 +40,20 @@ const SKIPPED_DIRECTORIES = new Set([
   '.git'
 ])
 
-async function filesUnder(directory) {
-  const entries = await readdir(directory, { withFileTypes: true }).catch(() => [])
+async function filesUnder(directory, optional = false) {
+  const entries = await readdir(directory, { withFileTypes: true }).catch(
+    /** @param {unknown} error */ (error) => {
+      if (
+        optional &&
+        Error.isError(error) &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
+        return []
+      }
+      throw error
+    }
+  )
   const nested = await Promise.all(
     entries.map((entry) => {
       const path = join(directory, entry.name)
@@ -56,13 +68,17 @@ async function filesUnder(directory) {
 
 async function catalogKeys() {
   const catalogFiles = await filesUnder(sourceRoot)
-  const files = catalogFiles.filter((file) => file.endsWith('/en.json'))
+  const files = catalogFiles.filter((file) => basename(file) === 'en.json')
   const merged = {}
   const raws = await Promise.all(files.map((file) => readFile(file, 'utf8')))
   for (const raw of raws) {
     mergeInto(merged, JSON.parse(raw), '')
   }
-  return Object.keys(flattenCatalog(merged, 'en'))
+  const keys = Object.keys(flattenCatalog(merged, 'en'))
+  if (keys.length === 0) {
+    throw new Error('No English messages found')
+  }
+  return keys
 }
 
 async function sourceRoots() {
@@ -83,14 +99,18 @@ async function sourceRoots() {
 }
 
 const [keys, roots] = await Promise.all([catalogKeys(), sourceRoots()])
-const rootFiles = await Promise.all(roots.map(filesUnder))
+const rootFiles = await Promise.all(roots.map((root) => filesUnder(root, true)))
 const scanned = rootFiles
   .flat()
   .filter((file) => SCANNED_EXTENSIONS.some((extension) => file.endsWith(extension)))
 const contents = await Promise.all(scanned.map((file) => readFile(file, 'utf8')))
-const haystack = contents.join('\n')
-
-const unused = keys.filter((key) => !haystack.includes(`m.${key}`))
+const references = new Set()
+for (const content of contents) {
+  for (const match of content.matchAll(/\bm\.([\w$]+)/gu)) {
+    references.add(match[1])
+  }
+}
+const unused = keys.filter((key) => !references.has(key))
 
 if (unused.length === 0) {
   process.stdout.write(`All ${keys.length} catalog keys are referenced.\n`)

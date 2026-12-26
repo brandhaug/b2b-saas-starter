@@ -3,7 +3,9 @@ import {
   fetchDiscoveryDocument,
   validateDiscoveryDocument
 } from '@better-auth/sso'
-import { Effect, Option, Result, Schema } from 'effect'
+import { Effect, Option, Schema } from 'effect'
+import { DOMParser, onWarningStopParsing } from '@xmldom/xmldom'
+import { attempt, attemptPromise } from '@b2b-saas-starter/failure/narrowing'
 import { m } from '@b2b-saas-starter/i18n/messages'
 import { isSecureEndpoint } from '@b2b-saas-starter/env/transport'
 
@@ -23,14 +25,19 @@ import { type OidcEndpoints } from '@b2b-saas-starter/capabilities/governance/wo
  */
 
 /** Why a test or a create-time validation refused a connection. */
-export type SsoValidationError = {
-  readonly code:
-    | 'discovery_unreachable'
-    | 'discovery_invalid'
-    | 'saml_metadata_invalid'
-    | 'saml_metadata_missing_entry_point'
-  readonly message: string
-}
+// oxlint-disable-next-line unicorn/throw-new-error -- Schema.TaggedError is a curried factory.
+export class SsoValidationError extends Schema.TaggedError<SsoValidationError>()(
+  'SsoValidationError',
+  {
+    code: Schema.Literals([
+      'discovery_unreachable',
+      'discovery_invalid',
+      'saml_metadata_invalid',
+      'saml_metadata_missing_entry_point'
+    ]),
+    message: Schema.String
+  }
+) {}
 
 /** The endpoints an issuer's discovery document resolves to. */
 const DiscoveryEndpoints = Schema.Struct({
@@ -53,39 +60,26 @@ export const resolveOidcIssuer = Effect.fn('SsoDiscovery.resolveOidcIssuer')(fun
   issuer: string
 ): Effect.fn.Return<OidcEndpoints, SsoValidationError> {
   if (!isSecureEndpoint(issuer)) {
-    return yield* Effect.fail({
-      code: 'discovery_invalid',
-      message: m.server_discovery_invalid()
-    } satisfies SsoValidationError)
+    return yield* invalidDiscovery()
   }
-  const document = yield* Effect.tryPromise({
+  const document = yield* attemptPromise({
     try: () => fetchDiscoveryDocument(discoveryUrl(issuer)),
-    catch: () =>
-      ({
+    narrow: () =>
+      new SsoValidationError({
         code: 'discovery_unreachable',
         message: m.server_discovery_unreachable()
-      }) satisfies SsoValidationError
+      })
   })
-  // Throws on an issuer mismatch or a missing required field; re-typed as
-  // the module's own validation error.
-  const validated = yield* Effect.result(
-    Effect.try({
-      try: () => validateDiscoveryDocument(document, issuer),
-      catch: () => m.server_discovery_invalid()
-    })
-  )
-  if (Result.isFailure(validated)) {
-    return yield* Effect.fail({
-      code: 'discovery_invalid',
-      message: validated.failure
-    } satisfies SsoValidationError)
-  }
+  yield* attempt({
+    try: () => validateDiscoveryDocument(document, issuer),
+    narrow: invalidDiscovery
+  })
   const endpoints = decodeDiscoveryEndpoints(document)
   if (Option.isNone(endpoints)) {
-    return yield* Effect.fail({
+    return yield* new SsoValidationError({
       code: 'discovery_invalid',
       message: m.server_discovery_endpoints_missing()
-    } satisfies SsoValidationError)
+    })
   }
   const discoveredUrls = [
     endpoints.value.authorization_endpoint,
@@ -98,10 +92,7 @@ export const resolveOidcIssuer = Effect.fn('SsoDiscovery.resolveOidcIssuer')(fun
       (endpoint) => endpoint !== undefined && !isSecureEndpoint(endpoint)
     )
   ) {
-    return yield* Effect.fail({
-      code: 'discovery_invalid',
-      message: m.server_discovery_invalid()
-    } satisfies SsoValidationError)
+    return yield* invalidDiscovery()
   }
   const resolved: OidcEndpoints = {
     authorizationEndpoint: endpoints.value.authorization_endpoint,
@@ -129,56 +120,76 @@ export const validateSamlMetadata = Effect.fn('SsoDiscovery.validateSamlMetadata
   function* (
     metadataXml: string
   ): Effect.fn.Return<SamlMetadataSummary, SsoValidationError> {
-    // The parser only reads `idpMetadata`; the required config fields are
-    // satisfied with placeholders the IdP-side parse never consults.
-    const entityId = yield* Effect.try({
+    // Neither parser needs document types or entity declarations to read IdP metadata.
+    if (metadataXml.includes('<!DOCTYPE') || metadataXml.includes('<!ENTITY')) {
+      return yield* invalidSamlMetadata()
+    }
+    const entryPoint = yield* attempt({
+      try: () => extractRedirectBindingUrl(metadataXml),
+      narrow: invalidSamlMetadata
+    })
+    if (!entryPoint) {
+      return yield* new SsoValidationError({
+        code: 'saml_metadata_missing_entry_point',
+        message: m.server_metadata_binding_missing()
+      })
+    }
+    if (!isSecureEndpoint(entryPoint)) {
+      return yield* invalidSamlMetadata()
+    }
+    // Only idpMetadata is consulted by the plugin's entity ID parser.
+    const entityId = yield* attempt({
       try: () =>
         deriveSAMLIdentityProviderEntityID({
           issuer: 'sp-entity-id',
-          entryPoint: 'https://placeholder.invalid/sso',
+          entryPoint,
           idpMetadata: { metadata: metadataXml }
         }),
-      catch: () =>
-        ({
-          code: 'saml_metadata_invalid',
-          message: m.server_metadata_invalid()
-        }) satisfies SsoValidationError
+      narrow: invalidSamlMetadata
     })
-    const entryPoint = extractRedirectBindingUrl(metadataXml)
-    if (entryPoint === null) {
-      return yield* Effect.fail({
-        code: 'saml_metadata_missing_entry_point',
-        message: m.server_metadata_binding_missing()
-      } satisfies SsoValidationError)
-    }
-    if (!isSecureEndpoint(entryPoint)) {
-      return yield* Effect.fail({
-        code: 'saml_metadata_invalid',
-        message: m.server_metadata_invalid()
-      } satisfies SsoValidationError)
+    if (!entityId) {
+      return yield* invalidSamlMetadata()
     }
     return { entityId, entryPoint }
   }
 )
 
+function invalidDiscovery() {
+  return new SsoValidationError({
+    code: 'discovery_invalid',
+    message: m.server_discovery_invalid()
+  })
+}
+
+function invalidSamlMetadata() {
+  return new SsoValidationError({
+    code: 'saml_metadata_invalid',
+    message: m.server_metadata_invalid()
+  })
+}
+
 function discoveryUrl(issuer: string): string {
   return `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`
 }
 
-/**
- * Reads the HTTP-Redirect `SingleSignOnService` Location out of metadata XML.
- * Attribute order inside the element varies by IdP, so the element is matched
- * first and its `Location` read second.
- */
+const SAML_METADATA = 'urn:oasis:names:tc:SAML:2.0:metadata'
+const REDIRECT_BINDING = 'urn:oasis:names:tc:SAML:2.0:bindings:HTTP-Redirect'
+
 function extractRedirectBindingUrl(metadataXml: string): string | null {
-  const elements = metadataXml.match(/<[^>]*SingleSignOnService[^>]*>/g) ?? []
-  for (const element of elements) {
-    if (!element.includes('HTTP-Redirect')) {
-      continue
-    }
-    const location = /Location="([^"]+)"/.exec(element)?.[1]
-    if (location !== undefined) {
-      return location
+  const document = new DOMParser({ onError: onWarningStopParsing }).parseFromString(
+    metadataXml,
+    'application/xml'
+  )
+  const services = document.getElementsByTagNameNS(SAML_METADATA, 'SingleSignOnService')
+  for (const service of services) {
+    const descriptor = service.parentNode
+    if (
+      descriptor?.namespaceURI === SAML_METADATA &&
+      descriptor.localName === 'IDPSSODescriptor' &&
+      descriptor.parentNode === document.documentElement &&
+      service.getAttribute('Binding') === REDIRECT_BINDING
+    ) {
+      return service.getAttribute('Location')
     }
   }
   return null

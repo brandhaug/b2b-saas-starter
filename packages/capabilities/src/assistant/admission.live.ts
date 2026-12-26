@@ -1,6 +1,6 @@
 import { clampPageLimit } from '../internal/keyset-cursor.ts'
 import { Clock, Effect, Layer } from 'effect'
-import { and, eq, gt, isNull, lte, sql } from 'drizzle-orm'
+import { and, count, eq, gt, isNull, lte, min } from 'drizzle-orm'
 import {
   assistantConversations,
   assistantReservations as reservations
@@ -13,12 +13,12 @@ import {
 import {
   AssistantAdmission,
   AssistantAdmissionRefused,
+  type ReserveAssistantInput,
   ASSISTANT_SHUTDOWN_GRACE_MS
 } from './admission.ts'
 import {
   canCommitReservation,
   isReservationAwaitingCommit,
-  isReservationHeld,
   isReservationReleased
 } from './reservation-transitions.ts'
 import { AuditEventLog } from '../governance/audit-event-log.ts'
@@ -39,21 +39,28 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
       )
       return rows[0]
     })
+    const getForIdentity = Effect.fn('AssistantAdmission.getForIdentity')(function* (
+      input: ReserveAssistantInput
+    ) {
+      const row = yield* get(input.id)
+      if (
+        row &&
+        (row.conversationId !== input.conversationId ||
+          row.userId !== input.userId ||
+          row.workspaceId !== input.workspaceId)
+      ) {
+        return yield* new CapabilityUnavailable({
+          capability: 'assistant-admission',
+          reason: 'reservation_identity_conflict'
+        })
+      }
+      return row
+    })
     return AssistantAdmission.of({
       reserve: Effect.fn('AssistantAdmission.reserve')(function* (input) {
         const now = yield* Clock.currentTimeMillis
-        const existing = yield* get(input.id)
+        const existing = yield* getForIdentity(input)
         if (existing) {
-          if (
-            existing.conversationId !== input.conversationId ||
-            existing.userId !== input.userId ||
-            existing.workspaceId !== input.workspaceId
-          ) {
-            return yield* new CapabilityUnavailable({
-              capability: 'assistant-admission',
-              reason: 'reservation_identity_conflict'
-            })
-          }
           return existing
         }
         if (input.deadline <= now || input.activeLimit < 1 || input.rateLimit < 1) {
@@ -89,7 +96,6 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
             input.rateLimit
           ]
         }
-        const condition = sql`changes() > 0`
         yield* mutate({
           matched: Effect.succeed(true),
           auditEvent: {
@@ -103,10 +109,9 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
               workspaceId: input.workspaceId
             }
           },
-          write: () => [{ toSQL: () => query }],
-          transition: { condition, alongside: [] }
+          write: () => [{ toSQL: () => query }]
         })
-        const row = yield* get(input.id)
+        const row = yield* getForIdentity(input)
         if (row) {
           return row
         }
@@ -130,30 +135,25 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
             reason: 'conversation_not_found'
           })
         }
-        const member = yield* unavailable(
+        const [active] = yield* unavailable(
           db
-            .select()
+            .select({ held: count(), earliest: min(reservations.deadline) })
             .from(reservations)
             .where(
               and(
                 eq(reservations.workspaceId, input.workspaceId),
                 eq(reservations.userId, input.userId),
-                sql`(${reservations.createdAt} > ${now - 60_000} or (${reservations.releasedAt} is null and ${reservations.deadline} > ${now - ASSISTANT_SHUTDOWN_GRACE_MS}))`
+                isNull(reservations.releasedAt),
+                gt(reservations.deadline, now - ASSISTANT_SHUTDOWN_GRACE_MS)
               )
             )
         )
-        const active = member.filter((entry) => isReservationHeld(entry, now))
-        if (active.length >= input.activeLimit) {
+        if (active && active.held >= input.activeLimit && active.earliest !== null) {
           return yield* new AssistantAdmissionRefused({
             reason: 'concurrency_limit',
             retryAfterSeconds: Math.max(
               1,
-              Math.ceil(
-                (Math.min(...active.map((entry) => entry.deadline)) +
-                  ASSISTANT_SHUTDOWN_GRACE_MS -
-                  now) /
-                  1000
-              )
+              Math.ceil((active.earliest + ASSISTANT_SHUTDOWN_GRACE_MS - now) / 1000)
             )
           })
         }
@@ -175,7 +175,6 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
             actorType: 'system',
             metadata: {}
           },
-          transition: { condition: sql`changes() > 0`, alongside: [] },
           write: () => [
             db
               .update(reservations)
@@ -238,8 +237,7 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
                     lte(reservations.deadline, now - ASSISTANT_SHUTDOWN_GRACE_MS)
                   )
                 )
-            ],
-            transition: { condition: sql`changes() > 0`, alongside: [] }
+            ]
           })
         )
         return changed.filter(Boolean).length
@@ -257,7 +255,6 @@ export const LiveAssistantAdmission = Layer.effect(AssistantAdmission)(
             actorType: 'system',
             metadata: {}
           },
-          transition: { condition: sql`changes() > 0`, alongside: [] },
           write: () => [
             db
               .update(reservations)

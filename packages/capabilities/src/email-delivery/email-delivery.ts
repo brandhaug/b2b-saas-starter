@@ -40,6 +40,8 @@ export type SendOutcome =
       readonly status: 'ambiguous' | 'temporary_failure' | 'failed' | 'suppressed'
       readonly reason:
         | 'timeout'
+        | 'render_failed'
+        | 'acceptance_unknown'
         | 'transport_unavailable'
         | 'provider_rejected'
         | 'provider_suppressed'

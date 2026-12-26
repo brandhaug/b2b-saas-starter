@@ -307,9 +307,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
           Effect.gen(function* () {
             const db = yield* Database
             const { binding } = fakeMemberBinding(db)
-            // Its own workspace, like the developer-platform and user-admin
-            // contracts: the cases spend members out of the roster, so they
-            // must not share one with the mutation suite above.
+            // Both suites share the owner and consume distinct disposable members.
             yield* inWorkspace(
               'member-contract-lab',
               contractCase.assert,

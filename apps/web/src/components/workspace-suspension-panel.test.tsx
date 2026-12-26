@@ -1,3 +1,6 @@
+import { Button } from './ui/button'
+import { useState } from 'react'
+import { deferred } from '@/test/deferred'
 import { WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vite-plus/test'
@@ -8,17 +11,6 @@ import {
   type SuspendWorkspace
 } from './workspace-suspension-panel'
 import { renderWithRouter } from '@/test/router-harness'
-
-function deferred<A>() {
-  let settle: ((value: A) => void) | undefined
-  const promise = new Promise<A>((resolve) => {
-    settle = resolve
-  })
-  if (settle === undefined) {
-    throw new Error('Promise executor did not run synchronously')
-  }
-  return { promise, resolve: settle }
-}
 
 describe('WorkspaceSuspensionPanel', () => {
   it('validates form submission and submits trimmed reasons once while pending', async () => {
@@ -53,6 +45,53 @@ describe('WorkspaceSuspensionPanel', () => {
       }
     })
     pending.resolve(undefined)
+  })
+
+  it('keeps drafts after a refused suspension but clears them on each status change', async () => {
+    const suspend = vi.fn<SuspendWorkspace>().mockRejectedValue(new Error('offline'))
+    function Panel() {
+      const [active, setActive] = useState(true)
+      return (
+        <>
+          <WorkspaceSuspensionPanel
+            workspaceId={WorkspaceId.make('wrk_1')}
+            workspaceName="Starter Lab"
+            suspension={{ status: active ? 'active' : 'suspended' }}
+            suspend={suspend}
+            reactivate={vi.fn()}
+          />
+          <Button type="button" onClick={() => setActive(!active)}>
+            Refresh status
+          </Button>
+        </>
+      )
+    }
+    await renderWithRouter(<Panel />)
+    fireEvent.change(screen.getByLabelText('Internal reason'), {
+      target: { value: 'Review' }
+    })
+    fireEvent.change(screen.getByLabelText('Customer explanation'), {
+      target: { value: 'Contact us' }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Suspend workspace' }))
+    await screen.findByText('Could not suspend the workspace. Try again.')
+    expect(screen.getByLabelText('Internal reason')).toHaveProperty('value', 'Review')
+    expect(screen.getByLabelText('Customer explanation')).toHaveProperty(
+      'value',
+      'Contact us'
+    )
+    fireEvent.click(screen.getByText('Refresh status'))
+    expect(screen.getByLabelText('Internal reason')).toHaveProperty('value', '')
+    expect(screen.getByRole('button', { name: 'Reactivate workspace' })).toHaveProperty(
+      'disabled',
+      true
+    )
+    fireEvent.change(screen.getByLabelText('Internal reason'), {
+      target: { value: 'Restored' }
+    })
+    fireEvent.click(screen.getByText('Refresh status'))
+    expect(screen.getByLabelText('Internal reason')).toHaveProperty('value', '')
+    expect(screen.getByLabelText('Customer explanation')).toHaveProperty('value', '')
   })
 
   it('requires both reasons and keeps the internal note separate', async () => {

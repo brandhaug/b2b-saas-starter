@@ -1,5 +1,10 @@
+import {
+  AuditEventLog,
+  type RecordAuditEventInput
+} from '@b2b-saas-starter/capabilities/governance/audit-event-log'
+import { resolveAuthTarget } from './target'
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { Effect } from 'effect'
+import { Effect, Layer } from 'effect'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { exchangeRow, needsPreHandlerActor, type AuthExchange } from './exchanges'
 import { authAuditInput, recordAuthAudit } from './record'
@@ -19,12 +24,17 @@ function exchangeOf(request: Request): AuthExchange {
   return { method: request.method, pathname: new URL(request.url).pathname }
 }
 
-/**
- * The capability runner `recordAuthAudit` writes through, handed in as its third
- * argument. Resolving means the audit row was written; rejecting is the D1
- * outage the "dropped" case asserts on.
- */
-const runCapabilities = vi.fn<RunAuditCapabilities>()
+const rows: Array<RecordAuditEventInput> = []
+const audit = Layer.mock(AuditEventLog, {
+  record: (input) =>
+    Effect.sync(() => {
+      rows.push(input)
+    })
+})
+const runCapabilities = vi.fn<RunAuditCapabilities>((effect) =>
+  // oxlint-disable-next-line starter/no-run-promise-in-tests -- execute the audit writer at the injected Promise runtime boundary
+  Effect.runPromise(Effect.provide(effect, audit))
+)
 
 /**
  * `recordAuthAudit` needs a Scope for its wide-event annotations — the auth
@@ -32,65 +42,30 @@ const runCapabilities = vi.fn<RunAuditCapabilities>()
  */
 function runRecordAuthAudit(
   request: Request,
-  response: Response
+  response: Response,
+  context?: AuthAuditContext
 ): Promise<AuthAuditOutcome> {
   // oxlint-disable-next-line starter/no-run-promise-in-tests -- the suite asserts through await expect(...).resolves over these promises across dozens of sites; folding every body would grow arms and legs
   return Effect.runPromise(
-    Effect.scoped(recordAuthAudit(exchangeOf(request), response, runCapabilities))
+    Effect.scoped(
+      Effect.gen(function* () {
+        const exchange = exchangeOf(request)
+        const resolved =
+          context === undefined
+            ? undefined
+            : yield* resolveAuthTarget(exchange, context)
+        return yield* recordAuthAudit(exchange, response, runCapabilities, resolved)
+      })
+    )
   )
 }
 
 beforeEach(() => {
   runCapabilities.mockReset()
-  runCapabilities.mockResolvedValue(undefined)
+  rows.length = 0
 })
 
 describe('exchangeRow', () => {
-  it('accepts the lifecycle POSTs and the verification GET', () => {
-    expect(isAudited({ method: 'POST', pathname: '/api/auth/sign-in/email' })).toBe(
-      true
-    )
-    expect(isAudited({ method: 'POST', pathname: '/api/auth/sign-in/username' })).toBe(
-      true
-    )
-    expect(isAudited({ method: 'POST', pathname: '/api/auth/sign-up/email' })).toBe(
-      true
-    )
-    expect(isAudited({ method: 'POST', pathname: '/api/auth/sign-out' })).toBe(true)
-    expect(
-      isAudited({
-        method: 'POST',
-        pathname: '/api/auth/revoke-session'
-      })
-    ).toBe(true)
-    expect(
-      isAudited({
-        method: 'POST',
-        pathname: '/api/auth/revoke-sessions'
-      })
-    ).toBe(true)
-    expect(
-      isAudited({
-        method: 'POST',
-        pathname: '/api/auth/request-password-reset'
-      })
-    ).toBe(true)
-    expect(isAudited({ method: 'POST', pathname: '/api/auth/reset-password' })).toBe(
-      true
-    )
-    expect(isAudited({ method: 'GET', pathname: '/api/auth/verify-email' })).toBe(true)
-    expect(isAudited({ method: 'GET', pathname: '/api/auth/callback/github' })).toBe(
-      true
-    )
-    expect(isAudited({ method: 'GET', pathname: '/api/auth/callback/google' })).toBe(
-      true
-    )
-    // The magic-link consume hop is the sign-in itself: audited as one.
-    expect(isAudited({ method: 'GET', pathname: '/api/auth/magic-link/verify' })).toBe(
-      true
-    )
-  })
-
   it('rejects other auth traffic', () => {
     expect(isAudited({ method: 'GET', pathname: '/api/auth/sign-in/email' })).toBe(
       false
@@ -561,9 +536,7 @@ describe('email-otp exchanges', () => {
     ).toBe('auth.email_verification_failed')
   })
 
-  it('lets the code-based reset exchanges fall to the link-flow rows', () => {
-    // Same events as the link flow: the suffixes overlap and the first match
-    // wins. One event per reset request, and the reset success/failure pair.
+  it('maps explicit code-based reset aliases to the link-flow events', () => {
     expect(
       authAuditInput({ ...resetRequestOtp, status: 200, actorUserId: null })?.eventType
     ).toBe('auth.password_reset_requested')
@@ -596,14 +569,12 @@ describe('recordAuthAudit', () => {
     })
     const clone = vi.spyOn(response, 'clone')
     const json = vi.spyOn(response, 'json')
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the suite asserts through await expect(...).resolves over these promises across dozens of sites; folding every body would grow arms and legs
-    const outcome = await Effect.runPromise(
-      Effect.scoped(
-        recordAuthAudit(exchangeOf(request), response, runCapabilities, {
-          actorUserId: UserId.make('usr_demo')
-        })
-      )
-    )
+    const outcome = await runRecordAuthAudit(request, response, {
+      actorUserId: UserId.make('usr_demo')
+    })
+    expect(rows).toMatchObject([
+      { actorUserId: 'usr_demo', eventType: 'auth.sign_out' }
+    ])
     expect(outcome).toBe('recorded')
     expect(runCapabilities).toHaveBeenCalledTimes(1)
     expect(clone).not.toHaveBeenCalled()
@@ -973,11 +944,11 @@ describe('authAuditInput for the admin rows', () => {
     }
   })
 
-  it('targets an unknown user for stop-impersonating (no id in its request)', () => {
+  it('leaves the target unknown for a rejected stop without impersonation', () => {
     const input = authAuditInput({
       method: 'POST',
       pathname: '/api/auth/admin/stop-impersonating',
-      status: 200,
+      status: 400,
       actorUserId: UserId.make('usr_martin'),
       targetUserId: null
     })
@@ -1001,19 +972,6 @@ describe('authAuditInput for the admin rows', () => {
 })
 
 describe('recordAuthAudit with a pre-handler context', () => {
-  function runAdminAudit(
-    request: Request,
-    response: Response,
-    context: AuthAuditContext
-  ): Promise<AuthAuditOutcome> {
-    // oxlint-disable-next-line starter/no-run-promise-in-tests -- the suite asserts through await expect(...).resolves over these promises across dozens of sites; folding every body would grow arms and legs
-    return Effect.runPromise(
-      Effect.scoped(
-        recordAuthAudit(exchangeOf(request), response, runCapabilities, context)
-      )
-    )
-  }
-
   it('records a role change attributed to the acting admin, target from the body', async () => {
     const request = new Request('http://localhost/api/auth/admin/set-role', {
       method: 'POST',
@@ -1024,37 +982,61 @@ describe('recordAuthAudit with a pre-handler context', () => {
       status: 200
     })
     await expect(
-      runAdminAudit(request, response, {
+      runRecordAuthAudit(request, response, {
         actorUserId: UserId.make('usr_martin'),
         request: request.clone()
       })
     ).resolves.toBe('recorded')
     expect(runCapabilities).toHaveBeenCalledTimes(1)
+    expect(rows).toMatchObject([
+      {
+        actorUserId: 'usr_martin',
+        targetId: 'usr_dev',
+        eventType: 'system_admin.user_role_changed'
+      }
+    ])
   })
 
-  it('falls back to the response body for create-user, whose request names no user', async () => {
-    const request = new Request('http://localhost/api/auth/admin/create-user', {
-      method: 'POST'
-    })
-    const response = new Response(JSON.stringify({ user: { id: 'usr_new' } }), {
-      status: 201
-    })
-    await expect(
-      runAdminAudit(request, response, { actorUserId: UserId.make('usr_martin') })
-    ).resolves.toBe('recorded')
-  })
+  it.each([
+    { status: 201, eventType: 'system_admin.user_created', targetId: 'usr_new' },
+    { status: 400, eventType: 'system_admin.user_creation_failed', targetId: null }
+  ])(
+    'uses only a successful create-user response for the identity ($status)',
+    async ({ status, eventType, targetId }) => {
+      const request = new Request('http://localhost/api/auth/admin/create-user', {
+        method: 'POST',
+        body: JSON.stringify({ userId: 'usr_untrusted' })
+      })
+      const response = Response.json({ user: { id: 'usr_new' } }, { status })
+      await expect(
+        runRecordAuthAudit(request, response, {
+          actorUserId: UserId.make('usr_martin'),
+          request: request.clone()
+        })
+      ).resolves.toBe('recorded')
+      expect(rows).toMatchObject([{ actorUserId: 'usr_martin', eventType, targetId }])
+    }
+  )
 
   it('records a rejected admin mutation with the failure event', async () => {
     const request = new Request('http://localhost/api/auth/admin/ban-user', {
-      method: 'POST'
+      method: 'POST',
+      body: JSON.stringify({ userId: 'usr_dev' })
     })
     const response = new Response(JSON.stringify({ message: 'nope' }), { status: 403 })
     await expect(
-      runAdminAudit(request, response, {
+      runRecordAuthAudit(request, response, {
         actorUserId: UserId.make('usr_martin'),
         request: request.clone()
       })
     ).resolves.toBe('recorded')
+    expect(rows).toMatchObject([
+      {
+        actorUserId: 'usr_martin',
+        eventType: 'system_admin.user_ban_failed',
+        targetId: 'usr_dev'
+      }
+    ])
   })
 
   it('reports a dropped admin write instead of throwing', async () => {
@@ -1064,7 +1046,7 @@ describe('recordAuthAudit with a pre-handler context', () => {
     })
     const response = new Response('{}', { status: 200 })
     await expect(
-      runAdminAudit(request, response, {
+      runRecordAuthAudit(request, response, {
         actorUserId: UserId.make('usr_martin'),
         request: request.clone()
       })
@@ -1077,8 +1059,10 @@ describe('recordAuthAudit with a pre-handler context', () => {
     })
     const response = new Response('{}', { status: 200 })
     await expect(
-      runAdminAudit(request, response, { actorUserId: UserId.make('usr_demo') })
+      runRecordAuthAudit(request, response, { actorUserId: UserId.make('usr_demo') })
     ).resolves.toBe('recorded')
-    expect(runCapabilities).toHaveBeenCalledWith(expect.anything())
+    expect(rows).toMatchObject([
+      { actorUserId: 'usr_demo', eventType: 'auth.session_revoked' }
+    ])
   })
 })

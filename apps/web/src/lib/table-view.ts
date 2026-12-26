@@ -105,14 +105,6 @@ export function parseTableView(
       }
       return [{ field, operator, value }]
     })
-  const seenFilterFields = new Set<string>()
-  const filters = parsedFilters.filter((filter) => {
-    if (seenFilterFields.has(filter.field)) {
-      return false
-    }
-    seenFilterFields.add(filter.field)
-    return true
-  })
   const parsedSorts = Option.getOrElse(decodeItems(decoded.sorts), () => [])
     .slice(0, MAX_ITEMS)
     .flatMap((candidate) => {
@@ -122,18 +114,10 @@ export function parseTableView(
       }
       return [sort.value]
     })
-  const seenSortFields = new Set<string>()
-  const sorts = parsedSorts.filter((sort) => {
-    if (seenSortFields.has(sort.field)) {
-      return false
-    }
-    seenSortFields.add(sort.field)
-    return true
-  })
   let view: TableView = {
     match: decoded.match === 'any' ? 'any' : 'all',
-    filters,
-    sorts
+    filters: firstPerField(parsedFilters),
+    sorts: firstPerField(parsedSorts)
   }
   const query = decodeQuery(decoded.query)
   if (Option.isSome(query)) {
@@ -144,6 +128,19 @@ export function parseTableView(
     view = { ...view, pageIndex: pageIndex.value }
   }
   return view
+}
+
+function firstPerField<A extends { readonly field: string }>(
+  entries: ReadonlyArray<A>
+) {
+  const seen = new Set<string>()
+  return entries.filter(({ field }) => {
+    if (seen.has(field)) {
+      return false
+    }
+    seen.add(field)
+    return true
+  })
 }
 
 export function serializeTableView(view: TableView): string | undefined {
@@ -297,6 +294,10 @@ export const tableViewFeatures = tableFeatures({
   sortedRowModel: createSortedRowModel()
 })
 
+export function tableSorting(sorts: TableView['sorts']) {
+  return sorts.map((sort) => ({ id: sort.field, desc: sort.direction === 'desc' }))
+}
+
 /** Shared by the rendered table and headless lists; only application policies
  * wrap TanStack's value predicates and comparison functions. */
 export function tableViewOptions<T extends RowData>(
@@ -364,10 +365,7 @@ export function tableViewOptions<T extends RowData>(
     defaultColumn: { sortFn, sortUndefined: false as const },
     state: {
       globalFilter: view,
-      sorting: view.sorts.map((sort) => ({
-        id: sort.field,
-        desc: sort.direction === 'desc'
-      }))
+      sorting: tableSorting(view.sorts)
     }
   }
 }

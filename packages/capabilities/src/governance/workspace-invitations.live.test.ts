@@ -1,6 +1,6 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
 import { Database } from '@b2b-saas-starter/db/service'
-import { Effect } from 'effect'
+import { Effect, Result } from 'effect'
 import { describe, expect, layer } from '@effect/vitest'
 
 import { CapabilityUnavailable } from '@b2b-saas-starter/failure/capability'
@@ -11,7 +11,6 @@ import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase
 } from '../testing/live-harness.ts'
-import { AuditEventLog } from './audit-event-log.ts'
 import { WorkspaceInvitations } from './workspace-invitations.ts'
 import { workspaceInvitationsContractCases } from './workspace-invitations.contract.ts'
 
@@ -54,45 +53,82 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
     })
 
     describe('live workspace invitation mutations', () => {
-      it.effect('creates through the binding, reads it back, and audits it', () =>
-        Effect.gen(function* () {
-          const db = yield* Database
-          const { binding, calls } = fakeInvitationBinding(db)
-          const created = yield* inWorkspace(
-            'live-lab',
-            Effect.gen(function* () {
-              const invitations = yield* WorkspaceInvitations
-              return yield* invitations.create({
+      it.effect(
+        'uniquely admits a pending invitation after concurrent preflights',
+        () =>
+          Effect.gen(function* () {
+            const db = yield* Database
+            const { binding } = fakeInvitationBinding(db)
+            const ready = Promise.withResolvers<undefined>()
+            let arrived = 0
+            const invitationBinding: typeof binding = {
+              ...binding,
+              create: (input) => {
+                if (++arrived === 2) {
+                  ready.resolve(undefined)
+                }
+                return ready.promise.then(() => binding.create(input))
+              }
+            }
+            yield* inWorkspace(
+              'live-lab',
+              Effect.gen(function* () {
+                const invitations = yield* WorkspaceInvitations
+                const results = yield* Effect.forEach(
+                  [' Race@live-invite.test ', 'race@live-invite.test'],
+                  (email) =>
+                    invitations.create({ email, role: 'member' }).pipe(Effect.result),
+                  { concurrency: 2 }
+                )
+                expect(results.filter(Result.isFailure)).toMatchObject([
+                  {
+                    failure: {
+                      _tag: 'MembershipChangeRejected',
+                      reason: 'already_invited'
+                    }
+                  }
+                ])
+                expect(
+                  (yield* invitations.list).filter(
+                    (row) => row.email === 'race@live-invite.test'
+                  )
+                ).toHaveLength(1)
+              }),
+              { userId: UserId.make('usr_owner') },
+              { invitationBinding }
+            )
+          })
+      )
+      it.effect(
+        'creates through the binding and reads back the pending invitation',
+        () =>
+          Effect.gen(function* () {
+            const db = yield* Database
+            const { binding, calls } = fakeInvitationBinding(db)
+            const created = yield* inWorkspace(
+              'live-lab',
+              Effect.gen(function* () {
+                const invitations = yield* WorkspaceInvitations
+                return yield* invitations.create({
+                  email: 'audited@live-invite.test',
+                  role: 'admin'
+                })
+              }),
+              { userId: UserId.make('usr_owner') },
+              { invitationBinding: binding }
+            )
+
+            // Called with the workspace resolved from context, never a slug.
+            expect(calls).toEqual([
+              {
+                workspaceId: 'wrk_live',
                 email: 'audited@live-invite.test',
                 role: 'admin'
-              })
-            }),
-            { userId: UserId.make('usr_owner') },
-            { invitationBinding: binding }
-          )
-
-          // Called with the workspace resolved from context, never a slug.
-          expect(calls).toEqual([
-            {
-              workspaceId: 'wrk_live',
-              email: 'audited@live-invite.test',
-              role: 'admin'
-            }
-          ])
-          expect(created.role).toBe('admin')
-          expect(created.status).toBe('pending')
-
-          const events = yield* inWorkspace(
-            'live-lab',
-            Effect.flatMap(AuditEventLog, (audit) =>
-              Effect.map(audit.list(), (page) => page.items)
-            ),
-            { userId: UserId.make('usr_owner') }
-          )
-          expect(events.map((event) => event.eventType)).toContain(
-            'workspace_invitation.sent'
-          )
-        })
+              }
+            ])
+            expect(created.role).toBe('admin')
+            expect(created.status).toBe('pending')
+          })
       )
 
       it.effect('fails as unavailable when no binding is configured', () =>

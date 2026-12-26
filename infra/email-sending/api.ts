@@ -13,11 +13,9 @@ import { Effect, Match, Redacted, Schema } from 'effect'
 import { HttpClient, HttpClientRequest, HttpClientResponse } from 'effect/http'
 import { requireCloudflareSuccess } from '../../scripts/lib/cloudflare.ts'
 
+import { Domain, Identifier } from '../email-settings.ts'
+
 export const apiUrl = 'https://api.cloudflare.com/client/v4'
-export const Identifier = Schema.String.check(Schema.isPattern(/^[a-f0-9]{32}$/u))
-export const Domain = Schema.String.check(
-  Schema.isPattern(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/u)
-)
 export const PageInfo = Schema.Struct({
   page: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
   total_pages: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))

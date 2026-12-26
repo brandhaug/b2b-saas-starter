@@ -1,3 +1,5 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
 import { fireEvent, screen, waitFor, act } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
@@ -8,10 +10,6 @@ import { EmailCodeSignInPage } from './sign-in_.email-code'
 // The page's exchange calls the client module directly, so its two hops are
 // doubles on the mocked module. The router is real, so the redirect
 // assertion reads the resulting location.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const sendCode = vi.mocked(authClient.emailOtp.sendVerificationOtp)
 const signIn = vi.mocked(authClient.signIn.emailOtp)
@@ -19,7 +17,10 @@ const signIn = vi.mocked(authClient.signIn.emailOtp)
 async function renderPage(redirect?: string) {
   const rendered = await renderWithRouter(
     <EmailCodeSignInPage {...(redirect === undefined ? {} : { redirect })} />,
-    { path: '/sign-in/email-code', destinations: ['/workspaces', '/sign-in'] }
+    {
+      path: '/sign-in/email-code',
+      destinations: ['/workspaces', '/sign-in', '/account']
+    }
   )
   await screen.findByLabelText('Email')
   return rendered
@@ -74,7 +75,7 @@ describe('EmailCodeSignInPage', () => {
   })
 
   it('exchanges the code for a session and follows the redirect', async () => {
-    const { router } = await renderPage('/workspaces')
+    const { router } = await renderPage('/account')
     await requestCode()
     fireEvent.change(screen.getByLabelText('Digit 1 of 6'), {
       target: { value: '654321' }
@@ -86,7 +87,7 @@ describe('EmailCodeSignInPage', () => {
         otp: '654321'
       })
     )
-    await waitFor(() => expect(router.state.location.pathname).toBe('/workspaces'))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/account'))
   })
 
   it('surfaces an incorrect email-OTP code as table copy and stays on the code step', async () => {

@@ -8,7 +8,7 @@ import { tableFilterSql } from '../internal/table-filter-query.ts'
 import {
   deliveryOperandKind,
   deliveryViewCursor,
-  type DeliveryView,
+  type BoundDeliveryView,
   type DeliveryViewField,
   type DeliveryViewFilter
 } from './webhook-delivery-view.ts'
@@ -45,7 +45,7 @@ function filterSql(filter: DeliveryViewFilter): SQL {
 }
 
 /** Parameterized predicates and a lexicographic resume condition for the selected sort tuple. */
-export function deliveryViewQuery(view: DeliveryView, cursor: string | undefined) {
+export function deliveryViewQuery(view: BoundDeliveryView, cursor: string | undefined) {
   const conditions: Array<SQL> = []
   const filters = view.filters.map(filterSql)
   let predicate = and(...filters)

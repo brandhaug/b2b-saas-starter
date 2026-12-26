@@ -69,12 +69,7 @@ export function PasskeySignIn({
         variant="outline"
         disabled={explicit.pending}
         onClick={() => {
-          void explicit.run(async (request) => {
-            const error = await authenticate(request, false)
-            if (error) {
-              return error
-            }
-          })
+          void explicit.run((request) => authenticate(request, false))
         }}
       >
         <FingerprintIcon className="size-4" />

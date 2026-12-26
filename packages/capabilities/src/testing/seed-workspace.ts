@@ -1,5 +1,4 @@
 import { layerFromD1, type RawD1, type Database } from '@b2b-saas-starter/db/service'
-import { provisionTestD1 } from '@b2b-saas-starter/db/testing'
 import { Effect, Layer } from 'effect'
 
 import {
@@ -9,7 +8,7 @@ import {
 } from '../layers.ts'
 import { type StarterEnv } from '../runtime.ts'
 import { seedWorkspaceStatements } from '../seed-statements.ts'
-import { TestD1 } from './live-harness.ts'
+import { acquireTestD1, TestD1 } from './live-harness.ts'
 
 /**
  * The Seed Workspace on a real local D1: every migration applied, then the
@@ -22,10 +21,7 @@ type TestBinding = NonNullable<StarterEnv['DB']>
 
 /** A migrated, seeded D1 that is disposed with the surrounding scope. */
 export const acquireSeedD1 = Effect.gen(function* () {
-  const { d1 } = yield* Effect.acquireRelease(
-    Effect.promise(() => provisionTestD1()),
-    (testD1) => Effect.promise(() => testD1.dispose())
-  )
+  const { d1 } = yield* acquireTestD1
   // No suite signs in with a password here, so the credential rows carry a
   // value no hash comparison can accept.
   const statements = yield* seedWorkspaceStatements('unusable-test-credential')

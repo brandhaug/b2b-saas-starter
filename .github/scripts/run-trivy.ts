@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as Arr from 'effect/Array'
 import * as Schema from 'effect/Schema'
 
 // Validate the fields used for comparison while retaining Trivy's full report
@@ -18,29 +19,25 @@ import * as Schema from 'effect/Schema'
 const isReport = Schema.is(
   Schema.Struct({
     SchemaVersion: Schema.Literal(2),
-    Results: Schema.optional(
-      Schema.Array(
-        Schema.Struct({
-          Target: Schema.String,
-          Type: Schema.Literal('pnpm'),
-          Packages: Schema.optional(
-            Schema.Array(
-              Schema.Struct({
-                Name: Schema.String,
-                Version: Schema.String
-              })
-            )
-          ),
-          Vulnerabilities: Schema.optional(
-            Schema.Array(
-              Schema.Struct({
-                PkgName: Schema.String,
-                InstalledVersion: Schema.String
-              })
-            )
+    Results: Schema.NonEmptyArray(
+      Schema.Struct({
+        Target: Schema.Literal('pnpm-lock.yaml'),
+        Type: Schema.Literal('pnpm'),
+        Packages: Schema.NonEmptyArray(
+          Schema.Struct({
+            Name: Schema.NonEmptyString,
+            Version: Schema.NonEmptyString
+          })
+        ),
+        Vulnerabilities: Schema.optional(
+          Schema.Array(
+            Schema.Struct({
+              PkgName: Schema.String,
+              InstalledVersion: Schema.String
+            })
           )
-        })
-      )
+        )
+      })
     )
   })
 )
@@ -110,18 +107,14 @@ try {
   if (mode === '--changes-only') {
     const base = scan(trustedRoot, folder, 'base')
     const existing = new Set<string>()
-    for (const result of base.Results ?? []) {
-      if (!result.Packages) {
-        throw new Error('Missing baseline package inventory')
-      }
+    for (const result of base.Results) {
       for (const pkg of result.Packages) {
         existing.add(JSON.stringify([pkg.Name, pkg.Version]))
       }
     }
     current = {
       ...current,
-      // oxlint-disable-next-line oxc/no-map-spread -- Preserve native Trivy metadata when replacing findings.
-      Results: (current.Results ?? []).map((result) => ({
+      Results: Arr.map(current.Results, (result) => ({
         ...result,
         Vulnerabilities: (result.Vulnerabilities ?? []).filter(
           (finding) =>

@@ -56,11 +56,20 @@ it('checks the application boundary before bridging real saved-history socket fr
   const url = `${origin.replace('http:', 'ws:')}/api/assistant/conversation-test/connect`
   try {
     const deniedRequests: ReadonlyArray<readonly [Record<string, string>, number]> = [
+      [{ host: '[invalid' }, 503],
+      [{ origin }, 404],
       [{ origin }, 401],
       [{ origin: 'https://other.test', cookie: 'test-session=present' }, 403]
     ]
+    server.on('upgrade', (request, socket) => {
+      if (request.url === '/other') {
+        socket.end('HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n')
+      }
+    })
     for (const [headers, status] of deniedRequests) {
-      const denied = new WebSocket(url, { headers })
+      const denied = new WebSocket(status === 404 ? new URL('/other', url) : url, {
+        headers
+      })
       // ws types this event's listener; `once()` from node:events would return `any[]`.
       const unexpected = Promise.withResolvers<IncomingMessage>()
       denied.once('unexpected-response', (_request, response) => {

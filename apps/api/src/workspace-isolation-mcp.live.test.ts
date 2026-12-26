@@ -1,6 +1,5 @@
 import { ApiTokenId, UserId, WorkspaceId } from '@b2b-saas-starter/db/ids'
 import { McpClientConnections } from '@b2b-saas-starter/capabilities/developer-platform/mcp-client-connections'
-import { RateLimiter } from '@b2b-saas-starter/api'
 import {
   LIVE_SUITE_TIMEOUT,
   TestDatabase,
@@ -8,12 +7,15 @@ import {
 } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { selectCapabilitiesLayer } from '@b2b-saas-starter/capabilities/runtime'
 import { expect, layer } from '@effect/vitest'
-import { Effect, Layer, Schema } from 'effect'
-import { HttpRouter } from 'effect/http'
-import { createLocalJWKSet, exportJWK, generateKeyPair, SignJWT } from 'jose'
-import { mcpProtocolLayer } from './mcp.ts'
-import { makeOAuthTokenVerifier, OAuthTokenVerifier } from './oauth-access-token.ts'
-import { jsonBody, mcpClient } from './test-utils.ts'
+import { Effect, Schema } from 'effect'
+import { SignJWT } from 'jose'
+import {
+  execute,
+  callMcpTool as call,
+  mcpClient,
+  signedMcpServer,
+  jsonBody
+} from './test-utils.ts'
 
 const decodeRecord = Schema.decodeUnknownEffect(
   Schema.fromJsonString(Schema.Struct({ id: Schema.String }))
@@ -27,23 +29,6 @@ const resourceResult = Schema.Struct({
     contents: Schema.Array(Schema.Struct({ text: Schema.String }))
   })
 })
-const envelope = Schema.Struct({
-  result: Schema.Struct({
-    isError: Schema.optional(Schema.Boolean),
-    content: Schema.Array(Schema.Struct({ text: Schema.String })),
-    structuredContent: Schema.optional(Schema.Json)
-  })
-})
-function call(
-  client: ReturnType<typeof mcpClient>,
-  name: string,
-  args: Schema.Json = {}
-) {
-  return Effect.promise(() => client.rpc('tools/call', { name, arguments: args })).pipe(
-    Effect.flatMap((response) => jsonBody(response, envelope)),
-    Effect.map((body) => body.result)
-  )
-}
 function resource(client: ReturnType<typeof mcpClient>) {
   return Effect.promise(() =>
     client.rpc('resources/read', { uri: 'workspace://overview' })
@@ -59,16 +44,6 @@ function expectResourceDenied(client: ReturnType<typeof mcpClient>) {
       expect(body.result).toBeUndefined()
       return body
     })
-  )
-}
-function execute(sql: string, ...values: ReadonlyArray<string>) {
-  return Effect.flatMap(TestD1, (db) =>
-    Effect.promise(() =>
-      db
-        .prepare(sql)
-        .bind(...values)
-        .run()
-    )
   )
 }
 
@@ -109,27 +84,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
       ('consent-isolation-b','usr_joiner','isolation-client','wrk_other','["https://api.test/mcp"]','["mcp:read","mcp:write"]'),
       ('consent-isolation-other','usr_outsider','isolation-client','wrk_other','["https://api.test/mcp"]','["mcp:read","mcp:write"]'),
       ('consent-isolation-owner','usr_owner','isolation-client','wrk_dev_contract','["https://api.test/mcp"]','["mcp:read"]')`)
-          const issuer = 'https://issuer.test/api/auth'
-          const audience = 'https://api.test/mcp'
-          const keys = yield* Effect.promise(() => generateKeyPair('EdDSA'))
-          const jwk = yield* Effect.promise(() => exportJWK(keys.publicKey))
-          const { handler } = HttpRouter.toWebHandler(
-            mcpProtocolLayer({ DB }).pipe(
-              Layer.provide(
-                Layer.mergeAll(
-                  selectCapabilitiesLayer({ DB }),
-                  Layer.succeed(OAuthTokenVerifier)(
-                    makeOAuthTokenVerifier(
-                      { issuer, audience },
-                      createLocalJWKSet({ keys: [jwk] })
-                    )
-                  ),
-                  Layer.succeed(RateLimiter)({ take: () => Effect.succeed(true) })
-                )
-              )
-            ),
-            { disableLogger: true }
-          )
+          const { issuer, audience, privateKey, handler } = yield* signedMcpServer
           function clientFor(
             userId: UserId,
             workspaceId: WorkspaceId,
@@ -153,7 +108,7 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })(
                 .setAudience(audience)
                 .setIssuedAt()
                 .setExpirationTime('1h')
-                .sign(keys.privateKey)
+                .sign(privateKey)
             ).pipe(Effect.map((jwt) => mcpClient(handler, `Bearer ${jwt}`)))
           }
           const a = yield* clientFor(

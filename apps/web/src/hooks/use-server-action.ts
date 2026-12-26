@@ -52,7 +52,7 @@ export function useServerAction<I = void, A = void>(
 ): ServerAction<I, A> {
   const router = useRouter()
   const callServerFn = useServerCall()
-  const scope = useRef({ identityKey, epoch: 0 })
+  const epoch = useRef(0)
   const inFlight = useRef<Promise<ServerActionOutcome<A>> | null>(null)
   function checkedCall(input: I, current: () => boolean) {
     // oxlint-disable-next-line effect/noNewPromise -- client-side promise boundary also captures synchronous server-call failures
@@ -88,16 +88,13 @@ export function useServerAction<I = void, A = void>(
       readonly identityKey: string | undefined
     }): Promise<ServerActionOutcome<A>> => {
       function current() {
-        return requestEpoch === scope.current.epoch
+        return requestEpoch === epoch.current
       }
-      const outcome =
-        describeFailure === undefined
-          ? await callServerFn(() => checkedCall(input, current), failureMessage)
-          : await callServerFn(
-              () => checkedCall(input, current),
-              failureMessage,
-              describeFailure
-            )
+      const outcome = await callServerFn(
+        () => checkedCall(input, current),
+        failureMessage,
+        describeFailure
+      )
       if (!current()) {
         return { ok: false, message: m.web_action_view_changed() }
       }
@@ -121,12 +118,13 @@ export function useServerAction<I = void, A = void>(
   })
   const resetMutation = mutation.reset
   useEffect(() => {
-    scope.current = { identityKey, epoch: scope.current.epoch + 1 }
+    epoch.current += 1
     inFlight.current = null
     resetMutation()
     return () => {
-      scope.current.epoch += 1
+      epoch.current += 1
     }
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- Changing entity must invalidate the previous epoch even when the mutation stays mounted.
   }, [identityKey, resetMutation])
 
   function runAsync(input: I): Promise<ServerActionOutcome<A>> {
@@ -135,7 +133,7 @@ export function useServerAction<I = void, A = void>(
       return Promise.resolve({ ok: false, message: m.web_action_in_progress() })
     }
     const pending = mutation
-      .mutateAsync({ input, requestEpoch: scope.current.epoch, identityKey })
+      .mutateAsync({ input, requestEpoch: epoch.current, identityKey })
       .finally(() => {
         if (inFlight.current === pending) {
           inFlight.current = null

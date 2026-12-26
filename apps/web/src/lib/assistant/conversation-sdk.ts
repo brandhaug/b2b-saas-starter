@@ -13,7 +13,7 @@ type SocketAuthority = {
   readonly runAccessRevision: number
 }
 
-type Disclosure = {
+export type Disclosure = {
   readonly connection: Connection
   readonly data: string
   readonly send: (data: string) => void

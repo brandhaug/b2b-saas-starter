@@ -1,3 +1,6 @@
+// oxlint-disable-next-line import/no-unassigned-import -- Installs the browser client before the component imports it.
+import '@/test/fake-auth-client'
+import userEvent from '@testing-library/user-event'
 import { fireEvent, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test'
 import { renderWithRouter } from '@/test/router-harness'
@@ -9,10 +12,6 @@ import * as m from '@b2b-saas-starter/i18n/messages'
 // doubles on the mocked module. The router is real, so the redirect
 // assertions read the resulting location instead of asking whether a
 // `history.push` double was called.
-vi.mock('@/lib/auth-client', async () => {
-  const { fakeAuthClient } = await import('@/test/fake-auth-client')
-  return { authClient: fakeAuthClient() }
-})
 
 const verifyTotp = vi.mocked(authClient.twoFactor.verifyTotp)
 const verifyBackupCode = vi.mocked(authClient.twoFactor.verifyBackupCode)
@@ -87,9 +86,9 @@ describe('TwoFactorChallengePage', () => {
     await switchToBackupMode()
     // The enrollment promise the copy has to keep: ten one-time codes.
     expect(screen.getByText(m.backup_code_description())).toBeDefined()
-    fireEvent.change(screen.getByLabelText('Backup code'), {
-      target: { value: '  aB3dE-f9gH1 ' }
-    })
+    const user = userEvent.setup()
+    await user.click(screen.getByLabelText('Backup code'))
+    await user.paste('  aB3dE-f9gH1 ')
     fireEvent.click(screen.getByRole('button', { name: 'Verify and sign in' }))
     await waitFor(() => expect(verifyBackupCode).toHaveBeenCalledTimes(1))
     // Trimmed on the way out: the field's whitespace is not the code's.

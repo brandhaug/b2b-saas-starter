@@ -1,5 +1,5 @@
 import { UserId } from '@b2b-saas-starter/db/ids'
-import { Cause, Effect, Exit } from 'effect'
+import { Cause, Option, Effect, Exit } from 'effect'
 import { describe, expect, it } from 'vite-plus/test'
 import { requireRequestSessionEffect, toRouteSession, UnauthorizedError } from './auth'
 
@@ -104,9 +104,7 @@ describe('requireRequestSessionEffect', () => {
     if (!Exit.isFailure(exit)) {
       throw new Error('a session-less request must not resolve a session')
     }
-    const caught = await runExit().then((settled) =>
-      Exit.isFailure(settled) ? Cause.squash(settled.cause) : settled.value
-    )
+    const caught = Option.getOrThrow(Cause.findErrorOption(exit.cause))
     if (!(caught instanceof UnauthorizedError)) {
       throw new TypeError('the gate must answer its own typed failure')
     }

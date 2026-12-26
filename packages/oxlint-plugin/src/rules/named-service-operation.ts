@@ -1,13 +1,14 @@
 import { defineRule, type ESTree } from 'vite-plus/lint/plugins'
 import {
+  definitionOf,
+  memberName,
+  staticPropertyKey,
   getPropertyName,
-  getStringValue,
   isCalleeOfEnclosingCall,
   unwrapExpression
 } from '../internal/ast.ts'
 import { isEffectModuleImport } from '../internal/effect-import.ts'
 
-type Identifier = Extract<ESTree.Node, { readonly type: 'Identifier' }>
 type ObjectExpression = Extract<ESTree.Node, { readonly type: 'ObjectExpression' }>
 type FunctionNode = ESTree.Function
 
@@ -34,13 +35,6 @@ export default defineRule({
   create(context) {
     const checked = new Set<ESTree.Node>()
 
-    function definitionOf(identifier: Identifier) {
-      const reference = context.sourceCode
-        .getScope(identifier)
-        .references.find((candidate) => candidate.identifier === identifier)
-      return reference?.resolved?.defs[0]
-    }
-
     /** `Module.method` where `Module` resolves to the `effect` import of that name. */
     function isModuleMember(
       node: ESTree.Node | null | undefined,
@@ -51,15 +45,12 @@ export default defineRule({
       if (member?.type !== 'MemberExpression') {
         return false
       }
-      let name = getPropertyName(member.property)
-      if (member.computed) {
-        name = getStringValue(member.property)
-      }
+      const name = memberName(member)
       const namespace = unwrapExpression(member.object)
       if (name !== method || namespace?.type !== 'Identifier') {
         return false
       }
-      const definition = definitionOf(namespace)
+      const definition = definitionOf(context.sourceCode, namespace)
       return (
         definition?.type === 'ImportBinding' &&
         isEffectModuleImport(definition.node, moduleName)
@@ -100,7 +91,7 @@ export default defineRule({
       if (expression?.type !== 'Identifier') {
         return expression
       }
-      const definition = definitionOf(expression)
+      const definition = definitionOf(context.sourceCode, expression)
       if (
         definition?.type === 'Variable' &&
         definition.node.type === 'VariableDeclarator'
@@ -160,10 +151,7 @@ export default defineRule({
         if (property.type !== 'Property' || property.kind !== 'init') {
           continue
         }
-        let name = getPropertyName(property.key)
-        if (property.computed) {
-          name = getStringValue(property.key)
-        }
+        const name = staticPropertyKey(property)
         if (name === undefined) {
           continue
         }
@@ -174,7 +162,7 @@ export default defineRule({
         const label = `${serviceName}.${name}`
         let replacement = `${name}: Effect.fn('${label}')(function* (…) { … })`
         if (form === 'effect') {
-          replacement = `${name}: Effect.fn('${label}')(function* () { … })()`
+          replacement = `${name}: Effect.gen(function* () { … }).pipe(Effect.withSpan('${label}'))`
         }
         context.report({
           node: property,
@@ -230,7 +218,7 @@ export default defineRule({
             tag?.type === 'Identifier' &&
             implementation?.type === 'ObjectExpression'
           ) {
-            const definition = definitionOf(tag)
+            const definition = definitionOf(context.sourceCode, tag)
             if (
               definition !== undefined &&
               !(
@@ -244,36 +232,22 @@ export default defineRule({
           return
         }
 
-        // Data-first: Layer.succeed(Tag, impl) / Layer.effect(Tag, gen).
-        if (node.arguments.length === 2) {
-          if (isModuleMember(callee, 'Layer', 'succeed')) {
-            const implementation = localValue(node.arguments[1])
-            if (implementation?.type === 'ObjectExpression') {
-              checkImplementation(implementation, tagName(node.arguments[0]))
-            }
-            return
-          }
-          if (isModuleMember(callee, 'Layer', 'effect')) {
-            checkReturnedImplementations(node.arguments[1], tagName(node.arguments[0]))
-            return
-          }
-        }
-
-        if (callee?.type !== 'CallExpression' || isCalleeOfEnclosingCall(node)) {
+        let factory = callee
+        let [tag, input] = node.arguments
+        if (callee?.type === 'CallExpression' && !isCalleeOfEnclosingCall(node)) {
+          factory = callee.callee
+          tag = callee.arguments[0]
+          input = node.arguments[0]
+        } else if (node.arguments.length !== 2) {
           return
         }
-
-        // Curried: Layer.succeed(Tag)(impl) / Layer.effect(Tag)(gen).
-        if (isModuleMember(callee.callee, 'Layer', 'succeed')) {
-          const implementation = localValue(node.arguments[0])
+        if (isModuleMember(factory, 'Layer', 'succeed')) {
+          const implementation = localValue(input)
           if (implementation?.type === 'ObjectExpression') {
-            checkImplementation(implementation, tagName(callee.arguments[0]))
+            checkImplementation(implementation, tagName(tag))
           }
-          return
-        }
-        if (isModuleMember(callee.callee, 'Layer', 'effect')) {
-          checkReturnedImplementations(node.arguments[0], tagName(callee.arguments[0]))
-          return
+        } else if (isModuleMember(factory, 'Layer', 'effect')) {
+          checkReturnedImplementations(input, tagName(tag))
         }
       }
     }

@@ -5,15 +5,6 @@ import { WorkspaceShell } from '@/components/workspace-shell'
 import { type WorkspaceApiTokensPayload } from '@/lib/server/api-tokens'
 import { m } from '@b2b-saas-starter/i18n/messages'
 
-/**
- * The API-tokens page. Lives beside the route file (not in it) so the route
- * module stays a thin shell the router's code splitting can reduce to
- * `createFileRoute` + lazy segments — an exported page in a route file pins
- * its whole import graph into the route tree every page preloads.
- *
- * Takes its params and payload as props so a test renders it without a route
- * tree.
- */
 export function WorkspaceApiTokensPage({
   workspaceSlug,
   data,
@@ -21,7 +12,6 @@ export function WorkspaceApiTokensPage({
 }: {
   readonly workspaceSlug: string
   readonly data: WorkspaceApiTokensPayload
-  /** The signed-in user's Better Auth system role, for the shell's admin link. */
   readonly systemRole?: string | null
 }) {
   const { viewer, tokens } = data

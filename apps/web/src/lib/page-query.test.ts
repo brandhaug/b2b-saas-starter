@@ -1,5 +1,6 @@
 import { dehydrate, hydrate, QueryClient, QueryObserver } from '@tanstack/react-query'
 import { expect, it, vi } from 'vite-plus/test'
+import { auditQuery } from '../routes/workspaces.$workspaceSlug.audit'
 import { pageQueryOptions } from './page-query'
 
 // Failure cases: a route refresh reuses stale pre-mutation data; hydration
@@ -26,14 +27,15 @@ it('refreshes a loader read while a hydrated observer uses the same cache withou
 
 it('keeps actor, workspace and search variants separate', async () => {
   const client = new QueryClient()
-  for (const key of [
-    ['audit', 'alice', 'one', { cursor: 'first' }],
-    ['audit', 'bob', 'one', { cursor: 'first' }],
-    ['audit', 'alice', 'two', { cursor: 'first' }],
-    ['audit', 'alice', 'one', { cursor: 'second' }]
-  ]) {
-    const read = vi.fn(async () => key)
-    await client.query(pageQueryOptions(key, read))
+  for (const [actor, workspace, cursor] of [
+    ['alice', 'one', 'first'],
+    ['bob', 'one', 'first'],
+    ['alice', 'two', 'first'],
+    ['alice', 'one', 'second']
+  ] as const) {
+    const { queryKey } = auditQuery(actor, workspace, { cursor })
+    const read = vi.fn(async () => cursor)
+    await client.query(pageQueryOptions(queryKey, read))
     expect(read).toHaveBeenCalledTimes(1)
   }
   expect(client.getQueryCache().getAll()).toHaveLength(4)

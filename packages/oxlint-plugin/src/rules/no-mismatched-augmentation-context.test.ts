@@ -45,11 +45,12 @@ declare global {
   )
 
   rule.valid(
+    'allows nested namespaces in global augmentations',
+    'export {}; declare global { namespace Cloudflare { interface Env {} } }'
+  )
+  rule.valid(
     'ignores files that are not declaration files',
-    `declare global {
-  var localD1: string | undefined
-}
-export const x = 1`,
+    `declare module 'local' { interface Example {} }`,
     { filename: 'fixture.ts' }
   )
 

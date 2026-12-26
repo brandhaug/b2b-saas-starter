@@ -154,7 +154,7 @@ export const LiveResourceEntitlements: Layer.Layer<
         plan,
         resource,
         eligibleIds,
-        normalizeSelection(selected, inventory),
+        selected,
         storedWebhooks ?? eligibleIds
       )
     })

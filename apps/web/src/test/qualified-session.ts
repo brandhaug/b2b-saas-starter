@@ -3,6 +3,7 @@ import type * as AuthenticationModule from '@b2b-saas-starter/capabilities/gover
 
 // These handler suites substitute authentication and exercise application/RBAC
 // behavior. Opt in explicitly; authentication suites use real session evidence.
+// oxlint-disable-next-line starter/no-vite-module-mocking -- Qualify the fixture session before testing authorization decisions.
 vi.mock(
   '@b2b-saas-starter/capabilities/governance/strong-authentication',
   async (importOriginal) => {

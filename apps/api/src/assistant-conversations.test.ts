@@ -39,7 +39,7 @@ const expiresAt = 4_102_444_800_000
 const attempt: ConversationAttempt = {
   id: 'attempt-1',
   questionId: 'question-1',
-  createdAt: '2026-09-15T12:00:00Z',
+  createdAt: '2026-09-15T12:00:00.000Z',
   deadline: expiresAt,
   status: 'Running',
   reason: null,
@@ -319,7 +319,12 @@ layer(TestDatabase, { timeout: LIVE_SUITE_TIMEOUT })('private assistant REST', (
         expect(client.calls.find((call) => call.action === 'events')?.lastEventId).toBe(
           'expired-cursor'
         )
-        expect(client.calls.filter((call) => call.action === 'send')).toHaveLength(1)
+        expect(client.calls.map(({ action, address }) => [action, address.id])).toEqual(
+          ['send', 'retry', 'stop', 'history', 'events'].map((action) => [
+            action,
+            conversation.id
+          ])
+        )
         const listed = yield* jsonBody(
           yield* client.request(
             token,

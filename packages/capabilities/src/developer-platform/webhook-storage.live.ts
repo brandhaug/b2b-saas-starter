@@ -51,16 +51,6 @@ export function makeLiveWebhookStorage(capability: WebhookStorageCapability) {
       unavailable
     })
 
-    function endpointExists(endpointId: WebhookEndpointId, workspaceId: WorkspaceId) {
-      return unavailable(
-        db
-          .select({ id: webhookEndpoints.id })
-          .from(webhookEndpoints)
-          .where(scopedEndpointWhere(endpointId, workspaceId))
-          .limit(1)
-      ).pipe(Effect.map((rows) => rows.length > 0))
-    }
-
     function endpointRow(endpointId: WebhookEndpointId, workspaceId: WorkspaceId) {
       return unavailable(
         db
@@ -149,10 +139,7 @@ export function makeLiveWebhookStorage(capability: WebhookStorageCapability) {
         yield* auditedMutation({
           matched: Effect.succeed(true),
           auditEvent: input.auditEvent,
-          write: () => [insert],
-          // The audit immediately follows this insert in one D1 batch. A duplicate
-          // stable replay identity changes zero rows and must record no new replay.
-          transition: { condition: sql`changes() = 1`, alongside: [] }
+          write: () => [insert]
         })
       })
     }
@@ -161,7 +148,6 @@ export function makeLiveWebhookStorage(capability: WebhookStorageCapability) {
       db,
       unavailable,
       auditedMutation,
-      endpointExists,
       endpointRow,
       aggregateQuery,
       endpointProjection,

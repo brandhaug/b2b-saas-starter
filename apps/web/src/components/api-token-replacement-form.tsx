@@ -1,4 +1,7 @@
-import { type ApiToken } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
+import {
+  MAX_TOKEN_OVERLAP_SECONDS,
+  type ApiToken
+} from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
 import { useState } from 'react'
 import { useForm } from '@tanstack/react-form'
 import { CheckboxSetField } from '@/components/checkbox-set-field'
@@ -166,7 +169,7 @@ export function ApiTokenReplacementForm({
             return value === '' ||
               !Number.isInteger(seconds) ||
               seconds < 0 ||
-              seconds > 86_400
+              seconds > MAX_TOKEN_OVERLAP_SECONDS
               ? m.token_overlap_range()
               : undefined
           }
@@ -178,7 +181,7 @@ export function ApiTokenReplacementForm({
             label={m.form_overlap()}
             type="number"
             min="0"
-            max="86400"
+            max={String(MAX_TOKEN_OVERLAP_SECONDS)}
             step="1"
             value={field.state.value}
             errors={field.state.meta.errors}
