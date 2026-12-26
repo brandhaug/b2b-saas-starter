@@ -42,6 +42,13 @@ const queued = Schema.Struct({
 const secret = Schema.Struct({ signingSecret: Schema.String })
 const link = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
 
+const adminSession = Effect.gen(function* () {
+  const handler = yield* seededWebHandler(env)
+  const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
+  yield* Effect.promise(() => client.initialize())
+  return { handler, client }
+})
+
 function success<S extends Schema.Top>(
   client: ReturnType<typeof mcpClient>,
   name: string,
@@ -88,11 +95,7 @@ layer(SeedWorkspaceDatabase, {
   describe('MCP workspace mutations over streamable HTTP', () => {
     it.effect('advertises all eleven typed tools with honest annotations', () =>
       Effect.gen(function* () {
-        const client = mcpClient(
-          yield* seededWebHandler(env),
-          `Bearer ${SEED_API_TOKEN}`
-        )
-        yield* Effect.promise(() => client.initialize())
+        const { client } = yield* adminSession
         const response = yield* Effect.promise(() => client.rpc('tools/list'))
         const body = yield* jsonBody(
           response,
@@ -140,10 +143,8 @@ layer(SeedWorkspaceDatabase, {
       'read credentials are denied before any mutation, including absent IDs',
       () =>
         Effect.gen(function* () {
-          const handler = yield* seededWebHandler(env)
-          const admin = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
+          const { handler, client: admin } = yield* adminSession
           const reader = mcpClient(handler, `Bearer ${SEED_READONLY_API_TOKEN}`)
-          yield* Effect.promise(() => admin.initialize())
           yield* Effect.promise(() => reader.initialize())
           const before = yield* call(admin, 'list_audit_events')
           const tokens = yield* call(admin, 'list_api_tokens')
@@ -186,8 +187,12 @@ layer(SeedWorkspaceDatabase, {
           expect(discovery.tools.map((tool) => tool.name)).toEqual(
             listed.result.tools.map((tool) => tool.name)
           )
-          for (const write of writes) {
-            const result = yield* call(reader, write.name, write.args)
+          const refusals = yield* Effect.forEach(
+            writes,
+            (write) => call(reader, write.name, write.args),
+            { concurrency: 3 }
+          )
+          for (const result of refusals) {
             expect(result.isError).toBe(true)
             expect(result.content[0]?.text).toContain('denied: insufficient_permission')
           }
@@ -197,12 +202,10 @@ layer(SeedWorkspaceDatabase, {
     )
 
     it.effect(
-      'executes all eleven mutations and exposes each permitted secret once',
+      'reveals the new token once and invalidates replaced and revoked credentials',
       () =>
         Effect.gen(function* () {
-          const handler = yield* seededWebHandler(env)
-          const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
-          yield* Effect.promise(() => client.initialize())
+          const { handler, client } = yield* adminSession
           const createdResult = yield* call(client, 'create_api_token', {
             name: 'MCP CI',
             scopes: ['read']
@@ -259,6 +262,28 @@ layer(SeedWorkspaceDatabase, {
               overlapSeconds: 0
             })).isError
           ).toBe(true)
+          yield* success(
+            client,
+            'delete_api_token',
+            { tokenId: replacement.id },
+            Schema.Struct({ status: Schema.Literal('revoked') })
+          )
+          const revoked = yield* Effect.promise(() =>
+            replacementReader.rpc('tools/call', { name: 'list_api_tokens' })
+          )
+          expect(revoked.status).toBe(401)
+          const audit = yield* call(client, 'list_audit_events')
+          expect(audit.content[0]?.text).toContain('api_token')
+          expect(audit.content[0]?.text).not.toContain(token.token)
+          expect(audit.content[0]?.text).not.toContain(replacement.token)
+        })
+    )
+
+    it.effect(
+      'rotates a webhook secret, dispatches, replays, disables and deletes without leaking it',
+      () =>
+        Effect.gen(function* () {
+          const { client } = yield* adminSession
           const webhook = yield* success(
             client,
             'create_webhook',
@@ -306,53 +331,41 @@ layer(SeedWorkspaceDatabase, {
             (yield* call(client, 'rotate_webhook_secret', { endpointId: webhook.id }))
               .content[0]?.text
           ).toContain('not found')
-          const exported = yield* success(
-            client,
-            'request_workspace_export',
-            {},
-            record
-          )
-          yield* completeExport(storage, exported.id, archive)
-          const download = yield* success(
-            client,
-            'get_workspace_export_download_link',
-            { exportId: exported.id },
-            link
-          )
-          expect(new URL(download.url).origin).toBe('https://api.test')
-          expect(
-            (yield* Effect.promise(() => handler(new Request(download.url)))).status
-          ).toBe(200)
-          yield* success(
-            client,
-            'delete_api_token',
-            { tokenId: replacement.id },
-            Schema.Struct({ status: Schema.Literal('revoked') })
-          )
-          const revoked = yield* Effect.promise(() =>
-            replacementReader.rpc('tools/call', { name: 'list_api_tokens' })
-          )
-          expect(revoked.status).toBe(401)
           const audit = yield* call(client, 'list_audit_events')
-          expect(audit.content[0]?.text).toContain('api_token')
-          expect(audit.content[0]?.text).not.toContain(token.token)
-          expect(audit.content[0]?.text).not.toContain(replacement.token)
+          expect(audit.content[0]?.text).toContain('webhook_endpoint.deleted')
           expect(audit.content[0]?.text).not.toContain(rotated.signingSecret)
-          expect(audit.content[0]?.text).not.toContain(download.url)
         })
+    )
+
+    it.effect('returns a usable export link without exposing it in the audit log', () =>
+      Effect.gen(function* () {
+        const { handler, client } = yield* adminSession
+        const exported = yield* success(client, 'request_workspace_export', {}, record)
+        yield* completeExport(storage, exported.id, archive)
+        const download = yield* success(
+          client,
+          'get_workspace_export_download_link',
+          { exportId: exported.id },
+          link
+        )
+        expect(new URL(download.url).origin).toBe('https://api.test')
+        expect(
+          (yield* Effect.promise(() => handler(new Request(download.url)))).status
+        ).toBe(200)
+        const audit = yield* call(client, 'list_audit_events')
+        expect(audit.content[0]?.text).toContain('workspace.export_downloaded')
+        expect(audit.content[0]?.text).not.toContain(download.url)
+      })
     )
 
     it.effect(
       'preserves typed refusals and checks the write bucket before side effects',
       () =>
         Effect.gen(function* () {
-          const handler = yield* seededWebHandler(env)
-          const client = mcpClient(handler, `Bearer ${SEED_API_TOKEN}`)
-          yield* Effect.promise(() => client.initialize())
+          const { client } = yield* adminSession
           for (const write of writes.filter(
             (candidate) =>
-              candidate.name.includes('webhook') &&
-              !['create_webhook', 'delete_api_token'].includes(candidate.name)
+              candidate.name.includes('webhook') && candidate.name !== 'create_webhook'
           )) {
             const failure = yield* call(client, write.name, write.args)
             expect(failure.isError).toBe(true)
@@ -411,8 +424,7 @@ layer(SeedWorkspaceDatabase, {
 
   it.effect('malformed write JSON is rejected without changing the audit trail', () =>
     Effect.gen(function* () {
-      const client = mcpClient(yield* seededWebHandler(env), `Bearer ${SEED_API_TOKEN}`)
-      yield* Effect.promise(() => client.initialize())
+      const { client } = yield* adminSession
       const before = yield* call(client, 'list_audit_events')
       for (const [name, args] of [
         ['create_api_token', { name: 'bad', scopes: ['superadmin'] }],

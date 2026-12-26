@@ -1,8 +1,14 @@
 import { defineConfig, devices } from '@playwright/test'
+import { previewAuthSecret } from './e2e/test-isolation'
 
 const port = Number(process.env.E2E_PORT ?? 3071)
 const baseURL = `http://localhost:${port}`
 const devServer = process.env.E2E_SERVER === 'dev'
+const serverEnv = {
+  DEV_WEB_PORT: String(port),
+  BETTER_AUTH_URL: baseURL,
+  BETTER_AUTH_TRUSTED_ORIGINS: baseURL
+}
 
 export default defineConfig({
   testDir: './e2e',
@@ -30,11 +36,14 @@ export default defineConfig({
       ? 'pnpm run dev'
       : `pnpm run build:e2e && pnpm run serve:e2e --port ${port} --strictPort`,
     url: baseURL,
-    env: {
-      DEV_WEB_PORT: String(port),
-      BETTER_AUTH_URL: baseURL,
-      BETTER_AUTH_TRUSTED_ORIGINS: baseURL
-    },
+    // Keep the preview and verification-token fixture on the same secret
+    // even if Vite loads a different one from the repository's .env.
+    env: devServer
+      ? serverEnv
+      : {
+          ...serverEnv,
+          BETTER_AUTH_SECRET: previewAuthSecret
+        },
     // Locally a dev server on :3071 is usually already running and reusing it
     // saves a cold start. CI always starts its own: a process still holding
     // the port there is a leak from an earlier step, and silently testing
@@ -66,7 +75,12 @@ export default defineConfig({
       name: 'firefox',
       // Browser projects share the disposable demo account and passkey names.
       // Finish each browser before the next reuses its credentials/counters.
-      dependencies: ['authentication', 'chromium'],
+      // Playwright runs dependencies in full on every shard. In CI, Chromium
+      // already ran against separate databases and must stay out of this job.
+      dependencies:
+        process.env.E2E_CROSS_BROWSER_ONLY === '1'
+          ? ['authentication']
+          : ['authentication', 'chromium'],
       testMatch:
         /(?:passkeys|strong-authentication|auth-request-ownership|toast-accessibility)\.spec\.ts/,
       use: { ...devices['Desktop Firefox'] }

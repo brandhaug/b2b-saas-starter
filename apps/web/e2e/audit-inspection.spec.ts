@@ -88,7 +88,13 @@ test('event links preserve filters, keyboard focus, and back/forward history', a
   await expect(dialog).toHaveCount(0)
   await expect(page).toHaveURL(filteredUrl)
   await expect(link).toBeFocused()
+  // History changes the URL before the blocking event loader has returned.
+  const eventRead = page.waitForResponse((response) =>
+    auditRequest(new URL(response.url()))
+  )
   await page.goForward()
+  const eventResponse = await eventRead
+  expect(eventResponse.ok()).toBe(true)
   await expect(dialog).toBeVisible()
   await page.goBack()
   await expect(dialog).toHaveCount(0)

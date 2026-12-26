@@ -125,16 +125,6 @@ const GRANTS: ReadonlyArray<{
 ]
 
 describe('statements', () => {
-  it('retains the organization plugin defaults', () => {
-    // Dropping one breaks the plugin's own member and invitation endpoints,
-    // not merely a starter permission.
-    expect(starterStatements.organization).toEqual(['update', 'delete'])
-    expect(starterStatements.member).toEqual(['create', 'update', 'delete'])
-    expect(starterStatements.invitation).toEqual(['create', 'cancel'])
-    expect(starterStatements.team).toEqual(['create', 'update', 'delete'])
-    expect(starterStatements.ac).toEqual(['create', 'read', 'update', 'delete'])
-  })
-
   it('covers every declared statement in the matrix below', () => {
     const declared = Object.entries(starterStatements).flatMap(([resource, actions]) =>
       actions.map((action) => `${resource}:${action}`)

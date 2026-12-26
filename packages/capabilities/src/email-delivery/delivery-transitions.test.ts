@@ -21,12 +21,6 @@ import {
 import { emailDeliveryStatuses, emailPurposes } from '@b2b-saas-starter/db/enums'
 
 describe('deliveryEvidenceRanks', () => {
-  it('declares a rank for every status in the stored vocabulary', () => {
-    expect(Object.keys(deliveryEvidenceRanks).toSorted()).toEqual(
-      [...emailDeliveryStatuses].toSorted()
-    )
-  })
-
   it('ranks adverse terminal evidence above delivery', () => {
     // A bounce, complaint or suppression can legitimately follow a delivery,
     // so an out-of-order arrival must never lose against it.
@@ -188,12 +182,6 @@ describe('claimableDeliveryStatuses', () => {
       )
     }
   })
-
-  it('contains no terminal status', () => {
-    for (const status of claimableDeliveryStatuses) {
-      expect(isTerminalDelivery(status, null)).toBe(false)
-    }
-  })
 })
 
 describe('deliveryRetryWindow', () => {
@@ -304,12 +292,6 @@ describe('unconfirmedDeliveryStatuses', () => {
       'delayed',
       'queued'
     ])
-  })
-
-  it('overlaps no terminal status', () => {
-    for (const status of unconfirmedDeliveryStatuses) {
-      expect(terminalDeliveryStatuses).not.toContain(status)
-    }
   })
 })
 

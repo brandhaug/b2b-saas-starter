@@ -57,14 +57,13 @@ describe('loadWorkspaceMembersHandler', () => {
   it('lists the roster plus the invitation segment for an owner', async () => {
     const payload = await loadWorkspaceMembersHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBeTypeOf('number')
+    expect(payload.unreadCount).toBe(4)
     expect(payload).not.toHaveProperty('plan')
     expect(payload.seatUsage).toBeDefined()
-    expect(payload.members.length).toBeGreaterThan(0)
     expect(payload.members.map((member) => member.id)).toContain('usr_dev')
     // An owner holds `invitation:create`, so the invitation list is real data.
-    expect(payload.invitations).toBeInstanceOf(Array)
-    expect(payload.emailDeliveries).toBeInstanceOf(Array)
+    expect(payload.invitations).toEqual([])
+    expect(payload.emailDeliveries).toEqual([])
   })
 
   it('shows a plain member the roster but withholds the invitations', async () => {

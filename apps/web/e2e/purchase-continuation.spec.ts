@@ -7,7 +7,7 @@ import {
   signInWithPassword,
   withBaseURL
 } from './authentication'
-import { isolatedClientIp } from './test-isolation'
+import { isolatedClientIp, previewAuthSecret } from './test-isolation'
 
 // Failure cases defined before implementation: lost auth/enrollment return URL,
 // substituted plan, unauthorized workspace, duplicate navigation side effects,
@@ -146,10 +146,7 @@ test('signup carries email verification return and a new workspace keeps the pla
   await page.locator('html[data-authenticated="true"]').waitFor()
   // The local inbox fixture uses Better Auth's token issuer with the same
   // local secret. The real HTTP exchange and session verification run unchanged.
-  const token = await createEmailVerificationToken(
-    process.env.BETTER_AUTH_SECRET ?? 'local-dev-secret',
-    email
-  )
+  const token = await createEmailVerificationToken(previewAuthSecret, email)
   await page.goto(
     `/api/auth/verify-email?token=${encodeURIComponent(token)}&callbackURL=${encodeURIComponent(callback.href)}`
   )

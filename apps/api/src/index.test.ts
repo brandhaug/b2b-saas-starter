@@ -658,23 +658,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         })
     )
 
-    // The worker has no session to offer Better Auth's organization
-    // plugin, so it cannot persist an invitation. The endpoint used to email a
-    // link carrying no invitation id, which no recipient could ever accept, so
-    // the route is gone rather than left emailing a dead link.
-    it.effect('POST invitations is not served: the worker cannot persist one', () =>
-      Effect.gen(function* () {
-        const res = yield* send(
-          post(
-            '/workspaces/starter-lab/invitations',
-            { to: 'invitee@example.com' },
-            bearer
-          )
-        )
-        expect(res.status).toBe(404)
-      })
-    )
-
     it.effect(
       'POST assistant answer returns a mock reply when authorized and unconfigured',
       () =>

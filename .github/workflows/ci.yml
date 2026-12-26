@@ -38,21 +38,20 @@ jobs:
       # same analyzer binary.
       - run: vp run dead-code
 
-  # Web and capabilities tests can start immediately instead of waiting for
-  # dependency tests. The complementary filters include every workspace,
-  # including new packages, exactly once.
+  # Run the web runtime checks once, alongside one half of the jsdom files.
+  # The remaining package filter includes new workspaces automatically.
   tests:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: web
-            filter: web
+          - name: web 1
+            shard: 1/2
+          - name: web 2
+            shard: 2/2
           - name: capabilities
-            filter: capabilities
           - name: packages
-            filter: '!web'
     name: Tests (${{ matrix.name }})
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -67,16 +66,21 @@ jobs:
       # packages/capabilities/vite.config.ts) — fails on decay.
       - name: Run workspace tests
         env:
-          TEST_FILTER: ${{ matrix.filter }}
+          WEB_SHARD: ${{ matrix.shard }}
         # The root test script recursively runs workspace tests. Exclude that
         # orchestration script so each package executes in exactly one group.
         run: |
-          if [[ "${{ matrix.name }}" == packages ]]; then
+          if [[ -n "$WEB_SHARD" ]]; then
+            if [[ "$WEB_SHARD" == 1/2 ]]; then
+              vp run --filter web --fail-if-no-match test:runtime
+            fi
+            vp run --filter web --fail-if-no-match test:unit --shard="$WEB_SHARD"
+          elif [[ "${{ matrix.name }}" == packages ]]; then
             # Each Vitest task has its own workers and D1 proxies. Give each
             # package the runner while web and capabilities run in separate jobs.
-            vp run --filter "$TEST_FILTER" --filter '!capabilities' --filter '!b2b-saas-starter' --concurrency-limit 1 --fail-if-no-match test
+            vp run --filter '!web' --filter '!capabilities' --filter '!b2b-saas-starter' --concurrency-limit 1 --fail-if-no-match test
           else
-            vp run --filter "$TEST_FILTER" --filter '!b2b-saas-starter' --fail-if-no-match test
+            vp run --filter capabilities --fail-if-no-match test
           fi
       - name: Upload background coverage
         if: ${{ !cancelled() && matrix.name == 'packages' }}
@@ -136,13 +140,26 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2]
+        include:
+          - name: chromium-1
+            shard: 1/2
+          - name: chromium-2
+            shard: 2/2
+          - name: cross-browser
+    name: E2E (${{ matrix.name }})
+    env:
+      CHROMIUM_SHARD: ${{ matrix.shard }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup
-      - run: pnpm -C apps/web exec playwright install --with-deps chromium firefox webkit
+      - run: |
+          if [[ -n "$CHROMIUM_SHARD" ]]; then
+            pnpm -C apps/web exec playwright install --with-deps --only-shell chromium
+          else
+            pnpm -C apps/web exec playwright install --with-deps chromium firefox webkit
+          fi
       # The compiled preview attaches this local D1 for real authentication.
       - run: pnpm run db:migrate:local
       - run: pnpm run db:seed
@@ -150,12 +167,17 @@ jobs:
       # Run once; Playwright retains original failure traces and owns server cleanup.
       - name: Run e2e tests
         working-directory: apps/web
-        run: node scripts/playwright.mjs test --shard=${{ matrix.shard }}/2
+        run: |
+          if [[ -n "$CHROMIUM_SHARD" ]]; then
+            node scripts/playwright.mjs test --project chromium --shard="$CHROMIUM_SHARD"
+          else
+            E2E_CROSS_BROWSER_ONLY=1 node scripts/playwright.mjs test --project webkit
+          fi
       - name: Upload Playwright results and traces
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-results-${{ matrix.shard }}-${{ github.run_attempt }}
+          name: playwright-results-${{ matrix.name }}-${{ github.run_attempt }}
           path: |
             apps/web/test-results
             apps/web/playwright-report

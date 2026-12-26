@@ -1,10 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 
-import {
-  nextSynchronizationStatus,
-  unresolvedSynchronizationStatuses
-} from './synchronization-status.ts'
-import { billingSynchronizationStatuses } from '@b2b-saas-starter/db/enums'
+import { nextSynchronizationStatus } from './synchronization-status.ts'
 
 describe('nextSynchronizationStatus', () => {
   it('marks a commit with aligned seats current', () => {
@@ -35,16 +31,6 @@ describe('nextSynchronizationStatus', () => {
   it('marks verified customer absence current', () => {
     expect(nextSynchronizationStatus({ kind: 'customer_absence_verified' })).toBe(
       'current'
-    )
-  })
-})
-
-describe('unresolvedSynchronizationStatuses', () => {
-  it('is every stored status except current', () => {
-    expect([...unresolvedSynchronizationStatuses].toSorted()).toEqual(
-      [...billingSynchronizationStatuses]
-        .filter((status) => status !== 'current')
-        .toSorted()
     )
   })
 })

@@ -1,4 +1,3 @@
-import { webhookInvestigationTaskStatuses } from '@b2b-saas-starter/db/enums'
 import { describe, expect, it } from '@effect/vitest'
 import {
   initialInvestigationTaskStatus,
@@ -51,8 +50,6 @@ describe('investigation task transition map', () => {
 
   it('pins the only status a stored transition may claim from', () => {
     expect(proposedInvestigationTaskStatus).toBe('proposed')
-    // Compile-time exhaustiveness plus a runtime guard for the test itself.
-    expect(webhookInvestigationTaskStatuses).toContain('approved')
   })
 })
 

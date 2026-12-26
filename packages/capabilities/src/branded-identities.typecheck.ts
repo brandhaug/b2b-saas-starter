@@ -1,4 +1,11 @@
-import { type UserId, type WorkspaceId } from '@b2b-saas-starter/db/ids'
+import { expectTypeOf } from 'vite-plus/test'
+import {
+  type ApiTokenId,
+  type WebhookEndpointId,
+  type WebhookDeliveryId,
+  type UserId,
+  type WorkspaceId
+} from '@b2b-saas-starter/db/ids'
 import { type AssistantConversationLifecycle } from './assistant/lifecycle.ts'
 import { objectKeyFor, pendingWhere } from './governance/workspace-export.internal.ts'
 
@@ -36,3 +43,7 @@ function exportWorkspacePosition(workspaceId: WorkspaceId, exportId: string) {
 
 void lifecycleOwnerPosition
 void exportWorkspacePosition
+
+expectTypeOf<WebhookEndpointId>().not.toExtend<ApiTokenId>()
+expectTypeOf<WebhookEndpointId>().not.toExtend<WebhookDeliveryId>()
+expectTypeOf<WebhookDeliveryId>().not.toExtend<WebhookEndpointId>()
