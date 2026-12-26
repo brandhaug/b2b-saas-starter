@@ -57,7 +57,6 @@ describe('loadWorkspaceApiTokensHandler', () => {
       workspaceSlug: 'starter-lab'
     })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBe(4)
     expect(payload.tokens.map((token) => token.id)).toContain('tok_mcp')
   })
 

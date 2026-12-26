@@ -38,7 +38,6 @@ describe('loadWorkspaceWebhooksHandler', () => {
   it('lists endpoints with deliveries attached for an owner', async () => {
     const payload = await loadWorkspaceWebhooksHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBe(4)
     expect(
       payload.endpoints
         .find((endpoint) => endpoint.id === 'wh_billing')

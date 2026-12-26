@@ -4,6 +4,7 @@ import {
   SEED_API_TOKEN,
   SEED_READONLY_API_TOKEN
 } from '@b2b-saas-starter/capabilities/developer-platform/api-token-registry'
+import { AuditEvent } from '@b2b-saas-starter/capabilities/governance/audit-event-log'
 import { LIVE_SUITE_TIMEOUT } from '@b2b-saas-starter/capabilities/testing/live-harness'
 import { SeedWorkspaceDatabase } from '@b2b-saas-starter/capabilities/testing/seed-workspace'
 import { describe, expect, layer } from '@effect/vitest'
@@ -41,6 +42,9 @@ const queued = Schema.Struct({
 })
 const secret = Schema.Struct({ signingSecret: Schema.String })
 const link = Schema.Struct({ url: Schema.String, expiresAt: Schema.String })
+const decodeAudit = Schema.decodeUnknownEffect(
+  Schema.fromJsonString(Schema.Struct({ items: Schema.Array(AuditEvent) }))
+)
 
 const adminSession = Effect.gen(function* () {
   const handler = yield* seededWebHandler(env)
@@ -273,9 +277,17 @@ layer(SeedWorkspaceDatabase, {
           )
           expect(revoked.status).toBe(401)
           const audit = yield* call(client, 'list_audit_events')
-          expect(audit.content[0]?.text).toContain('api_token')
-          expect(audit.content[0]?.text).not.toContain(token.token)
-          expect(audit.content[0]?.text).not.toContain(replacement.token)
+          const text = audit.content[0]?.text
+          const page = yield* decodeAudit(text)
+          expect(page.items).toContainEqual(
+            expect.objectContaining({
+              eventType: 'api_token.revoked',
+              targetId: replacement.id,
+              actorType: 'api_token'
+            })
+          )
+          expect(text).not.toContain(token.token)
+          expect(text).not.toContain(replacement.token)
         })
     )
 

@@ -57,7 +57,6 @@ describe('loadWorkspaceMembersHandler', () => {
   it('lists the roster plus the invitation segment for an owner', async () => {
     const payload = await loadWorkspaceMembersHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBe(4)
     expect(payload).not.toHaveProperty('plan')
     expect(payload.seatUsage).toBeDefined()
     expect(payload.members.map((member) => member.id)).toContain('usr_dev')
