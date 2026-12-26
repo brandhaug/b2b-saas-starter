@@ -242,8 +242,7 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         expect(doc.paths['/workspaces/{slug}/overview']).toBeDefined()
         expect(doc.paths['/workspaces/{slug}/webhooks']).toBeDefined()
         expect(doc.paths['/health']).toBeDefined()
-        // The published contract must not advertise a surface the worker cannot
-        // serve. See the 404 test below.
+        // Invitations require a web session. The bearer API cannot offer them.
         expect(doc.paths['/workspaces/{slug}/invitations']).toBeUndefined()
       })
     )
