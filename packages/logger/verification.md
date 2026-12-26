@@ -5,7 +5,7 @@ Verified on 2026-11-03 against the logging remediation implementation.
 ## Regression checks
 
 ```sh
-pnpm -C packages/logger test
+pnpm -C packages/logger exec vp test run
 pnpm -C apps/api exec vp test run src/http-logging.test.ts src/mcp-write-authority.test.ts
 pnpm -C apps/web exec vp test run src/lib/observability.test.ts src/lib/capabilities.test.ts
 VITEST_MAX_WORKERS=1 pnpm -C packages/capabilities test

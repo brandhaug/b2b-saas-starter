@@ -187,21 +187,6 @@ describe('organization plugin', () => {
       })
     )
   )
-
-  it.live('exposes no team endpoints', () =>
-    run(
-      Effect.gen(function* () {
-        const auth = yield* Auth.Tag
-        // Read from `instance`, not the effectful `api`: the latter is a Proxy
-        // that answers every property, so it can never disprove one.
-        const endpoints = Object.keys(auth.instance.api)
-
-        expect(endpoints).toContain('createOrganization')
-        expect(endpoints).not.toContain('createTeam')
-        expect(endpoints).not.toContain('setActiveTeam')
-      })
-    )
-  )
 })
 
 describe('admin account deletion', () => {

@@ -7,10 +7,9 @@ Verified 2026-10-29 against npm and upstream tag `effect@4.1.0`, commit `9a91b19
 - Aligned `effect`, `@effect/platform-node`, `@effect/sql-d1`, `@effect/vitest`, and the SQLite DO override to 4.1.0.
 - Migrated the OpenAI adapter's `NetworkError` fields and removed obsolete diagnostic headers.
 - Passed MCP registrations through the transport's `registrations` option. Resource handlers now explicitly capture stable capability services, as tool handlers already did. Caller and invocation context remain request-specific.
-- The latest published Alchemy, `2.0.0-beta.84`, still imports the removed `effect/Crypto`. The tracked `patches/alchemy@2.0.0-beta.84.patch` migrates OAuth randomness and PKCE hashing to `SecureRandom` and `Digest`, supplies both Web Crypto layers in its platform runtime, and updates source, JavaScript and declarations. Remove the patch when an upstream Alchemy release includes this migration. The local runtime uses Node, not Bun; no remote deployment or interactive OAuth login is part of this verification.
-- `scripts/alchemy-effect-compat.test.ts` exercises the installed Alchemy package and its platform layer. It verifies distinct state/verifier values and checks the S256 challenge against Node's independent SHA-256 implementation. Before patching, this test failed to import the removed Crypto module.
+- Alchemy `2.0.0-beta.84` still imported the removed `effect/Crypto`. A local patch migrated OAuth randomness and PKCE hashing to `SecureRandom` and `Digest`. The compatibility test caught the broken import and verified the patch against Node's independent SHA-256 implementation. Upgrading Alchemy retired the patch. The starter now exercises the installed SDK through the Alchemy smoke suite.
 
-Reproduce the complete checks with `vp install --frozen-lockfile` followed by `pnpm run validate`. The focused dependency check is `vp test run scripts/alchemy-effect-compat.test.ts`.
+Reproduce the complete checks with `vp install --frozen-lockfile` followed by `pnpm run validate`.
 
 ### Observed validation
 

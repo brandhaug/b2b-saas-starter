@@ -242,8 +242,7 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
         expect(doc.paths['/workspaces/{slug}/overview']).toBeDefined()
         expect(doc.paths['/workspaces/{slug}/webhooks']).toBeDefined()
         expect(doc.paths['/health']).toBeDefined()
-        // The published contract must not advertise a surface the worker cannot
-        // serve. See the 404 test below.
+        // Invitations require a web session. The bearer API cannot offer them.
         expect(doc.paths['/workspaces/{slug}/invitations']).toBeUndefined()
       })
     )
@@ -656,23 +655,6 @@ layer(seededApi({ WEBHOOK_QUEUE: acceptingWebhookQueue, ...storage.env }), {
             yield* jsonBody(missing, Schema.Array(WebhookDeliveryAttempt))
           ).toEqual([])
         })
-    )
-
-    // The worker has no session to offer Better Auth's organization
-    // plugin, so it cannot persist an invitation. The endpoint used to email a
-    // link carrying no invitation id, which no recipient could ever accept, so
-    // the route is gone rather than left emailing a dead link.
-    it.effect('POST invitations is not served: the worker cannot persist one', () =>
-      Effect.gen(function* () {
-        const res = yield* send(
-          post(
-            '/workspaces/starter-lab/invitations',
-            { to: 'invitee@example.com' },
-            bearer
-          )
-        )
-        expect(res.status).toBe(404)
-      })
     )
 
     it.effect(

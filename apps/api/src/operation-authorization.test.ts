@@ -50,7 +50,7 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('operation authorization', (
       )
       // Independent requests, deliberately not generated from catalog fixtures.
       // An absent target must still be denied before a capability can return 404.
-      for (const route of [
+      const routes = [
         {
           method: 'POST',
           path: 'api-tokens',
@@ -74,19 +74,25 @@ layer(seededApi(), { timeout: LIVE_SUITE_TIMEOUT })('operation authorization', (
         { method: 'POST', path: 'webhooks/wh_absent/rotate-secret' },
         { method: 'POST', path: 'webhooks/wh_absent/test-event' },
         { method: 'POST', path: 'webhooks/deliveries/whd_absent/replay' }
-      ]) {
-        const response = yield* send(
-          route.method,
-          route.path,
-          SEED_READONLY_API_TOKEN,
-          route.body
-        )
-        expect(response.status).toBe(403)
-        const failure = yield* Effect.promise(() => response.json()).pipe(
-          Effect.flatMap(Schema.decodeUnknownEffect(Failure))
-        )
-        expect(failure._tag).toBe('AuthorizationDenied')
-      }
+      ]
+      yield* Effect.forEach(
+        routes,
+        (route) =>
+          Effect.gen(function* () {
+            const response = yield* send(
+              route.method,
+              route.path,
+              SEED_READONLY_API_TOKEN,
+              route.body
+            )
+            expect(response.status).toBe(403)
+            const failure = yield* Effect.promise(() => response.json()).pipe(
+              Effect.flatMap(Schema.decodeUnknownEffect(Failure))
+            )
+            expect(failure._tag).toBe('AuthorizationDenied')
+          }),
+        { concurrency: 3, discard: true }
+      )
       for (const { path, expected } of [
         { path: 'audit-events', expected: auditBefore },
         { path: 'api-tokens', expected: tokensBefore }

@@ -46,17 +46,18 @@ test('documentation builds validate current source and preserve explicit snippet
 
     for (const [meta, text, diagnostic] of [
       ['source="src/missing.ts"', source, 'cannot read'],
-      ['source="src/example.ts"', 'export const answer = 43', 'no exact match'],
+      [
+        'source="src/example.ts"',
+        'export const answer = 43',
+        /example\.mdx.*src\/example\.ts.*no exact match/
+      ],
       ['source="src/example.ts"', '', 'empty excerpt'],
       ['source=src/example.ts', source, 'expected source="repo/path"'],
       ['source="/etc/passwd"', source, 'repository-relative'],
       ['source="../outside.ts"', source, 'repository-relative']
-    ] satisfies Array<[string, string, string]>) {
+    ] satisfies Array<[string, string, string | RegExp]>) {
       await expect(compile(meta, text)).rejects.toThrow(diagnostic)
     }
-    const mismatch = compile('source="src/example.ts"', 'changed')
-    await expect(mismatch).rejects.toThrow('example.mdx')
-    await expect(mismatch).rejects.toThrow('src/example.ts')
     await writeFile(sourceFile, `${source}\n${source}\n`)
     await expect(compile('source="src/example.ts"')).rejects.toThrow(
       'ambiguous excerpt'

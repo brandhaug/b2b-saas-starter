@@ -9,8 +9,7 @@
   },
   "scripts": {
     "build": "tsrs --noEmit",
-    "typecheck": "tsrs --noEmit",
-    "test": "vp test run --passWithNoTests"
+    "typecheck": "tsrs --noEmit"
   },
   "dependencies": {
     "@b2b-saas-starter/env": "workspace:*",

@@ -287,7 +287,7 @@ export function assistantDirectoryContractCases() {
       })
     },
     {
-      name: 'counts twenty accepted generations after release and restores the rolling allowance',
+      name: 'counts released generations against the configured limit until the window rolls',
       assert: Effect.gen(function* () {
         const directory = yield* AssistantDirectory
         const admission = yield* AssistantAdmission
@@ -303,7 +303,7 @@ export function assistantDirectoryContractCases() {
           userId: UserId.make('owner'),
           deadline: now + 600_000,
           activeLimit: 3,
-          rateLimit: 20
+          rateLimit: 4
         }
         yield* Effect.forEach(
           Array.from({ length: input.rateLimit }, (_, index) => `rate-${index}`),

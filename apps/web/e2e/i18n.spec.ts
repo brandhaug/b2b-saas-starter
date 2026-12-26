@@ -69,20 +69,20 @@ test('warns before a language switch discards form edits', async ({ page }) => {
   await expect(page.getByRole('textbox', { name: /e-post/iu })).toHaveValue('')
 })
 
-test('public English URLs override browser language while private routes use it', async ({
-  browser,
-  baseURL
-}) => {
-  const context = await browser.newContext(withBaseURL(baseURL, { locale: 'nb-NO' }))
-  const page = await context.newPage()
-  await page.goto('/')
-  expect(new URL(page.url()).pathname).toBe('/')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-  await context.clearCookies()
-  await page.goto('/sign-in')
-  await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
-  await expect(page).toHaveURL(/\/sign-in$/u)
-  await context.close()
+test.describe('Norwegian browser without a saved language', () => {
+  test.use({ locale: 'nb-NO' })
+
+  test('public English URLs override browser language', async ({ page }) => {
+    await page.goto('/')
+    expect(new URL(page.url()).pathname).toBe('/')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  })
+
+  test('private routes use browser language', async ({ page }) => {
+    await page.goto('/sign-in')
+    await expect(page.locator('html')).toHaveAttribute('lang', 'nb')
+    await expect(page).toHaveURL(/\/sign-in$/u)
+  })
 })
 
 test('saved account language and time zone override browser preferences in a new context', async ({
@@ -193,6 +193,7 @@ test('the language picker works in the Norwegian mobile menu', async ({ page }) 
   await page.getByRole('option', { name: 'English' }).click()
   await expect(page).toHaveURL(/^https?:\/\/[^/]+\/$/u)
   await expect(page.locator('html')).toHaveAttribute('lang', 'en')
+  await waitForHydration(page)
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth)
   ).toBeLessThanOrEqual(390)

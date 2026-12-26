@@ -1090,6 +1090,9 @@ for (const change of [
           reason: 'authority',
           text: 'Saved before revocation'
         })
+        // The ledger commits interruption before the old run releases its
+        // reservation. Wait for both before opening the next observation.
+        yield* host.waitForRelease
         // Local workerd can defer TCP teardown after exchanging Close frames.
         // Verify the host has closed observation before any fresh connection joins.
         const observation = yield* host

@@ -38,12 +38,11 @@ describe('loadWorkspaceWebhooksHandler', () => {
   it('lists endpoints with deliveries attached for an owner', async () => {
     const payload = await loadWorkspaceWebhooksHandler({ workspaceSlug: 'starter-lab' })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBeTypeOf('number')
-    expect(payload.endpoints.length).toBeGreaterThan(0)
-    // Every endpoint carries its delivery list, even when empty.
-    for (const endpoint of payload.endpoints) {
-      expect(Array.isArray(endpoint.deliveries)).toBe(true)
-    }
+    expect(
+      payload.endpoints
+        .find((endpoint) => endpoint.id === 'wh_billing')
+        ?.deliveries.map((delivery) => delivery.id)
+    ).toContain('whd_seed_perm_failed')
     expect(
       payload.endpoints
         .filter((endpoint) =>

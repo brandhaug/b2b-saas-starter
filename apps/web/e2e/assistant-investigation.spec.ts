@@ -25,7 +25,18 @@ test('retains an approved investigation after an unavailable queue', async ({
   await expect(
     page.getByText('Investigate the exhausted receiver failure', { exact: true })
   ).toBeVisible()
+  const taskId = new URL(taskUrl).searchParams.get('taskId')
+  const approval = page.waitForResponse((response) => {
+    const request = response.request()
+    return (
+      request.method() === 'POST' &&
+      taskId !== null &&
+      request.postData()?.includes(taskId) === true
+    )
+  })
   await page.getByRole('button', { name: 'Approve replay', exact: true }).click()
+  const response = await approval
+  expect(response.ok()).toBe(true)
   await expect(
     page.getByRole('button', { name: 'Retry replay', exact: true })
   ).toBeVisible()

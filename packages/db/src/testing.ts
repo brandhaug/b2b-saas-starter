@@ -4,9 +4,9 @@
 // binding. Exported as the package's `./testing` subpath; never import this
 // from application code.
 //
-// The exported surface stays promise-based on purpose: it wraps wrangler's
-// promise API and is consumed from plain vitest lifecycle hooks. The work
-// itself runs as an Effect and is converted once, at that boundary.
+// provisionTestD1 returns a Promise for plain Vitest lifecycle hooks.
+// Fixtures that already own a D1 binding can run applyTestMigrations
+// directly in their Effect.
 // oxlint-disable effect/noNodeBuiltinImport -- wrangler needs a filesystem config path
 import { join } from 'node:path'
 import { Effect } from 'effect'
@@ -33,14 +33,15 @@ function splitStatements(sql: string): ReadonlyArray<string> {
     .filter((statement) => statement.length > 0)
 }
 
-const applyMigrationsEffect = Effect.fn('TestD1.applyMigrations')(function* (
+export const applyTestMigrations = Effect.fn('TestD1.applyMigrations')(function* (
   d1: D1Database
 ) {
-  for (const { sql } of listMigrations()) {
-    for (const statement of splitStatements(sql)) {
-      yield* Effect.promise(() => d1.prepare(statement).run())
-    }
-  }
+  // This disposable D1 is always empty. Keep migration order and Drizzle's
+  // statement boundaries while crossing the workerd proxy only once.
+  const statements = listMigrations().flatMap(({ sql }) =>
+    splitStatements(sql).map((statement) => d1.prepare(statement))
+  )
+  yield* Effect.promise(() => d1.batch(statements))
 })
 
 const provisionTestD1Effect = Effect.gen(function* () {
@@ -50,7 +51,7 @@ const provisionTestD1Effect = Effect.gen(function* () {
       persist: false
     })
   )
-  yield* applyMigrationsEffect(proxy.env.DB).pipe(
+  yield* applyTestMigrations(proxy.env.DB).pipe(
     Effect.onError(() => Effect.promise(() => proxy.dispose()))
   )
   return {

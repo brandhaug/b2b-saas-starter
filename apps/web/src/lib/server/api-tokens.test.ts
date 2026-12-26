@@ -57,9 +57,7 @@ describe('loadWorkspaceApiTokensHandler', () => {
       workspaceSlug: 'starter-lab'
     })
     expect(payload.viewer).toEqual({ role: 'owner' })
-    expect(payload.unreadCount).toBeTypeOf('number')
-    // The seed fixtures carry two bearer credentials.
-    expect(payload.tokens.length).toBeGreaterThan(0)
+    expect(payload.tokens.map((token) => token.id)).toContain('tok_mcp')
   })
 
   it('denies a plain member — reading tokens is itself gated', async () => {

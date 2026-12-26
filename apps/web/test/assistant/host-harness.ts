@@ -15,7 +15,7 @@ import { Deferred, Effect, Option, Schema, Schedule } from 'effect'
 import { PreparedConversationPrompt } from '@b2b-saas-starter/ai/conversation-context'
 import { ConversationPage } from '@b2b-saas-starter/capabilities/developer-platform/assistant-conversation'
 import { AssistantReservation } from '@b2b-saas-starter/capabilities/assistant/admission'
-import { listMigrations } from '../../../../packages/db/src/migrations-fs.ts'
+import { applyTestMigrations } from '@b2b-saas-starter/db/testing'
 
 const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Json))
 const decodeProbe = Schema.decodeUnknownEffect(
@@ -46,7 +46,13 @@ const credential = {
   expiresAt: 4_102_444_800_000
 }
 
+// Only the compiled source is shared within this test file. Each case still
+// owns its Miniflare instance, database, object storage and model streams.
+let workerScript: string | undefined
 const bundle = Effect.fn('ConversationHostTest.bundle')(function* () {
+  if (workerScript !== undefined) {
+    return workerScript
+  }
   const result = yield* Effect.promise(() =>
     build({
       entryPoints: [join(import.meta.dirname, 'worker.ts')],
@@ -67,7 +73,8 @@ const bundle = Effect.fn('ConversationHostTest.bundle')(function* () {
   if (output === undefined) {
     return yield* Effect.die('Test Worker bundling produced no output.')
   }
-  return output.text
+  workerScript = output.text
+  return workerScript
 })
 
 // Miniflare calls these recorders outside the test fiber. Wake every
@@ -156,14 +163,7 @@ export const provisionConversationHost = Effect.fn('ConversationHostTest.provisi
     const execute = Effect.fn('ConversationHostTest.execute')((sql: string) =>
       Effect.promise(() => db.prepare(sql).run())
     )
-    for (const migration of listMigrations()) {
-      for (const sql of migration.sql
-        .split('--> statement-breakpoint')
-        .map((part) => part.trim())
-        .filter(Boolean)) {
-        yield* execute(sql)
-      }
-    }
+    yield* applyTestMigrations(db)
     for (const sql of [
       "INSERT INTO user(id,email,name) VALUES('usr_do','do@fixture.test','DO fixture')",
       "INSERT INTO workspaces(id,name,slug,planId) VALUES('wrk_do','DO fixture','do-fixture','free')",

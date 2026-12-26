@@ -3,7 +3,6 @@ import { describe, expect, it } from '@effect/vitest'
 
 import {
   issueWorkspaceExportDownloadLink,
-  isReadyWorkspaceExport,
   settledWorkspaceExportStatuses,
   signWorkspaceExportDownload,
   verifyWorkspaceExportDownload,
@@ -14,12 +13,6 @@ import {
 describe('workspace export transitions', () => {
   it('settles exactly the ready and failed statuses', () => {
     expect(settledWorkspaceExportStatuses).toEqual(['ready', 'failed'])
-  })
-
-  it('gates downloads on the completed status alone', () => {
-    expect(isReadyWorkspaceExport('ready')).toBe(true)
-    expect(isReadyWorkspaceExport('pending')).toBe(false)
-    expect(isReadyWorkspaceExport('failed')).toBe(false)
   })
 })
 
@@ -109,15 +102,17 @@ describe('signed download links', () => {
         }
         expect(almostGone.value.expiresAt).toBe('2026-08-25T10:05:00.000Z')
 
-        expect(
-          Option.isNone(
-            yield* issueWorkspaceExportDownloadLink({
-              downloadSecret: 'secret',
-              record: { ...record, status: 'pending' },
-              now
-            })
-          )
-        ).toBe(true)
+        for (const status of ['pending', 'failed'] as const) {
+          expect(
+            Option.isNone(
+              yield* issueWorkspaceExportDownloadLink({
+                downloadSecret: 'secret',
+                record: { ...record, status },
+                now
+              })
+            )
+          ).toBe(true)
+        }
         expect(
           Option.isNone(
             yield* issueWorkspaceExportDownloadLink({

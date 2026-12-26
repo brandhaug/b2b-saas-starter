@@ -108,8 +108,9 @@ to an unused port when validating several worktrees concurrently.
 For browser debugging against Alchemy, use
 `E2E_SERVER=dev pnpm run test:e2e`. Tests that inspect compiled assets still
 require the compiled preview. The default compiled preview avoids Vite
-transforms during tests. CI runs two file-level shards, each with its own local
-D1 and two browser workers. Each shard uploads a JSON timing report at
+transforms during tests. CI splits Chromium files across two jobs. A third runs
+Firefox then WebKit without repeating Chromium as a project dependency. Each
+job uses its own local D1 and two browser workers and uploads a timing report at
 `playwright-report/results.json` alongside failure traces. Login, passkey, and
 session-revocation tests authenticate afresh; ordinary owner UI tests reuse a
 qualified session per worker in fresh browser contexts.
@@ -131,10 +132,14 @@ conversation smoke tests against Alchemy. Validation and a dedicated CI job
 run this too. Validation uses ports 3097, 8797 and 8798 for the Alchemy run;
 override `E2E_PORT`, `DEV_API_PORT` and `DEV_BACKGROUND_PORT` when needed.
 
-CI runs web, capabilities, and the remaining workspace tests in separate jobs.
-Script tests run with the remaining packages. Test jobs cache their own task
+CI splits the web Vitest suite across two runners. The first also runs the
+Worker lifecycle, cold docs and client import checks. Capabilities includes
+the logger tests in its coverage report, so the recursive test run executes
+them there once. For logger alone, run `cd packages/logger && vp test run`.
+Root and GitHub script tests run with the remaining packages. Workspace
+scripts are covered by their own packages. Test jobs cache their own task
 results and Vitest result metadata for the current lockfile.
-Capabilities and email-delivery exclude generated coverage files and pnpm's
+Capabilities and background exclude generated coverage files and pnpm's
 generated install metadata from task inputs. They explicitly track the root
 lockfile and workspace configuration, and retain automatic source and dependency
 tracking. To inspect a
