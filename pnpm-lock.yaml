@@ -58,8 +58,8 @@ catalogs:
       specifier: 6.0.0
       version: 6.0.0
     '@fontsource-variable/geist-mono':
-      specifier: 5.3.1
-      version: 5.3.1
+      specifier: 6.0.1
+      version: 6.0.1
     '@inlang/paraglide-js':
       specifier: 3.5.1
       version: 3.5.1
@@ -580,7 +580,7 @@ importers:
         version: 6.0.0
       '@fontsource-variable/geist-mono':
         specifier: 'catalog:'
-        version: 5.3.1
+        version: 6.0.1
       '@marsidev/react-turnstile':
         specifier: 'catalog:'
         version: 1.7.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -2198,8 +2198,8 @@ packages:
   '@floating-ui/utils@0.2.12':
     resolution: {integrity: sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww==}
 
-  '@fontsource-variable/geist-mono@5.3.1':
-    resolution: {integrity: sha512-v56FPkAweNYp/9XlfU2pTs+8nDAKDuP8VGyXty/95BDJjEuGftAY7sWQ58C7iQF2MXM4rL2zGlpzPDIEGJWebw==}
+  '@fontsource-variable/geist-mono@6.0.1':
+    resolution: {integrity: sha512-Co7agl6kVwqt2vxr8w+FNJ00PeGAwctARJOR4zEVJfQwRxIl88ZZ65CmnUhDABkdnWKF3JLh1hLUYXQCiBc8JA==}
 
   '@fontsource-variable/geist@6.0.0':
     resolution: {integrity: sha512-c4kbxQHB3wrKnYqGk1TiaSLDe6UifVRBAEGjAYRHBBqNdTQDjC2CMbC7YWqkvpXh04NjxXfNAV1/8SoQZ0gQQg==}
@@ -8411,7 +8411,7 @@ snapshots:
 
   '@floating-ui/utils@0.2.12': {}
 
-  '@fontsource-variable/geist-mono@5.3.1': {}
+  '@fontsource-variable/geist-mono@6.0.1': {}
 
   '@fontsource-variable/geist@6.0.0': {}
 
