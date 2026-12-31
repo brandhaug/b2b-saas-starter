@@ -50,7 +50,7 @@ catalog:
   '@tailwindcss/vite': 4.3.5
   '@tanstack/devtools-vite': 0.8.8
   '@tanstack/react-form': 1.33.6
-  '@tanstack/react-query': 5.108.8
+  '@tanstack/react-query': 5.109.0
   '@tanstack/react-router': 1.172.0
   '@tanstack/react-router-devtools': 1.167.6
   '@tanstack/react-router-ssr-query': 1.167.3
